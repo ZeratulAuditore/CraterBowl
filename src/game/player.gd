@@ -26,6 +26,7 @@ const TELEPORT_DIST := 2.0
 ## View turn rate (1/s): each tick the drawn facing goes 1 - exp(-TURN_K * DT) of the way to the
 ## sim's, so a 180 deg cut turns over ~0.2 s instead of in one frame (#423). The sim turns at once.
 const TURN_K := 16.0
+const TURN_K_THROW := 45.0   # a thrower squares up to the target faster (#467): ~95% of a turn in 0.07 s
 
 const SKIN_TONES := [Color(0.98, 0.80, 0.66), Color(0.87, 0.65, 0.48), Color(0.72, 0.50, 0.34),
 	Color(0.55, 0.36, 0.23), Color(0.40, 0.26, 0.17), Color(0.30, 0.20, 0.13)]
@@ -152,6 +153,8 @@ var chase_sim := false   # up after a tackle away from the sim spot: jogging bac
 const CHASE_SPEED := 4.0
 var _shadow_moved := false   # following a fallen body instead of sitting under the root
 var _release_t := 0.0
+var _throw_aim := false   # the throw being released has a target to face (#467)
+var _throw_yaw := 0.0
 var _cur := ""
 var _was_down := false
 var _dove := false       # this time down started with a dive: lie prone, push up (#387)
@@ -395,12 +398,17 @@ func ground_position() -> Vector3:
 	return fall.ground_position() if is_falling() else Vector3(global_position.x, 0.0, global_position.z)
 
 ## Follow-through after the ball leaves the hand.
-func throw_release() -> void:
+## target: where the pass goes (field plane), so he faces it as he throws (#467).
+func throw_release(target = null) -> void:
 	_release_t = 0.55
+	_throw_aim = target is Vector2 and athlete != null and (target - athlete.position).length() > 0.1
+	if _throw_aim:
+		var d: Vector2 = target - athlete.position
+		_throw_yaw = atan2(-d.x, d.y)
 	set_carry(null)
 	if pose:
 		pose.weight = 0.0   # the throw clip plays untouched from its first frame
-	_play("u2/OverhandThrow", 0.05, 1.4)
+	_play("u2/OverhandThrow", 0.1, 1.4)
 	if anim and anim.has_animation("u2/OverhandThrow"):
 		anim.seek(anim.get_animation("u2/OverhandThrow").length * 0.42, true)
 
@@ -544,6 +552,8 @@ func sync() -> void:
 	var to_foe := _to_foe()
 	if athlete.blocking:
 		yaw = atan2(-athlete.facing.x, athlete.facing.y)
+	elif _release_t > 0.0 and _throw_aim:
+		yaw = _throw_yaw   # the throw: face the target, even on the run
 	elif _push and to_foe != Vector2.ZERO:
 		yaw = atan2(-to_foe.x, to_foe.y)   # a block faces its opponent, even while driven back
 	elif athlete.speed() > 0.1:
@@ -804,7 +814,7 @@ func place(p: Vector3, yaw: float, smooth := true) -> void:
 		_prev_pos = _cur_pos
 		_prev_yaw = _cur_yaw
 		if smooth:
-			yaw = lerp_angle(_cur_yaw, yaw, 1.0 - exp(-TURN_K * Tick.DT))
+			yaw = lerp_angle(_cur_yaw, yaw, 1.0 - exp(-(TURN_K_THROW if _release_t > 0.0 and _throw_aim else TURN_K) * Tick.DT))
 	_cur_pos = p
 	_cur_yaw = yaw
 	if is_falling() or chase_sim:
