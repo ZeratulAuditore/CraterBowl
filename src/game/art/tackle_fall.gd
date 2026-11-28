@@ -56,6 +56,7 @@ var view          # player.gd
 var active := false
 var t := 0.0
 var _sim: PhysicalBoneSimulator3D
+var _bodies := []   # its PhysicalBone3Ds (speed caps)
 var _turf: StaticBody3D
 var _run := Vector3.ZERO
 var _impulse := Vector3.ZERO
@@ -219,6 +220,7 @@ func _start_ragdoll() -> void:
 	_sim = PhysicalBoneSimulator3D.new()
 	sk.add_child(_sim)
 	var names := Rig.build(sk, _sim, BONES, LAYER_TURF)
+	_bodies = _sim.get_children()
 	_turf = StaticBody3D.new()
 	_turf.top_level = true
 	_turf.collision_layer = LAYER_TURF
@@ -251,4 +253,4 @@ func _start_ragdoll() -> void:
 
 func _cap_speeds() -> void:
 	if _sim:
-		Rig.cap_speeds(_sim, MAX_SPEED, MAX_SPIN)
+		Rig.cap_speeds(_bodies, MAX_SPEED, MAX_SPIN)

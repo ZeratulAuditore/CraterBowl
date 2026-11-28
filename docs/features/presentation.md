@@ -140,7 +140,7 @@ lobby, match intro and game overview are #235, and on the jumbotron #135.
   - **Loose upper body (high quality only: `art/stumble_ragdoll.gd`).**
     - A `PhysicalBoneSimulator3D` simulates the spine, head and free arms. The ball arm stays out, so a tucked ball stays tucked.
     - Its `influence` follows the lean weight up to 0.5 and fades out on a 0.6 s wall clock. A paused replay therefore holds the lean, while the bodies stop sagging.
-    - At the trip, the chest takes a forward-down shove of 3.2 forward and 1.6 down per yd/s of run (at least 4 yd/s). So the chest carries on over the trip and the arms swing loose.
+    - At the trip, the chest takes a forward-down impulse of 3.2 forward and 1.6 down (mass x yd/s) per yd/s of run (at least 4 yd/s). So the chest carries on over the trip and the arms swing loose.
     - It's driven off the stumble layer's weight and clock, so live, online and replay take the same path.
     - Each athlete builds his simulator on his first stumble and keeps it: idle means `active` false, with no cost.
     - At most two run at once on the field (`CAP`). Low and medium keep the procedural lean alone.

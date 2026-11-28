@@ -33,8 +33,8 @@ const MAX_INFLUENCE := 0.5
 const CAP := 2                  # simulators running at once, all athletes
 const MAX_SPEED := 16.0         # yd/s, rad/s caps (ragdoll_rig.gd cap_speeds)
 const MAX_SPIN := 14.0
-## Forward-down shove on the upper chest at the trip, per yd/s of run (mass x yd/s): the chest
-## carries on over the trip as the legs slow. The prototype's 30 forward, 15 down at 9.5 m/s.
+## Forward-down impulse (mass x yd/s) on the upper chest at the trip, per yd/s of run: the
+## chest carries on over the trip as the legs slow. The prototype's 30 forward, 15 down at 9.5 m/s.
 const CHEST_SHOVE := Vector3(0.0, -1.6, 3.2)
 ## Wall-clock bound (s): the loose pose fades out over the last FADE of LIFE whatever the
 ## stumble clock does (a paused replay holds the lean, but the bodies would keep sagging).
@@ -51,6 +51,7 @@ var _sim: PhysicalBoneSimulator3D
 var _last := Vector3.ZERO      # the view's position last frame
 var _vel := Vector3.ZERO       # the view's own velocity (live or replay alike), yd/s
 var _pelvis: PhysicalBone3D
+var _bodies := []              # the simulator's PhysicalBone3Ds (speed caps)
 
 func _init(v) -> void:
 	view = v
@@ -61,7 +62,7 @@ func update(delta: float) -> void:
 	var moved: Vector3 = view.global_position - _last
 	_last = view.global_position
 	if delta > 0.0 and moved.length() < TELEPORT:
-		_vel = moved / delta
+		_vel = (moved / delta).limit_length(MAX_SPEED)   # a replay step or hitch can't spike it
 	if running:
 		t += delta
 		if sp.weight <= 0.0 or t >= LIFE or moved.length() >= TELEPORT or view.is_falling():
@@ -82,6 +83,7 @@ func start(left_arm := true, right_arm := true) -> void:
 		_sim.influence = 0.0
 		sk.add_child(_sim)   # last: after athlete_pose and stumble_pose, so it loosens the leaned pose
 		Rig.build(sk, _sim, BONES, 0)
+		_bodies = _sim.get_children()
 	var names: Array[StringName] = [&"pelvis"]   # pinned to the clip every tick (_pin), not free
 	names.append_array(TRUNK)
 	if left_arm:
@@ -130,10 +132,12 @@ static func running_now(tree: SceneTree) -> int:
 ## Each physics tick: the pelvis back on the clip's pose (orthonormal: a kinematic anchor would
 ## carry the rig's non-uniform scale into the joints and throw the chain), then the speed caps.
 func _cap() -> void:
+	if view.is_falling():
+		return   # tackled: update() stops us before the fall's own ragdoll starts (its hit-stop)
 	var sk: Skeleton3D = view._skel
 	var xf := sk.global_transform * sk.get_bone_global_pose(sk.find_bone(&"pelvis")) * _pelvis.body_offset
 	# The skeleton last updated a frame ago: lead it one tick so the anchor doesn't trail (#392 note).
 	_pelvis.global_transform = Transform3D(xf.basis.orthonormalized(), xf.origin + _vel * view.get_physics_process_delta_time())
 	_pelvis.linear_velocity = _vel
 	_pelvis.angular_velocity = Vector3.ZERO
-	Rig.cap_speeds(_sim, MAX_SPEED, MAX_SPIN)
+	Rig.cap_speeds(_bodies, MAX_SPEED, MAX_SPIN)

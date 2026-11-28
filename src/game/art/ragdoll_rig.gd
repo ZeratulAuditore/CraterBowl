@@ -73,12 +73,10 @@ static func build(sk: Skeleton3D, sim: PhysicalBoneSimulator3D, rows: Array, mas
 	return names
 
 ## Speed caps (yd/s, rad/s): a bone faster than this is the solver fighting a joint limit, not
-## the hit. Capping every physics tick keeps a bad contact from launching the body.
-static func cap_speeds(sim: PhysicalBoneSimulator3D, max_speed: float, max_spin: float) -> void:
-	for pb in sim.get_children():
-		var b := pb as PhysicalBone3D
-		if b == null:
-			continue
+## the hit. Capping every physics tick keeps a bad contact from launching the body. `bodies`:
+## the simulator's PhysicalBone3Ds, cached once (no array per tick).
+static func cap_speeds(bodies: Array, max_speed: float, max_spin: float) -> void:
+	for b: PhysicalBone3D in bodies:
 		if b.linear_velocity.length() > max_speed:
 			b.linear_velocity = b.linear_velocity.limit_length(max_speed)
 		if b.angular_velocity.length() > max_spin:
