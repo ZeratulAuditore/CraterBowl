@@ -117,6 +117,22 @@ func test_carrier_dive_into_endzone_scores() -> void:
 	_run(w, {}, T.DIVE_TIME)
 	assert_true(events.has("touchdown"), "dive across the goal line scores: %s" % str(events))
 
+## #436: the dead ball's holder stays at the spot, but his dive and time down still run out:
+## a scorer who dove across the goal line gets up during the dead ball.
+func test_dive_td_scorer_gets_up_in_the_dead_ball() -> void:
+	var w := _setup([])
+	var qb := _qb(w)
+	qb.position = Vector2(26, w.field.length - 1.5)
+	qb.facing = Vector2(0, 1)
+	w.tackle(qb.id)
+	_run(w, {}, T.DIVE_TIME)
+	assert_eq(w.phase, World.Phase.DEAD, "touchdown")
+	assert_true(qb.is_diving() or qb.is_grounded(), "down in the end zone at the whistle")
+	var spot := qb.position
+	_run(w, {}, T.DIVE_TIME + T.DIVE_RECOVER + 0.1)
+	assert_true(not qb.is_diving() and not qb.is_grounded(), "up again during the dead ball (dive %.2f, down %.2f)" % [qb.dive_t, qb.recover_t])
+	assert_eq(qb.position, spot, "held at the spot")
+
 func test_pov_throw_direction_and_angle() -> void:
 	var w := _setup([])
 	var qb := _qb(w)

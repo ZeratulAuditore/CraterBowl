@@ -82,6 +82,8 @@ Passing, handoff and play-call keys are in [offense.md](offense.md).
   Online clients get the remaining ground time in every snapshot, so they see the same lie-then-rise (#397,
   `tests/visual/remote_dive_lying_test.gd`).
 - Anyone can dive, including the carrier (a lunge; the play stays live while he lies there).
+  A carrier whose dive ends the play (a touchdown across the goal line) is held at the spot for the
+  dead ball, but his dive and time down still run out, so he gets up there (#436).
 - Bots dive when within `AI_DIVE_RANGE` (2.0 yd) of the carrier.
 
 ## Design decisions

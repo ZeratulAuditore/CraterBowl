@@ -116,6 +116,16 @@ func reset_state() -> void:
 	jump_chain_t = 0.0
 	velocity = Vector2.ZERO
 
+## A dive and the time down after it run out without moving him (the dead ball's holder,
+## held at the spot). Same timers as step().
+func tick_down_in_place(dt: float) -> void:
+	if dive_t > 0.0:
+		dive_t = maxf(0.0, dive_t - dt)
+		if dive_t <= 0.0:
+			recover_t = T.DIVE_RECOVER
+	elif recover_t > 0.0:
+		recover_t = maxf(0.0, recover_t - dt)
+
 func step(input: Vector2, wants_sprint: bool, dt: float, wants_block := false, speed_scale := 1.0) -> void:
 	blocking = wants_block and can_act() and move_t <= 0.0 and not is_jumping()
 	emote_cd = maxf(0.0, emote_cd - dt)
