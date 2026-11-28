@@ -598,7 +598,7 @@ func _process(delta: float) -> void:
 	body.position = Vector3(0.0, jump_pose.lift(), 0.0)
 	if live and athlete.is_spinning():
 		body.rotation.y = TAU * (1.0 - athlete.move_t / T.SPIN_TIME)
-	elif live and athlete.move_t > 0.0:   # dash (#456): lean into the burst and back up
+	elif live and athlete.move_t > 0.0 and not athlete.is_grounded() and not is_falling():   # dash (#456): lean into the burst and back up
 		body.rotation.x = -DASH_LEAN * sin(PI * (1.0 - athlete.move_t / T.DASH_TIME))
 	if live and celebrate_t > 0.0:
 		var t := 1.5 - celebrate_t
