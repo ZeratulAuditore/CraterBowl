@@ -22,6 +22,9 @@ const ENGAGED_SHIFT := 16       # per-athlete team int bits 16-19: block partner
 const ENGAGED_MASK := 15         # shortcut: partner ids up to 14 (7v7 has 14 athletes), widen the field if rosters grow
 const PASS_THROWN_FLAG := 1   # pass flags, separate from athlete flags
 const CROSSED_LOS_FLAG := 2
+const STUMBLE_TIER_SHIFT := 6  # flags bits 6-7: Athlete.Stumble tier (#389)
+const TEAM_STUMBLE_SHIFT := 8  # team int bits 8-13: stumble ticks left (exact, so prediction matches;
+const TEAM_STUMBLE_MASK := 63  # the flags have no room left). Clients never read the team.
 const Emotes := preload("res://src/sim/emotes.gd")
 
 static func encode_snapshot(m, tick: int, acks: Dictionary = {}) -> Dictionary:
@@ -37,7 +40,11 @@ static func encode_snapshot(m, tick: int, acks: Dictionary = {}) -> Dictionary:
 			flags |= SPIN_LEFT_FLAG
 		flags |= clampi(roundi(ath.jump_t * 1000.0), 0, JUMP_MASK) << JUMP_SHIFT
 		flags |= _ticks(ath.recover_t, GROUND_MASK) << GROUND_SHIFT | _ticks(ath.dive_t, DIVE_MASK) << DIVE_SHIFT
-		r.append_array([ath.role, flags, ath.team | (ath.engaged_with + 1) << ENGAGED_SHIFT])
+		var stumble_ticks := 0
+		if ath.stumble_t > 0.0:
+			flags |= ath.stumble_tier << STUMBLE_TIER_SHIFT
+			stumble_ticks = mini(roundi(ath.stumble_t * Tick.HZ), TEAM_STUMBLE_MASK)
+		r.append_array([ath.role, flags, ath.team | (stumble_ticks << TEAM_STUMBLE_SHIFT) | ((ath.engaged_with + 1) << ENGAGED_SHIFT)])
 		moves.append_array([ath.move_charge, ath.move_t])
 	var b = w.ball
 	var pass_flags := (PASS_THROWN_FLAG if w.forward_pass_thrown else 0) | (CROSSED_LOS_FLAG if w.ball_crossed_los else 0)
@@ -169,6 +176,8 @@ static func apply_snapshot(m, s: Dictionary) -> void:
 			ath.move_t = moves[i * 2 + 1]
 		ath.spin_dir = -1 if flags & SPIN_LEFT_FLAG else 1
 		ath.jump_t = minf(float(flags >> JUMP_SHIFT & JUMP_MASK) / 1000.0, T.JUMP_TIME)
+		ath.stumble_tier = (flags >> STUMBLE_TIER_SHIFT) & 3
+		ath.stumble_t = float((r[i * 3 + 2] >> TEAM_STUMBLE_SHIFT) & TEAM_STUMBLE_MASK) / Tick.HZ if ath.stumble_tier != 0 else 0.0
 	var b: PackedFloat32Array = s["b"]
 	w.ball.state = int(b[0])
 	w.ball.holder_id = int(b[1])
@@ -368,7 +377,7 @@ static func apply_action(m, athlete_id: int, action) -> bool:
 ## Wire/sim compatibility version. Bump it in the same PR as any change to the wire format
 ## (message keys or fields, snapshot layout, action shapes) or to sim rules a host and client
 ## must agree on (src/sim). Rule and reasons: docs/design/netcode.md "Version handshake".
-const VERSION := 14
+const VERSION := 16
 const VERSION_FILE := "res://VERSION"
 const VERSION_FLAG := "--protocol-version="   # debug: pretend to be another version (net_test.sh)
 

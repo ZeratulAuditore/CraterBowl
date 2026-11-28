@@ -78,12 +78,12 @@ func _run() -> void:
 			first_recover = seen.recover_t
 		if client_down >= 0 and client_up < 0 and not seen.is_grounded():
 			client_up = tick
-		if client_down >= 0 and lay_at < 0 and view._cur == "u2/LayToIdle":
+		if client_down >= 0 and lay_at < 0 and view._cur == view.GETUP_CLIP:   # the push-up (#387)
 			lay_at = tick
 		# 0.15 s into the host's ground time (decoded, so not tied to packet timing): still lying down.
 		if client_down >= 0 and not captured and seen.recover_t <= T.DIVE_RECOVER - 0.15:
 			captured = true
-			check(view._cur == "u2/Slide", "joiner shows the lying clip 0.15 s after landing (got %s)" % view._cur)
+			check(view._cur == view.PRONE_CLIP, "joiner shows the lying clip 0.15 s after landing (got %s)" % view._cur)
 			await capture("remote-dive-lying")
 		if client_up >= 0 and host_up >= 0:
 			break
@@ -97,7 +97,7 @@ func _run() -> void:
 	check(client_up >= 0 and absi(client_ticks - host_ticks) <= Replay.FRAME_EVERY + 1,
 		"joiner's ground time matches the host's (%d vs %d ticks)" % [client_ticks, host_ticks])
 	var lie_ticks := lay_at - client_down
-	var expect_lie := roundi((T.DIVE_RECOVER - 0.7) * Tick.RATE)
+	var expect_lie := roundi((T.DIVE_RECOVER - view.GETUP_AT) * Tick.RATE)
 	check(lay_at >= 0 and lie_ticks >= expect_lie - Replay.FRAME_EVERY - 1,
 		"joiner lies ~%d ticks before the get-up clip (got %d)" % [expect_lie, lie_ticks])
 	finish()
