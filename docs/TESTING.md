@@ -22,19 +22,30 @@ Run the full one before every commit that touches code. The pre-commit hook runs
 
 The gate checks that Godot is available before running lint. Set `GODOT=/path/to/godot` when using
 a binary outside `PATH`. The Ubuntu 24.04 PR workflow installs renderer packages from the Ubuntu
-archives and runs `bash tests/ci_setup_test.sh` to check setup failures without changing system APT state.
+archives and runs `bash tests/ci_setup_test.sh` to check setup and headless boot failure reporting without
+changing system APT state. Smoke reports a boot timeout, nonzero exit or logged engine error before
+starting gameplay flow (#444).
 
 | Tier | Steps | Catches |
 |---|---|---|
 | `lint` | `tools/lint.gd` compiles every `.gd` (src, tests, tools); grep rules: no default-tessellation primitive meshes in `player.gd`, no engine/time/random calls in `src/sim` | parse errors in files no test loads; perf anti-patterns; sim purity breaks (determinism, server safety) |
 | `unit` | `tests/test_*.gd` via `tests/run_tests.gd` | rule/sim regressions. Includes `test_determinism.gd` (two 7v7 and Chaosball bot games stay bit-identical) and `test_render_perf.gd` (view interpolation, cache sharing, low-poly primitives) |
 | `perf` | `tests/render_budget.gd` (triangles, instances, shadow casters, materials, skinned meshes in the real scene: counts, so they never flake) plus `tools/bench.gd` (median per-tick CPU, object growth) | order-of-magnitude slowdowns, per-frame allocation leaks. Budgets: `docs/optimization/README.md` §4 |
+| `smoke-timeout` | `bash tests/smoke_flow_timeout_test.sh`, a disposable gameplay process that hangs or fails an assertion | timeout diagnostics |
 | `smoke` | boot 300 frames, `tests/game_flow.gd`, `tests/menu_flow.gd`, net, matchmaking (casual and competitive), user-data guard | anything player-facing end to end |
+
+Gameplay flow has a 240-second hang guard to leave room for concurrent Godot jobs (#406).
+A timeout prints the last 20 lines of `.flow-output.log` and its own failure message.
+Set `GAME_FLOW_TIMEOUT` in seconds to exercise the timeout path.
 
 **User data is isolated.** `check.sh` points `XDG_DATA_HOME` at a fresh temp dir, so `user://`
 for every test process is throwaway. Tests can't touch the player's saves or settings, and the user
 (or another session) changing settings mid-run can't fail the guard. Running `smoke.sh` alone still
 uses the real dir plus its before/after guard, so prefer `check.sh`.
+
+`scripts/net_test.sh` gives its host and client fresh profile files on every run, including
+standalone runs on Windows. This keeps achievements from previous runs out of the match XP
+assertion (#419).
 
 **Pre-commit hook (opt-in).** Nothing enables it on clone. `./scripts/install-hooks.sh` sets
 `core.hooksPath=scripts/githooks` in the clone's git config, so it applies to every worktree at once,
@@ -105,15 +116,20 @@ Each test gets its own output subdirectory and its own fresh, empty Godot user d
 (`XDG_DATA_HOME` and `XDG_CONFIG_HOME`; only the `XDG_CACHE_HOME` shader cache is shared), so a case
 that saves settings, a profile or replays to the default `user://` paths can't leak them into a later
 case, whatever the order (#236).
-`harness.gd` asserts that every case starts with nothing in `user://` but Godot's own logs and shader
-cache, and `cross_case_save_test.gd` deliberately saves a name to the default `settings.cfg` early in
-the run so later first-run cases (`menu_boot_test`, `lobby_real_render_test`) prove it. Per-test
+`harness.gd` allows Godot's `logs`, `shader_cache`, and `vulkan` directories in a fresh `user://`.
+Every file and every other directory fails the guard. `menu_boot_test.gd` checks that the first-run
+prompt still appears with a Vulkan cache present (#402). `cross_case_save_test.gd` deliberately saves
+a name to the default `settings.cfg` early in the run so later first-run cases (`menu_boot_test`,
+`lobby_real_render_test`) exercise isolation between cases. Per-test
 `launch.settings_path = "user://test_<case>_settings.cfg"` lines are optional now; existing ones can stay.
 
 Add a `tests/visual/<scenario>_test.gd` script extending `tests/visual/harness.gd`. Exercise the
 production scene, assert the relevant behavior with `check()`, then `await capture("state-name")`
 while that state is visible. Finish with `finish()` so failed checks fail the run. Inspect the PNG
-before opening the PR. The PR tests workflow uploads the captures and test logs as
+before opening the PR. A pixel assertion on a root capture maps the Control rectangle from
+`root.get_visible_rect()` to the image size. The logical viewport can be smaller than the
+captured image on a scaled display (see `knockback_cull_test.gd`, #428).
+The PR tests workflow uploads the captures and test logs as
 `visual-test-evidence`; link that Actions artifact in the PR for the full set of captures and logs.
 The images you embed in the PR are **before/after pairs** (next section).
 
