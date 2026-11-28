@@ -1,6 +1,7 @@
 extends "res://tests/test_case.gd"
 ## #138: Gridiron default keys (R dash, T timeout, C taunt, Q/E spin, F dive, WASD) and the
 ## migration of bindings saved under the old layout (C dash, U timeout, T taunt, R next).
+## #298: every mapped controller input is listed in the in-game help.
 
 const Controls := preload("res://src/ui/controls.gd")
 const Settings := preload("res://src/ui/settings_store.gd")

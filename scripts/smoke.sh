@@ -7,9 +7,16 @@ USERDATA="${XDG_DATA_HOME:-$HOME/.local/share}/crater-bowl"   # project.godot cu
 before=$(ls -l --time-style=+%s "$USERDATA"/{profile,leaderboard,ranked}.json "$USERDATA"/settings.cfg "$USERDATA"/replays 2>/dev/null)
 GODOT="${GODOT:-godot}"
 FRAMES="${FRAMES:-300}"
+BOOT_TIMEOUT=60
 "$GODOT" --headless --path . --import >/dev/null 2>&1 || true
-timeout 60 "$GODOT" --headless --path . --quit-after "$FRAMES" > .smoke-output.log 2>&1
+timeout "$BOOT_TIMEOUT" "$GODOT" --headless --path . --quit-after "$FRAMES" > .smoke-output.log 2>&1
+boot=$?
 cat .smoke-output.log
+case "$boot" in
+  0) ;;
+  124) echo "SMOKE FAIL: boot timed out after ${BOOT_TIMEOUT}s (log: .smoke-output.log)"; exit 1 ;;
+  *) echo "SMOKE FAIL: boot exited with status $boot (log: .smoke-output.log)"; exit 1 ;;
+esac
 # Dummy-renderer mesh spam (`Parameter "m" is null`, mesh_storage.h) used to be allowed
 # here; src/game/headless_mesh_guard.gd removes it (#92), so every run below fails on it.
 MESH_NULL='Parameter "m" is null'
@@ -17,9 +24,15 @@ if grep -E "SCRIPT ERROR|Parse Error|ERROR:|at: " .smoke-output.log | grep -q .;
   echo "SMOKE FAIL: errors during boot"; exit 1
 fi
 echo "SMOKE PASS ($FRAMES frames)"
-# Scripted gameplay flow through the real scene
-timeout 150 "$GODOT" --headless --path . --fixed-fps 60 -s res://tests/game_flow.gd > .flow-output.log 2>&1
+# Scripted gameplay flow through the real scene. Leave headroom for concurrent Godot jobs (#406).
+GAME_FLOW_TIMEOUT="${GAME_FLOW_TIMEOUT:-240}"
+timeout "$GAME_FLOW_TIMEOUT" "$GODOT" --headless --path . --fixed-fps 60 -s res://tests/game_flow.gd > .flow-output.log 2>&1
 flow=$?
+if [ "$flow" -eq 124 ]; then
+  tail -20 .flow-output.log
+  echo "GAME FLOW FAIL: timed out after ${GAME_FLOW_TIMEOUT}s (log: .flow-output.log)"
+  exit 1
+fi
 grep -E "FLOW|GAME FLOW" .flow-output.log
 if [ $flow -ne 0 ] || grep -E "SCRIPT ERROR|Parse Error|$MESH_NULL" .flow-output.log | grep -q .; then
   grep -E "SCRIPT ERROR|Parse Error|$MESH_NULL|at: " .flow-output.log | head; echo "GAME FLOW FAIL"; exit 1

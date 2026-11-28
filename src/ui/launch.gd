@@ -154,7 +154,7 @@ func _input(e: InputEvent) -> void:
 	if e.device == Controls.SYNTH_DEVICE or not in_game():
 		return
 	var esc: bool = (e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_ESCAPE) \
-		or (e is InputEventJoypadButton and e.pressed and e.button_index == JOY_BUTTON_START)
+		or (e is InputEventJoypadButton and e.pressed and e.button_index == Controls.PAD_PAUSE)
 	if esc:
 		get_viewport().set_input_as_handled()
 		if _overlay:

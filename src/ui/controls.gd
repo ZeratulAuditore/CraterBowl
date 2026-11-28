@@ -99,6 +99,7 @@ const PAD_BUTTONS := {
 }
 ## Gamepad trigger axis -> action (held while past TRIGGER_ON)
 const PAD_TRIGGERS := {JOY_AXIS_TRIGGER_RIGHT: "throw", JOY_AXIS_TRIGGER_LEFT: "sprint"}
+const PAD_PAUSE := JOY_BUTTON_START
 
 ## Saved bindings are stored as overrides of the default keys, so a default change
 ## needs a migration. Version 1 = before #138 (C dash, U timeout, T taunt, R next).
