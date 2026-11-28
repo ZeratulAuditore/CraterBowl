@@ -363,6 +363,13 @@ func test_moon_hop_arms_stay_in() -> void:
 	assert_true(widest[PlayerNode.HOP_CLIP] < 0.4, "the hop never holds both out: at most %.2f m" % widest[PlayerNode.HOP_CLIP])
 	v.free()
 
+## #468: the Moon Hop lands as the celebration ends instead of dropping from mid-air.
+func test_moon_hop_lands_at_the_end() -> void:
+	var t_end := 1.5   # player.gd celebrate()
+	assert_near(PlayerNode.hop_lift(t_end), 0.0, 0.001, "on the turf at the end")
+	assert_true(PlayerNode.hop_lift(t_end - 1.0 / 60.0) < 0.12, "and coming down in the last frame (%.2f)" % PlayerNode.hop_lift(t_end - 1.0 / 60.0))
+	assert_true(PlayerNode.hop_lift(0.25) > 0.8, "a full hop mid-way")
+
 func test_reach_never_stretches_the_arm() -> void:
 	var v = _view(Athlete.Role.WR)
 	var sk := _skel(v)

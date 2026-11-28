@@ -372,6 +372,11 @@ func _show_fair_catch(on: bool) -> void:
 	if fair_catch_label:
 		fair_catch_label.visible = on
 
+## Moon Hop height (yd) t s into the 1.5 s celebration: three whole hops, so it ends on the
+## turf (sin(6t) left him 0.37 m up at the end, then dropped him in one frame, #468).
+static func hop_lift(t: float) -> float:
+	return absf(sin(t * TAU)) * 0.9
+
 func is_celebrating() -> bool:
 	return celebrate_t > 0.0
 
@@ -652,7 +657,7 @@ func _process(delta: float) -> void:
 		var t := 1.5 - celebrate_t
 		match celebrate_kind:
 			"spin": body.rotation.y = t * TAU * 2.0
-			"hop": body.position.y = absf(sin(t * 6.0)) * 0.9
+			"hop": body.position.y = hop_lift(t)
 			"flip":
 				body.rotation.x = t * TAU / 1.5
 				body.position.y = sin(t / 1.5 * PI) * 1.4
