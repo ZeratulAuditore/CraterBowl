@@ -18,6 +18,8 @@ const GROUND_SHIFT := 18        # flags bits 18-23: ground time left in ticks (#
 const GROUND_MASK := 63
 const DIVE_SHIFT := 24          # flags bits 24-28: dive time left in ticks (#397)
 const DIVE_MASK := 31
+const ENGAGED_SHIFT := 16       # per-athlete team int bits 16-19: block partner id + 1, 0 = none (#432)
+const ENGAGED_MASK := 15
 const PASS_THROWN_FLAG := 1   # pass flags, separate from athlete flags
 const CROSSED_LOS_FLAG := 2
 const Emotes := preload("res://src/sim/emotes.gd")
@@ -35,7 +37,7 @@ static func encode_snapshot(m, tick: int, acks: Dictionary = {}) -> Dictionary:
 			flags |= SPIN_LEFT_FLAG
 		flags |= clampi(roundi(ath.jump_t * 1000.0), 0, JUMP_MASK) << JUMP_SHIFT
 		flags |= _ticks(ath.recover_t, GROUND_MASK) << GROUND_SHIFT | _ticks(ath.dive_t, DIVE_MASK) << DIVE_SHIFT
-		r.append_array([ath.role, flags, ath.team])
+		r.append_array([ath.role, flags, ath.team | (ath.engaged_with + 1) << ENGAGED_SHIFT])
 		moves.append_array([ath.move_charge, ath.move_t])
 	var b = w.ball
 	var pass_flags := (PASS_THROWN_FLAG if w.forward_pass_thrown else 0) | (CROSSED_LOS_FLAG if w.ball_crossed_los else 0)
@@ -154,6 +156,8 @@ static func apply_snapshot(m, s: Dictionary) -> void:
 		ath.facing = Vector2(a[o + 4], a[o + 5])
 		ath.stamina = a[o + 6]
 		ath.role = r[i * 3]
+		var partner := (r[i * 3 + 2] >> ENGAGED_SHIFT & ENGAGED_MASK) - 1
+		ath.engaged_with = partner if partner < w.athletes.size() else -1
 		var flags := r[i * 3 + 1]
 		ath.dive_t = maxi(1, flags >> DIVE_SHIFT & DIVE_MASK) / Tick.HZ if flags & DIVE_FLAG else 0.0
 		ath.recover_t = maxi(1, flags >> GROUND_SHIFT & GROUND_MASK) / Tick.HZ if flags & GROUND_FLAG else 0.0
@@ -364,7 +368,7 @@ static func apply_action(m, athlete_id: int, action) -> bool:
 ## Wire/sim compatibility version. Bump it in the same PR as any change to the wire format
 ## (message keys or fields, snapshot layout, action shapes) or to sim rules a host and client
 ## must agree on (src/sim). Rule and reasons: docs/design/netcode.md "Version handshake".
-const VERSION := 13
+const VERSION := 14
 const VERSION_FILE := "res://VERSION"
 const VERSION_FLAG := "--protocol-version="   # debug: pretend to be another version (net_test.sh)
 
