@@ -82,6 +82,12 @@ Passing, handoff and play-call keys are in [offense.md](offense.md).
 - After the dive you are grounded for `DIVE_RECOVER` (1.0 s), sliding to a stop. Grounded players don't collide or block.
   Online clients get the remaining ground time in every snapshot, so they see the same lie-then-rise (#397,
   `tests/visual/remote_dive_lying_test.gd`).
+- The dive is head-first (#387): a superman launch (`Roll` 0-0.31 s, airborne and belly-down,
+  arms ahead), then he lies prone on the turf (`Swim_Fwd` held at 0.5 s), then pushes up to his
+  hands and knees (`Crouch_Idle`) for the last 0.5 s of the recovery and stands. View only: no sim
+  or wire change. Knockdowns that aren't dives (a fumble) still use the slide and `LayToIdle`.
+  A carrier's own dive that ends the play goes down through the tackle fall (#362) instead, and rises
+  through `LayToIdle`.
 - Anyone can dive, including the carrier (a lunge; the play stays live while he lies there).
 - Bots dive when within `AI_DIVE_RANGE` (2.0 yd) of the carrier.
 
