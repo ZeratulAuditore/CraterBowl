@@ -72,6 +72,41 @@ func test_pose_leans_forward_and_flings_the_free_arm() -> void:
 	assert_true(sk.get_bone_pose_rotation(sk.find_bone("spine_02")).is_equal_approx(before), "weight 0: clip untouched")
 	v.free()
 
+## #390 catch-step: a STUMBLE (never a bobble) throws the trailing foot out ahead, then hands
+## it back to the clip.
+func test_catch_step_envelope() -> void:
+	assert_eq(StumblePose.step_envelope(S.STUMBLE, 0.0), 0.0, "starts in the clip")
+	assert_near(StumblePose.step_envelope(S.STUMBLE, StumblePose.STEP_PEAK), StumblePose.STEP_WEIGHT, 0.0001, "planted at the peak")
+	assert_near(StumblePose.step_envelope(S.STUMBLE, StumblePose.STEP_END), 0.0, 0.0001, "back in the clip by STEP_END")
+	for i in 16:
+		assert_eq(StumblePose.step_envelope(S.BOBBLE, i / 60.0), 0.0, "a bobble takes no catch-step")
+
+## On the real rig and Sprint clip: the trailing foot lands ahead of its hip, near the ground;
+## the other leg keeps the clip.
+func test_catch_step_plants_the_trailing_foot_ahead() -> void:
+	var v = _view()
+	var sk: Skeleton3D = v.mesh_i.get_parent()
+	var clip: Animation = v.anim.get_animation("Sprint")
+	var ground := sk.get_bone_global_rest(sk.find_bone("foot_l")).origin.y
+	for t in [0.1, 0.3, 0.5]:
+		_pose(sk, clip, t)
+		var back := "l" if _pos(sk, "foot_l").z < _pos(sk, "foot_r").z else "r"
+		var other := "r" if back == "l" else "l"
+		var other0 := sk.get_bone_pose_rotation(sk.find_bone("thigh_" + other))
+		v.stumble.weight = 1.0
+		v.stumble.step = 1.0
+		v.stumble.step_side = ""
+		v.stumble.apply(sk)
+		sk.force_update_all_bone_transforms()
+		assert_eq(v.stumble.step_side, back, "t=%.1f: the trailing foot steps" % t)
+		var foot := _pos(sk, "foot_" + back)
+		var hip := _pos(sk, "thigh_" + back)
+		assert_near(foot.z - hip.z, StumblePose.STEP_AHEAD, 0.08, "t=%.1f: planted ahead of the hip (%.3f)" % [t, foot.z - hip.z])
+		assert_near(foot.y, ground, 0.08, "t=%.1f: on the ground (%.3f vs %.3f)" % [t, foot.y, ground])
+		assert_true(sk.get_bone_pose_rotation(sk.find_bone("thigh_" + other)).is_equal_approx(other0), "the other leg keeps the clip")
+	v.stumble.step = 0.0
+	v.free()
+
 func _view():
 	var a = Athlete.new()
 	a.role = Athlete.Role.RB

@@ -111,7 +111,9 @@ Running into a dive or slide trips you up: you lose speed for a moment, and you 
 - No stamina cost, and no fumbles: a dive that reaches a stumbling carrier tackles him, never strips him
   (off-balance strips are #391). The play goes on.
 - You see it: the upper body pitches forward, the head lifts back toward the field and the free arms go out for
-  balance, then it eases back into the run ([presentation](presentation.md)). Replays show it from the recording.
+  balance, then it eases back into the run ([presentation](presentation.md)). On a full stumble the trailing foot
+  throws a quick catch-step out ahead, and on high graphics quality the chest and free arms go loose (a partial
+  ragdoll, #390). Replays show it from the recording.
 
 ## Design decisions
 - The sim works in yards on a 2D plane: x across the field (0 to 53.33), y down it, goal lines at 0 and 100,

@@ -8,6 +8,29 @@ Machine for all entries so far: WSL2 Ubuntu 24.04, i7-11800H (16 threads), RTX 3
 
 ---
 
+## 2026-11-28 — perf-11: stumble ragdoll, upper body (#390)
+
+**Machine:** native Windows 11, RTX 3060 Ti, Vulkan Forward+, Godot 4.3, `--gfx=high`. This is not the WSL box above.
+
+**Bench:** a scratch script (not committed: `render_bench.sh` needs Xvfb, which this box lacks).
+- Real main scene, presnap, 14 athletes.
+- The first N athletes are held in a fresh STUMBLE every tick, so their simulators run the whole time.
+- It records `Performance.TIME_PHYSICS_PROCESS` for frames 150-900. That covers the whole physics iteration, including the physics server step.
+- The monitor is a roughly 1 s average, which is fine for a steady state.
+- Three interleaved pairs, N=0 then N=2.
+
+| N running | physics ms (median of the frames) |
+|---|---|
+| 0 | 0.652, 0.655, 0.660 |
+| 2 (`CAP`) | 0.845, 0.980, 0.818 |
+
+**Result:** +0.16 to +0.33 ms for two simulators, about 0.11 ms each, under the issue's 0.3 ms per simulator.
+- Medium and low build none.
+- Frame time is vsync-locked at 16.68 ms on this box either way, so it can't resolve the difference.
+- `CAP` 2 is the budget: `tests/visual/stumble_ragdoll_test.gd` asserts that a third stumbling athlete starts none.
+
+**Didn't work:** reading frame time with vsync forced off. The driver still held 16.68 ms.
+
 ## 2026-11-26 — perf-10: the football is one mesh (#159)
 
 The old ball was a SphereMesh stretched 1.75x plus a lace box and two `TorusMesh` stripes at the
