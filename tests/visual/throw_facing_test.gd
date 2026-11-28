@@ -44,12 +44,14 @@ func _run() -> void:
 	check(world.forward_pass_thrown, "he throws on the run")
 	var want := atan2(-(target - qb.position).x, (target - qb.position).y)
 	var off_at_release := absf(angle_difference(view.rotation.y, want))
-	for i in 8:   # ~0.13 s into the release
+	for i in 4:   # 0.07 s into the release: TURN_K_THROW gets there, the general TURN_K wouldn't (38 deg off)
 		await physics_frame
 		await process_frame
 	var off := absf(angle_difference(view.rotation.y, want))
 	check(off_at_release > deg_to_rad(60.0), "he was running well away from the throw (%.0f deg off)" % rad_to_deg(off_at_release))
 	check(off < deg_to_rad(20.0), "he faces the throw as he releases it (%.0f deg off)" % rad_to_deg(off))
+	while view._release_t > 0.35:   # capture at a fixed point of the release clip
+		await process_frame
 	var cam := Camera3D.new()
 	root.add_child(cam)
 	cam.global_position = view.global_position + Vector3(4.0, 1.8, 1.5)
