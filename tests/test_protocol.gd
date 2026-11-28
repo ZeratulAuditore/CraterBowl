@@ -116,6 +116,9 @@ func test_snapshot_carries_block_partners() -> void:
 	assert_eq(b.world.athletes[last].engaged_with, 2, "defender's partner")
 	assert_eq(b.world.athletes[5].engaged_with, -1, "unengaged athlete")
 	assert_eq(b.world.athletes[last].team, a.world.athletes[last].team, "team unchanged")
+	snap["r"][5 * 3 + 2] = a.world.athletes[5].team | 15 << P.ENGAGED_SHIFT   # partner id 14: past the last athlete (0-13)
+	P.apply_snapshot(b, snap)
+	assert_eq(b.world.athletes[5].engaged_with, -1, "out-of-range partner decodes as unengaged")
 
 ## #130: a pre-quarters host never makes a client show H1/H2.
 func test_legacy_snapshot_shows_quarters() -> void:

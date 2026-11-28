@@ -19,7 +19,7 @@ const GROUND_MASK := 63
 const DIVE_SHIFT := 24          # flags bits 24-28: dive time left in ticks (#397)
 const DIVE_MASK := 31
 const ENGAGED_SHIFT := 16       # per-athlete team int bits 16-19: block partner id + 1, 0 = none (#432)
-const ENGAGED_MASK := 15
+const ENGAGED_MASK := 15         # shortcut: partner ids up to 14 (7v7 has 14 athletes), widen the field if rosters grow
 const PASS_THROWN_FLAG := 1   # pass flags, separate from athlete flags
 const CROSSED_LOS_FLAG := 2
 const Emotes := preload("res://src/sim/emotes.gd")
