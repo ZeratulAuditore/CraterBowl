@@ -22,7 +22,9 @@ Run the full one before every commit that touches code. The pre-commit hook runs
 
 The gate checks that Godot is available before running lint. Set `GODOT=/path/to/godot` when using
 a binary outside `PATH`. The Ubuntu 24.04 PR workflow installs renderer packages from the Ubuntu
-archives and runs `bash tests/ci_setup_test.sh` to check setup failures without changing system APT state.
+archives and runs `bash tests/ci_setup_test.sh` to check setup and headless boot failure reporting without
+changing system APT state. Smoke reports a boot timeout, nonzero exit or logged engine error before
+starting gameplay flow (#444).
 The PR tests job has a 30-minute limit to give the rendered suite and full gate room on slower runners (#430).
 
 | Tier | Steps | Catches |
@@ -36,6 +38,10 @@ The PR tests job has a 30-minute limit to give the rendered suite and full gate 
 for every test process is throwaway. Tests can't touch the player's saves or settings, and the user
 (or another session) changing settings mid-run can't fail the guard. Running `smoke.sh` alone still
 uses the real dir plus its before/after guard, so prefer `check.sh`.
+
+`scripts/net_test.sh` gives its host and client fresh profile files on every run, including
+standalone runs on Windows. This keeps achievements from previous runs out of the match XP
+assertion (#419).
 
 **Pre-commit hook (opt-in).** Nothing enables it on clone. `./scripts/install-hooks.sh` sets
 `core.hooksPath=scripts/githooks` in the clone's git config, so it applies to every worktree at once,
@@ -106,9 +112,11 @@ Each test gets its own output subdirectory and its own fresh, empty Godot user d
 (`XDG_DATA_HOME` and `XDG_CONFIG_HOME`; only the `XDG_CACHE_HOME` shader cache is shared), so a case
 that saves settings, a profile or replays to the default `user://` paths can't leak them into a later
 case, whatever the order (#236).
-`harness.gd` asserts that every case starts with nothing in `user://` but Godot's own logs and shader
-cache, and `cross_case_save_test.gd` deliberately saves a name to the default `settings.cfg` early in
-the run so later first-run cases (`menu_boot_test`, `lobby_real_render_test`) prove it. Per-test
+`harness.gd` allows Godot's `logs`, `shader_cache`, and `vulkan` directories in a fresh `user://`.
+Every file and every other directory fails the guard. `menu_boot_test.gd` checks that the first-run
+prompt still appears with a Vulkan cache present (#402). `cross_case_save_test.gd` deliberately saves
+a name to the default `settings.cfg` early in the run so later first-run cases (`menu_boot_test`,
+`lobby_real_render_test`) exercise isolation between cases. Per-test
 `launch.settings_path = "user://test_<case>_settings.cfg"` lines are optional now; existing ones can stay.
 
 Add a `tests/visual/<scenario>_test.gd` script extending `tests/visual/harness.gd`. Exercise the
