@@ -83,10 +83,10 @@ const NECK_SHARE := 0.4   # the rest of the turn is the head's
 ## and fingers stay on the playing clip. Track paths are relative to the AnimationPlayer root.
 ## Kick (#424): no UAL clip kicks, so the right leg swings procedurally on top of the playing
 ## clip, about the athlete's left-right axis. KICK_CURVE: [phase, thigh forward deg, knee bend
-## deg], linear between rows. It starts with the leg already swinging through (the sim launches
-## the ball on the kick event), meets the ball at ~0.2, follows through, then settles.
-const KICK_BLEND_IN := 0.08   # of the swing (0.04 s): eases off the clip into the curve
-const KICK_CURVE := [[0.0, -20.0, 75.0], [0.2, 80.0, 5.0], [0.4, 100.0, 25.0], [1.0, 0.0, 0.0]]
+## deg], eased between rows. It starts with the leg already coming forward (the sim launches
+## the ball on the kick event), meets the ball at 0.1 (0.05 s), follows through, then settles.
+const KICK_BLEND_IN := 0.04   # of the swing (0.02 s): eases off the clip into the curve
+const KICK_CURVE := [[0.0, 20.0, 60.0], [0.1, 80.0, 5.0], [0.3, 100.0, 25.0], [1.0, 0.0, 0.0]]
 
 const PUSH_BONES := ["spine_02", "spine_03", "clavicle_l", "upperarm_l", "lowerarm_l", "hand_l",
 	"clavicle_r", "upperarm_r", "lowerarm_r", "hand_r"]

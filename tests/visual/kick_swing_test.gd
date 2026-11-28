@@ -57,12 +57,12 @@ func _run() -> void:
 			continue
 		var p: float = view.pose.kick_phase
 		best = maxf(best, (got.foot_r - got.thigh_r).dot(fwd))
-		if not contact and p >= 0.2:
+		if not contact and p >= 0.1:
 			contact = true
 			check((got.foot_r - got.thigh_r).dot(fwd) > 0.35 and got.foot_r.y > got.foot_l.y + 0.25,
 				"contact: the right foot is out in front and up (ahead %.2f, above the left foot %.2f)" % [(got.foot_r - got.thigh_r).dot(fwd), got.foot_r.y - got.foot_l.y])
 			await capture("kick-swing-contact")
-		elif contact and not follow and p >= 0.4:
+		elif contact and not follow and p >= 0.3:
 			follow = true
 			await capture("kick-swing-follow-through")
 		elif follow and p < 0.0:
