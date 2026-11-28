@@ -133,6 +133,18 @@ func test_dive_td_scorer_gets_up_in_the_dead_ball() -> void:
 	assert_true(not qb.is_diving() and not qb.is_grounded(), "up again during the dead ball (dive %.2f, down %.2f)" % [qb.dive_t, qb.recover_t])
 	assert_eq(qb.position, spot, "held at the spot")
 
+## #463: a knockdown ends a dash; it doesn't resume at dash speed after the get-up.
+func test_knockdown_ends_a_dash() -> void:
+	var w := _setup([])
+	var qb := _qb(w)
+	qb.move_charge = 2.0
+	assert_true(w.evade(qb.id, false, Vector2(0, 1)), "the carrier dashes")
+	_run(w, {}, DT * 2)
+	qb.recover_t = T.FUMBLE_KNOCKDOWN   # knocked down mid-dash (a fumble hit)
+	_run(w, {}, T.FUMBLE_KNOCKDOWN + DT * 2)
+	assert_eq(qb.move_t, 0.0, "the dash is over")
+	assert_true(qb.velocity.length() < T.DASH_SPEED * 0.5, "no dash after the get-up (%.1f yd/s)" % qb.velocity.length())
+
 func test_pov_throw_direction_and_angle() -> void:
 	var w := _setup([])
 	var qb := _qb(w)
