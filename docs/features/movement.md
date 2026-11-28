@@ -50,7 +50,8 @@ Passing, handoff and play-call keys are in [offense.md](offense.md).
 - Charges: up to 2 (two circles next to the stamina bar). Each move costs 1. You earn `MOVE_CHARGE_PER_YARD`
   (0.05) per yard moved during live play, so one charge per 20 yd. Standing still, being in a move, and pre-snap
   movement earn nothing. Charges carry over between plays.
-- You can't throw or dive during a move. A move cancels the shield.
+- You can't throw or dive during a move. A move cancels the shield. A knockdown ends a move (#463): it doesn't
+  resume at dash or spin speed after the get-up.
 
 ### Jump (#379)
 - **Space** (gamepad A) during live play. It is the Snap key, routed by context: before the snap it hikes or breaks

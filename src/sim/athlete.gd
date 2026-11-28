@@ -130,6 +130,7 @@ func step(input: Vector2, wants_sprint: bool, dt: float, wants_block := false, s
 		return
 	if recover_t > 0.0:
 		jump_t = 0.0   # knocked down mid-air (fumble hit): the jump is over
+		move_t = 0.0   # and so is a dash or spin: it doesn't resume after the get-up (#463)
 		recover_t = maxf(0.0, recover_t - dt)
 		velocity = velocity.move_toward(Vector2.ZERO, T.DECEL * 2.0 * dt)
 		position = field.clamp_playable(position + velocity * dt)
