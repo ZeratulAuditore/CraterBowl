@@ -47,6 +47,10 @@ Passing, handoff and play-call keys are in [offense.md](offense.md).
 | Dash (R) | `DASH_SPEED` 13.0 | `DASH_TIME` 0.22 s | about 2.9 yd | breaks your current block |
 | Spin (Q / E) | `SPIN_SPEED` 7.5 | `SPIN_TIME` 0.32 s | about 2.4 yd | breaks your block; can't be tackled or blocked while spinning |
 
+The dash shows as a lean: the body pitches forward up to `DASH_LEAN` (22°) and back up over the
+`DASH_TIME`, from the sim's `move_t`, so clients see it too (#456; not in replays yet, the recording
+has no move bit). `tests/visual/dash_test.gd` captures `dash-lean` mid-dash.
+
 - Charges: up to 2 (two circles next to the stamina bar). Each move costs 1. You earn `MOVE_CHARGE_PER_YARD`
   (0.05) per yard moved during live play, so one charge per 20 yd. Standing still, being in a move, and pre-snap
   movement earn nothing. Charges carry over between plays.

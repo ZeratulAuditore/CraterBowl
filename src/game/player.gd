@@ -37,6 +37,7 @@ const MODEL_SCALE := 1.08
 const BLEND := 0.18
 ## Carry pose blend rate (1/s): about 0.2 s to tuck the ball in or out.
 const CARRY_K := 14.0
+const DASH_LEAN := deg_to_rad(22.0)   # body pitch forward at the middle of a dash
 const HOP_CLIP := "u2/Yes"   # Moon Hop: a fist pump as he bounces; the Jump loop held both arms straight out (#455)
 ## Head look smoothing (1/s): the look point trails a fast ball a little, like eyes do.
 const LOOK_K := 10.0
@@ -597,6 +598,8 @@ func _process(delta: float) -> void:
 	body.position = Vector3(0.0, jump_pose.lift(), 0.0)
 	if live and athlete.is_spinning():
 		body.rotation.y = TAU * (1.0 - athlete.move_t / T.SPIN_TIME)
+	elif live and athlete.move_t > 0.0:   # dash (#456): lean into the burst and back up
+		body.rotation.x = -DASH_LEAN * sin(PI * (1.0 - athlete.move_t / T.DASH_TIME))
 	if live and celebrate_t > 0.0:
 		var t := 1.5 - celebrate_t
 		match celebrate_kind:
