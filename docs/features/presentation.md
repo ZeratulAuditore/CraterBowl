@@ -42,7 +42,9 @@ player stands on stage while their stat card is up, and the hint is a backed pil
 
 **Head-first dive (#387).** `player.gd` plays the dive in three clips from the UAL packs:
 - **Launch:** `DIVE_CLIP` (`Roll`) at `DIVE_RATE` 0.9, so the 0.35 s dive ends at 0.31 s of the clip,
-  before its somersault tuck (0.38 s). Airborne, belly-down, arms ahead.
+  before its somersault tuck (0.38 s). Airborne, belly-down, arms ahead. A dive that lasts longer
+  (the 0.5x instant replay stretches it to 0.7 s) holds the launch at `DIVE_HOLD` 0.31 s instead of
+  running into the somersault (#460; `dive_test.gd` replays the dive and checks it).
 - **Prone:** `PRONE_CLIP` (`Swim_Fwd`) held at `PRONE_AT` 0.5 s by seeking it every frame, with a
   `PRONE_BLEND` 0.25 s fall into it. The body lifts `PRONE_LIFT` 0.27 m so the lowest bone sits on
   the turf. Holding with `speed_scale` 0 also froze the cross-fade, so he stayed in the launch pose

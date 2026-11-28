@@ -44,6 +44,7 @@ const CARRY_K := 14.0
 ## GETUP_AT s of recovery left he pushes up through GETUP_CLIP. Not LayToIdle: it starts face-up.
 const DIVE_CLIP := "Roll"
 const DIVE_RATE := 0.9
+const DIVE_HOLD := 0.31   # s into DIVE_CLIP: the launch holds here if the dive lasts longer (slow-motion replay, #460)
 const PRONE_CLIP := "Swim_Fwd"
 const PRONE_AT := 0.5
 const PRONE_LIFT := 0.27
@@ -620,9 +621,12 @@ func _process(delta: float) -> void:
 		_update_look(delta, down, diving)
 	# Celebration flourishes on top of the dance.
 	body.rotation = Vector3.ZERO
+	if _cur == DIVE_CLIP and anim.current_animation_position > DIVE_HOLD:
+		anim.seek(DIVE_HOLD)   # past it the clip tucks into a somersault
 	# On at once, and through the fall into the prone pose high enough that no hand or the head
 	# dips under the turf (the cross-fade from the launch pitches the arms down); eases off.
-	_prone_lift = maxf(PRONE_LIFT, _clip_under_turf()) if _cur == PRONE_CLIP and not is_falling() 		else lerpf(_prone_lift, 0.0, 1.0 - exp(-CARRY_K * delta))
+	var prone := _cur == PRONE_CLIP and not is_falling()
+	_prone_lift = maxf(PRONE_LIFT, _clip_under_turf()) if prone else lerpf(_prone_lift, 0.0, 1.0 - exp(-CARRY_K * delta))
 	body.position = Vector3(0.0, jump_pose.lift() + _prone_lift, 0.0)
 	if live and athlete.is_spinning():
 		body.rotation.y = TAU * (1.0 - athlete.move_t / T.SPIN_TIME)

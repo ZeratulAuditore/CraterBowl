@@ -104,6 +104,26 @@ func _run() -> void:
 	check(not wr.is_grounded() and got.has("pelvis") and got.pelvis.origin.y > 0.7, "back on his feet")
 	check(worst_up < 0.3, "the chest never faces the sky from the dive to standing: worst y %.2f at frame %d" % [worst_up, worst_at])
 	view.pose.modification_processed.disconnect(grab)
+
+	# #460: the 0.5x instant replay stretches the dive to 0.7 s; the launch holds its last
+	# airborne frame instead of running on into the clip's somersault.
+	var qb = world.carrier()
+	if qb != null:
+		qb.position.x = -0.5   # out of bounds: the play ends
+	for i in 30:
+		await physics_frame
+	check(game.toggle_replay(), "the instant replay starts")
+	var launch_frames := 0
+	var furthest := 0.0
+	for i in 600:
+		await process_frame
+		if not game.replay_active:
+			break
+		if view._cur == "Roll":
+			launch_frames += 1
+			furthest = maxf(furthest, view.anim.current_animation_position)
+	check(launch_frames > 25, "the replay shows the dive in slow motion (%d frames of the launch)" % launch_frames)
+	check(furthest <= view.DIVE_HOLD + 0.02, "the launch never runs into the somersault: %.2f s into Roll" % furthest)
 	finish()
 
 func _key(code: int) -> void:
