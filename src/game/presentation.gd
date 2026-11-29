@@ -216,8 +216,7 @@ func on_event(n: String, d: Dictionary) -> void:
 				_tackle_fall(c, int(d.get("by", -1)), true)   # stripped: down hard, then scrambles up
 		"catch":
 			excite = maxf(excite, 0.35)
-		"snap":
-			_pass_thrower = -1
+		"snap": _pass_thrower = -1
 		"throw":
 			_pass_thrower = int(d.get("by", -1))
 			if _pass_thrower >= 0 and _pass_thrower < main.views.size():
