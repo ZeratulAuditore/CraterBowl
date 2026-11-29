@@ -48,6 +48,10 @@ Passing, handoff and play-call keys are in [offense.md](offense.md).
 | Dash (R) | `DASH_SPEED` 13.0 | `DASH_TIME` 0.22 s | about 2.9 yd | breaks your current block |
 | Spin (Q / E) | `SPIN_SPEED` 7.5 | `SPIN_TIME` 0.32 s | about 2.4 yd | breaks your block; can't be tackled or blocked while spinning |
 
+The dash shows as a lean: the body pitches forward up to `DASH_LEAN` (22°) and back up over the
+`DASH_TIME`, from the sim's `move_t`, so clients see it too (#456; not in replays yet, the recording
+has no move bit). `tests/visual/dash_test.gd` captures `dash-lean` mid-dash.
+
 - Charges: up to 2 (two circles next to the stamina bar). Each move costs 1. You earn `MOVE_CHARGE_PER_YARD`
   (0.05) per yard moved during live play, so one charge per 20 yd. Standing still, being in a move, and pre-snap
   movement earn nothing. Charges carry over between plays.
@@ -83,7 +87,8 @@ Passing, handoff and play-call keys are in [offense.md](offense.md).
   spinning. A tackle can also strip the ball (rules link above).
 - After the dive you are grounded for `DIVE_RECOVER` (1.0 s), sliding to a stop. Grounded players don't collide or block.
   Online clients get the remaining ground time in every snapshot, so they see the same lie-then-rise (#397,
-  `tests/visual/remote_dive_lying_test.gd`).
+  `tests/visual/remote_dive_lying_test.gd`), in step with the drawn body: the dive clip starts with the lunge
+  and the diver goes down where it landed (#421).
 - The dive is head-first (#387): a superman launch (`Roll` 0-0.31 s, airborne and belly-down,
   arms ahead), then he lies prone on the turf (`Swim_Fwd` held at 0.5 s), then pushes up to his
   hands and knees (`Crouch_Idle`) for the last 0.5 s of the recovery and stands. View only: no sim
