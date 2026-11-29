@@ -16,8 +16,11 @@ func _check_gamepad_controls() -> void:
 	if launch.overlay_open():
 		var button: Button = launch._overlay.find_child("ControlsButton", true, false)
 		button.pressed.emit()
-		var notes: Label = launch._overlay.find_child("ControlsNotes", true, false)
-		check(notes != null and notes.text.contains("D-pad down  Dash"), "Controls shows the controller dash button")
+		var help = launch._overlay.find_child("ControlsHelp", true, false)
+		check(help != null, "Controls opens from the pause menu")
+		if help != null:
+			help.buttons["gamepad"].pressed.emit()
+			check(help.current_tab() == "gamepad" and help.rows("gamepad").get("Dash") == ["D-DOWN"], "Controls shows the controller dash button")
 		flow.root.push_input(start)
 		check(not launch.overlay_open(), "Start closes the in-match menu")
 	flow.current_scene = previous_scene

@@ -31,15 +31,22 @@ func _run() -> void:
 
 	var button: Button = launch._overlay.find_child("ControlsButton", true, false)
 	button.pressed.emit()
+	var help = launch._overlay.find_child("ControlsHelp", true, false)
+	check(help != null, "Controls opens from the pause menu")
+	if help == null:
+		finish()
+		return
+	help.buttons["gamepad"].pressed.emit()
 	for i in 3:
 		await process_frame
-	var notes: Label = launch._overlay.find_child("ControlsNotes", true, false)
-	for hint in ["LB  Show scoreboard", "RB  Lob modifier", "L3 / LT  Sprint",
-			"Back  Instant replay", "D-pad up  Next play", "D-pad down  Dash",
-			"D-pad left  Extra point", "D-pad right  Two-point try", "Start  Pause menu"]:
-		check(notes.text.contains(hint), "Controls shows " + hint)
-	check(root.get_visible_rect().encloses(notes.get_global_rect()), "gamepad help fits on screen")
-	var controls_help: VBoxContainer = notes.get_parent()
-	check(root.get_visible_rect().encloses(controls_help.get_global_rect()), "keyboard and gamepad help both fit")
+	check(help.current_tab() == "gamepad", "Gamepad tab is visible")
+	var rows: Dictionary = help.rows("gamepad")
+	var expected := {"Move": ["L-STICK"], "Aim": ["R-STICK"], "Scoreboard": ["LB"], "Lob": ["RB"],
+		"Sprint": ["LT", "L3"], "Replay": ["BACK"], "Next play": ["D-UP"], "Dash": ["D-DOWN"],
+		"Extra point": ["D-LEFT"], "Two-point try": ["D-RIGHT"], "Menu": ["START"]}
+	for label in expected:
+		check(rows.get(label) == expected[label], "Controls shows the inputs for " + label)
+	check(root.get_visible_rect().encloses(help.pages["gamepad"].get_global_rect()), "gamepad help fits on screen")
+	check(root.get_visible_rect().encloses(help.get_global_rect()), "controls fit on screen")
 	await capture("pause-gamepad-help")
 	finish()
