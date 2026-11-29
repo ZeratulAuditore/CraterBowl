@@ -163,9 +163,11 @@ var fd_marker: MeshInstance3D
 ## state through `ctx` and get main's per-tick, per-frame, configure and event hooks.
 const GameContext := preload("res://src/game/game_context.gd")
 const RouteArt := preload("res://src/game/components/route_art.gd")
+const HotRoute := preload("res://src/game/components/hot_route.gd")
 var ctx = GameContext.new(self)
 var components: Array = []
 var route_art: RouteArt
+var hot_route: HotRoute   # #347: the QB's H/F hot route
 var route_mesh: ImmediateMesh:   # tests read the route art's mesh
 	get: return route_art.mesh
 var input_override = null   # tests/bots: Vector2 replaces keyboard movement
@@ -246,6 +248,7 @@ func _ready() -> void:
 	if args.has("replay"):
 		open_replay(str(args["replay"]))
 	route_art = add_component(RouteArt.new())
+	hot_route = add_component(HotRoute.new())
 	for v in views:
 		v.sync()
 	camera = Camera3D.new()
@@ -1554,10 +1557,13 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			do_action({"a": "toss", "c": "receive"} if series.state == Match.State.TOSS else {"a": "try", "n": 1})
 		KEY_2:
 			do_action({"a": "toss", "c": "kick"} if series.state == Match.State.TOSS else {"a": "try", "n": 2})
-		# Live play: Q/E spin, F dive, R dash. Before the snap: Q play picker, F cycle route.
+		# Live play: Q/E spin, F dive, R dash. Before the snap: Q play picker, F cycle route,
+		# and the QB's H picks a receiver for F to hot-route (#347).
 		KEY_F:
 			if world.phase == World.Phase.LIVE:
 				do_action({"a": "tackle"})      # dive: tackle on defense, dive for yards with the ball
+			elif not hot_route.next_route_action().is_empty():
+				do_action(hot_route.next_route_action())
 			elif world.route_of.has(my_id):
 				var j := (Routes.ROUTE_NAMES.find(world.route_of[my_id]) + 1) % Routes.ROUTE_NAMES.size()
 				do_action({"a": "route", "r": Routes.ROUTE_NAMES[j]})
@@ -1566,6 +1572,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 				do_action({"a": "spin", "s": -1})
 			elif world.phase == World.Phase.PRESNAP:
 				play_picker_open = not play_picker_open
+		KEY_H:
+			hot_route.cycle_target()
 		KEY_K:
 			var ki := (World.KICK_CALLS.find(world.kick_play) + 1) % World.KICK_CALLS.size()
 			do_action({"a": "kick_call", "k": World.KICK_CALLS[ki]})

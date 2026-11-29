@@ -11,6 +11,7 @@ const ACTIONS := [
 	["sprint", "Sprint", KEY_SHIFT], ["snap", "Snap / break stance (defense: double-tap) / fair catch / jump (live)", KEY_SPACE],
 	["throw", "Throw (QB: hold to charge)", KEY_J], ["lob", "Lob modifier", KEY_CTRL],
 	["tackle", "Dive / tackle (pre-snap: cycle route)", KEY_F],
+	["hot_route", "Hot route: pick a receiver (QB, pre-snap)", KEY_H],
 	["spin_left", "Spin left (pre-snap: play picker)", KEY_Q], ["spin_right", "Spin right", KEY_E],
 	["dash", "Dash (when charged)", KEY_R], ["handoff", "Handoff", KEY_G], ["timeout", "Team timeout", KEY_T],
 	["taunt", "Taunt wheel (hold, drag, release)", KEY_C],
@@ -51,6 +52,7 @@ const PAGE_MORE := [
 	["Before the snap", [
 		["Play picker", ["spin_left"], "Open / close the play picker"],
 		["Cycle route", ["tackle"], "Pick your next route"],
+		["Hot route", ["hot_route", "tackle"], "QB: pick a receiver, then change their route"],
 		["Look around", ["@Middle drag"], "Orbit the camera before the snap"],
 		["Break stance", ["snap", "+x2"], "Defense: double-tap to leave your stance early"],
 	]],

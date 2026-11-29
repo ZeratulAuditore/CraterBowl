@@ -32,6 +32,7 @@ func on_render() -> void:
 
 const ROUTE_COLORS := [Color(1.0, 0.82, 0.25), Color(1.0, 0.45, 0.75), Color(0.55, 0.6, 1.0), Color(1.0, 0.55, 0.2), Color(0.75, 0.5, 1.0)]
 const MY_ROUTE_COLOR := Color(0.35, 1.0, 0.55)
+const HOT_ROUTE_COLOR := Color(1.0, 0.22, 0.22)
 
 func _draw_routes() -> void:
 	var world: World = ctx.world
@@ -49,7 +50,7 @@ func _draw_routes() -> void:
 	# Rebuilding an ImmediateMesh re-uploads it to the GPU; only do it when the art's inputs
 	# change. Offense art = routes + protection lines, defense art = assignments; both depend
 	# on every athlete's position, the calls, the LOS and which side you're on.
-	var key_src := [my_id, me.team, world.offense_team, field.width, world.los_y, world.play_name, is_run, world.route_of, world.defensive_call]
+	var key_src := [my_id, me.team, world.offense_team, field.width, world.los_y, world.play_name, is_run, world.route_of, world.hot_route_id, world.defensive_call]
 	for a in world.athletes:
 		key_src.append(a.position)
 	var key := hash(key_src)
@@ -77,7 +78,9 @@ func _draw_routes() -> void:
 		var mine: bool = id == my_id
 		var c: Color = MY_ROUTE_COLOR if mine else ROUTE_COLORS[k % ROUTE_COLORS.size()]
 		k += 1
-		_route_ribbon(pts, c, 0.42 if mine else 0.3)
+		if id == world.hot_route_id:   # the QB's hot route (#347): its own color, wider
+			c = HOT_ROUTE_COLOR
+		_route_ribbon(pts, c, 0.5 if id == world.hot_route_id else (0.42 if mine else 0.3))
 	for blocker in world.athletes:
 		if blocker.team != me.team or blocker.role not in [Athlete.Role.C, Athlete.Role.OL]:
 			continue

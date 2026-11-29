@@ -101,6 +101,15 @@ never show up there.
   `Routes.PLAYBOOK`/`RUN_PLAYS`); `defense` (in `DefensivePlaybook.CALLS`); `route` (in `Routes.ROUTES`).
   The `formation` action takes the formation index `f` (Balanced 0, Twins Right 1, #345). The host allows it
   for the offensive QB before a Classic scrimmage snap and sends the new wideout positions in its ordinary snapshots.
+  The `hot` action (#347) takes an int receiver id `t` and a route `r` in `Routes.ROUTES`. Like `formation` it
+  has no separate client path: `apply_action` calls `World.hot_route`, which is the only rule (offensive QB,
+  pre-snap, Classic pass play, target already in `route_of`), so the host step and a local game agree.
+  The client sends it with H (pick a receiver, kept locally) then F. The result travels in the existing `rt`
+  array, and bit 8 names the hot receiver. A new snapshot key was rejected because snapshots sit near the
+  1400-byte budget. While a receiver is hot-routed, the host refuses their own `route` action, so the tag
+  never misdescribes the route. The receiver's previous route (`_hot_base`) is host-only. Clients never
+  predict the action and only read the result. Adding the action and the bit bumped `Protocol.VERSION` from
+  16 to 17.
   The kicking actions are `kick` (finite target `t` and power `p` clamped to 0–1),
   `kick_call` (`k` is `""`, `"punt"` or `"fg"`), and `toss` (`c` is `"receive"` or `"kick"`).
   Other actions return `{}`, including legacy `team` and `pick` requests.
@@ -184,7 +193,7 @@ Whether CI should enforce the bump is #223; today it's a review rule.
 | `d`, `s`, `c`, `to` | downs (offense, down, los, first-down y), score, clock (half, remaining, play clock, final, quarter, quarter length in seconds), timeouts |
 | `ph`, `off`, `los`, `pt`, `ms`, `tp` | world phase, offense team, LOS, last possession, match state, try points |
 | `pf` | Pass flags. Bit 0 tracks whether a forward pass has been thrown. Bit 1 tracks whether a runner has carried the ball across the LOS this down (#312). |
-| `pl`, `rt`, `dc`, `rf`, `hc`, `cs` | play name, route index per athlete (-1 none), defensive call, run flipped, handoff cooldown, Chaosball streak/hold |
+| `pl`, `rt`, `dc`, `rf`, `hc`, `cs` | play name, route index per athlete (-1 none; bit 8 `HOT_ROUTE_FLAG` marks the QB's hot-routed receiver, #347, version 17), defensive call, run flipped, handoff cooldown, Chaosball streak/hold |
 | `ack` | athlete id → last input `seq` the server consumed (`NetSession.acks()`) |
 
 Each message contains a full snapshot. Before advancing its last accepted tick, the client validates

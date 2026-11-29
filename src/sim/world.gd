@@ -52,6 +52,8 @@ var defensive_call := ""
 var last_offensive_calls := ["", ""]
 var last_defensive_calls := ["", ""]
 var route_of := {}      # athlete_id -> route name (eligible offense receivers)
+var hot_route_id := -1  # receiver the QB hot-routed this play, -1 = none (#347)
+var _hot_base := ""     # host-only: that receiver's route before the hot route
 var route_paths := {}   # athlete_id -> Array[Vector2] absolute, set at snap
 var ruleset := "classic"
 var rules := {"gravity": 1.0, "anyone_throws": false, "self_catch": false, "max_bounces": 0, "walls": false}
@@ -371,6 +373,7 @@ func call_play(name: String) -> bool:
 		return false
 	play_name = name
 	route_of = {}
+	hot_route_id = -1
 	run_flipped = false
 	if not is_run_play():
 		var recv := receivers_in_order()
@@ -498,6 +501,8 @@ func flip_play() -> bool:
 	var route: String = route_of[left]
 	route_of[left] = route_of[right]
 	route_of[right] = route
+	if hot_route_id == left or hot_route_id == right:   # the hot tag follows its route (#347)
+		hot_route_id = right if hot_route_id == left else left
 	return true
 
 func _record_calls() -> void:
@@ -508,9 +513,25 @@ func set_route(id: int, route: String) -> bool:
 	var a := get_athlete(id)
 	if a == null or a.team != offense_team or not is_eligible_receiver(a) or a.role == Athlete.Role.QB:
 		return false
-	if is_run_play() or not Routes.ROUTES.has(route):
-		return false
+	if is_run_play() or not Routes.ROUTES.has(route) or id == hot_route_id:
+		return false   # the QB's hot route wins until the next call (#347)
 	route_of[id] = route
+	return true
+
+## #347: the offense's QB may hot-route one receiver before a Classic pass-play snap.
+func can_hot_route(by: Athlete) -> bool:
+	return can_choose_formation(by) and not is_run_play()
+
+## One hot route per play: moving it to another receiver restores the first one's route.
+func hot_route(by: Athlete, target: int, route: String) -> bool:
+	if not can_hot_route(by) or not route_of.has(target) or not Routes.ROUTES.has(route):
+		return false
+	if hot_route_id != target:
+		if route_of.has(hot_route_id):
+			route_of[hot_route_id] = _hot_base
+		_hot_base = route_of[target]
+		hot_route_id = target
+	route_of[target] = route
 	return true
 
 ## A set defender who may stand up and roam: pre-snap, non-DL, still locked.

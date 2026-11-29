@@ -55,6 +55,9 @@ var requested_twins := false
 var saw_twins := false
 var requested_slants := false
 var called_run := false
+var sent_hot := false       # #347: remote QB pressed H then F on Slants
+var saw_hot := false        # the host's snapshot names the hot receiver on OUT
+var hot_cleared := false    # the audible to Inside Zone cleared it on the client
 var snapped_run := false
 var sent_handoff := false
 var handoff_to := -1
@@ -287,6 +290,7 @@ func _physics_process(_dt: float) -> bool:
 		check(sideline_catch and sideline_incomplete, "client receives both sideline catch rulings from the host")
 		check(saw_twins, "remote QB's Twins Right choice returns in the host lineup")
 		check(requested_slants and called_run, "remote QB audibles from Slants to Inside Zone in the play picker")
+		check(saw_hot and hot_cleared, "remote QB's H/F hot route returns in host snapshots and the audible clears it (#347)")
 		check(remote_handoff_confirmed, "client QB hands off through G and sees the host's RB possession")
 		check(remote_handoff_confirmed and main.controlled_id == aid, "online QB keeps the same athlete after the handoff")
 		check(sent_grounding_throw and got_grounding_flag, "online J throw receives the host's grounding flag")
@@ -339,8 +343,16 @@ func _test_remote_handoff() -> void:
 	if saw_twins and w.phase == w.Phase.PRESNAP:
 		if not requested_slants:
 			requested_slants = _press_play_card("Slants")
-		elif not called_run and w.play_name == "Slants" and w.route_of.values().has("SLANT"):
+		elif not sent_hot and w.play_name == "Slants" and w.route_of.values().has("SLANT"):
+			_key(KEY_H)   # left WR
+			_key(KEY_F)   # SLANT -> OUT
+			sent_hot = true
+		elif sent_hot and not saw_hot:
+			saw_hot = w.hot_route_id == w.receivers_in_order()[0].id and w.route_of.get(w.hot_route_id) == "OUT"
+		elif saw_hot and not called_run and w.play_name == "Slants":
 			called_run = _press_play_card("Inside Zone")
+	if called_run and w.play_name == "Inside Zone" and w.hot_route_id == -1:
+		hot_cleared = true
 	if not snapped_run and w.phase == w.Phase.PRESNAP and w.play_name == "Inside Zone":
 		_key(KEY_SPACE)
 		snapped_run = true
