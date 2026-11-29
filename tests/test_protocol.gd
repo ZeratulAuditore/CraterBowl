@@ -134,6 +134,25 @@ func test_snapshot_carries_and_clears_the_crossing_flag() -> void:
 	assert_true(not remote.world.ball_crossed_los and remote.world.can_throw(qb.id),
 		"the next snap clears the client's crossing flag")
 
+## #432: block partners cross the wire (both ways), so a client's views play the push.
+func test_snapshot_carries_block_partners() -> void:
+	var a := _match()
+	var last := a.world.athletes.size() - 1
+	a.world.athletes[2].engaged_with = last
+	a.world.athletes[last].engaged_with = 2
+	var b := _match()
+	b.world.athletes[5].engaged_with = 0   # stale on the client: the snapshot clears it
+	var snap = bytes_to_var(var_to_bytes(P.encode_snapshot(a, 9)))
+	assert_true(P.valid_snapshot(snap, a.world.athletes.size()), "still a valid snapshot")
+	P.apply_snapshot(b, snap)
+	assert_eq(b.world.athletes[2].engaged_with, last, "blocker's partner")
+	assert_eq(b.world.athletes[last].engaged_with, 2, "defender's partner")
+	assert_eq(b.world.athletes[5].engaged_with, -1, "unengaged athlete")
+	assert_eq(b.world.athletes[last].team, a.world.athletes[last].team, "team unchanged")
+	snap["r"][5 * 3 + 2] = a.world.athletes[5].team | 15 << P.ENGAGED_SHIFT   # partner id 14: past the last athlete (0-13)
+	P.apply_snapshot(b, snap)
+	assert_eq(b.world.athletes[5].engaged_with, -1, "out-of-range partner decodes as unengaged")
+
 ## #130: a pre-quarters host never makes a client show H1/H2.
 func test_legacy_snapshot_shows_quarters() -> void:
 	var m := _match()

@@ -18,6 +18,8 @@ const GROUND_SHIFT := 18        # flags bits 18-23: ground time left in ticks (#
 const GROUND_MASK := 63
 const DIVE_SHIFT := 24          # flags bits 24-28: dive time left in ticks (#397)
 const DIVE_MASK := 31
+const ENGAGED_SHIFT := 16       # per-athlete team int bits 16-19: block partner id + 1, 0 = none (#432)
+const ENGAGED_MASK := 15         # shortcut: partner ids up to 14 (7v7 has 14 athletes), widen the field if rosters grow
 const PASS_THROWN_FLAG := 1   # pass flags, separate from athlete flags
 const CROSSED_LOS_FLAG := 2
 const STUMBLE_TIER_SHIFT := 6  # flags bits 6-7: Athlete.Stumble tier (#389)
@@ -42,7 +44,7 @@ static func encode_snapshot(m, tick: int, acks: Dictionary = {}) -> Dictionary:
 		if ath.stumble_t > 0.0:
 			flags |= ath.stumble_tier << STUMBLE_TIER_SHIFT
 			stumble_ticks = mini(roundi(ath.stumble_t * Tick.HZ), TEAM_STUMBLE_MASK)
-		r.append_array([ath.role, flags, ath.team | (stumble_ticks << TEAM_STUMBLE_SHIFT)])
+		r.append_array([ath.role, flags, ath.team | (stumble_ticks << TEAM_STUMBLE_SHIFT) | ((ath.engaged_with + 1) << ENGAGED_SHIFT)])
 		moves.append_array([ath.move_charge, ath.move_t])
 	var b = w.ball
 	var pass_flags := (PASS_THROWN_FLAG if w.forward_pass_thrown else 0) | (CROSSED_LOS_FLAG if w.ball_crossed_los else 0)
@@ -214,6 +216,8 @@ static func apply_athlete_state(ath, s: Dictionary, i: int) -> void:
 	ath.facing = Vector2(a[o + 4], a[o + 5])
 	ath.stamina = a[o + 6]
 	ath.role = r[i * 3]
+	var partner := (r[i * 3 + 2] >> ENGAGED_SHIFT & ENGAGED_MASK) - 1
+	ath.engaged_with = partner if partner < a.size() / 7 else -1
 	var flags := r[i * 3 + 1]
 	ath.dive_t = maxi(1, flags >> DIVE_SHIFT & DIVE_MASK) / Tick.HZ if flags & DIVE_FLAG else 0.0
 	ath.recover_t = maxi(1, flags >> GROUND_SHIFT & GROUND_MASK) / Tick.HZ if flags & GROUND_FLAG else 0.0
@@ -379,7 +383,7 @@ static func apply_action(m, athlete_id: int, action) -> bool:
 ## Wire/sim compatibility version. Bump it in the same PR as any change to the wire format
 ## (message keys or fields, snapshot layout, action shapes) or to sim rules a host and client
 ## must agree on (src/sim). Rule and reasons: docs/design/netcode.md "Version handshake".
-const VERSION := 15
+const VERSION := 16
 const VERSION_FILE := "res://VERSION"
 const VERSION_FLAG := "--protocol-version="   # debug: pretend to be another version (net_test.sh)
 

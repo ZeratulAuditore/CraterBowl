@@ -31,6 +31,8 @@ holding right mouse (a "shield"). Rushers beat blocks by waiting out the hold or
   dashes or spins. The defender is then immune for `BLOCK_IMMUNITY` (0.75 s) and the blocker can't re-engage for
   `BLOCKER_BEATEN` (1.5 s).
 - All active blocks end when the ball goes dead. Both players leave the push animation during the dead-ball interval.
+- Online, each snapshot carries every athlete's block partner, so joiners see engaged pairs push like the host does
+  (#432, `tests/visual/remote_block_push_test.gd`).
 - Who may block: C and OL any time; skill players only downfield (after a catch or once the carrier is past the LOS);
   after a takeaway anyone on the returning team. A human holding the shield can block from any position.
 
