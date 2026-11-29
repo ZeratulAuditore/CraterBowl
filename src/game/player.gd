@@ -39,6 +39,7 @@ const MODEL_SCALE := 1.08
 const BLEND := 0.18
 ## Carry pose blend rate (1/s): about 0.2 s to tuck the ball in or out.
 const CARRY_K := 14.0
+const DASH_LEAN := deg_to_rad(22.0)   # body pitch forward at the middle of a dash
 ## Head-first dive (#387), UAL clips only. DIVE_CLIP's launch is airborne, belly-down, arms
 ## ahead (from 0.38 s it tucks into a somersault, so DIVE_RATE ends the 0.35 s dive at ~0.31 s).
 ## Lying after it: PRONE_CLIP frozen at PRONE_AT (belly-down, arms forward), lifted PRONE_LIFT
@@ -653,6 +654,8 @@ func _process(delta: float) -> void:
 	body.position = Vector3(0.0, jump_pose.lift() + _prone_lift, 0.0)
 	if live and athlete.is_spinning():
 		body.rotation.y = TAU * (1.0 - athlete.move_t / T.SPIN_TIME)
+	elif live and athlete.move_t > 0.0 and not athlete.is_grounded() and not is_falling():   # dash (#456): lean into the burst and back up
+		body.rotation.x = -DASH_LEAN * sin(PI * (1.0 - athlete.move_t / T.DASH_TIME))
 	if live and celebrate_t > 0.0:
 		var t := 1.5 - celebrate_t
 		match celebrate_kind:
