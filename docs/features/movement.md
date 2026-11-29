@@ -83,7 +83,8 @@ Passing, handoff and play-call keys are in [offense.md](offense.md).
   spinning. A tackle can also strip the ball (rules link above).
 - After the dive you are grounded for `DIVE_RECOVER` (1.0 s), sliding to a stop. Grounded players don't collide or block.
   Online clients get the remaining ground time in every snapshot, so they see the same lie-then-rise (#397,
-  `tests/visual/remote_dive_lying_test.gd`).
+  `tests/visual/remote_dive_lying_test.gd`), in step with the drawn body: the dive clip starts with the lunge
+  and the diver goes down where it landed (#421).
 - The dive is head-first (#387): a superman launch (`Roll` 0-0.31 s, airborne and belly-down,
   arms ahead), then he lies prone on the turf (`Swim_Fwd` held at 0.5 s), then pushes up to his
   hands and knees (`Crouch_Idle`) for the last 0.5 s of the recovery and stands. View only: no sim
