@@ -8,9 +8,10 @@ extends "res://tests/visual/harness.gd"
 ## - fumble: the stripped carrier scrambles up early, still mid-fall; on main the Hold blend put
 ##   a hand 0.05 m under.
 ## Every frame the clip plays, both wrist bones are read as drawn (skeleton_updated, after every
-## modifier) and must stay at least HAND_FLOOR - EPS up. Captures are keyed to clip frames.
-const HandFloor := preload("res://src/game/art/hand_floor.gd")
-const EPS := 0.005   # m
+## modifier) and must stay at least MIN_WRIST up. Captures are keyed to clip frames.
+## m: hand_floor.gd HAND_FLOOR (0.025) less 0.005. A literal, so before_after.sh can run this
+## test on a main without hand_floor.gd.
+const MIN_WRIST := 0.02
 const CLIP := "u2/LayToIdle"
 
 var _hands := Vector2.INF   # this frame's wrist heights (world y), left and right
@@ -103,7 +104,7 @@ func _case(kind: String, shot_at: int) -> void:
 			paused = false
 	sk.skeleton_updated.disconnect(read)
 	check(frames > 20, "%s: gets up through LayToIdle (%d frames)" % [kind, frames])
-	check(lowest >= HandFloor.HAND_FLOOR - EPS, "%s: wrists stay out of the turf through the get-up: lowest %.3f m (min %.3f)" % [kind, lowest, HandFloor.HAND_FLOOR - EPS])
+	check(lowest >= MIN_WRIST, "%s: wrists stay out of the turf through the get-up: lowest %.3f m (min %.3f)" % [kind, lowest, MIN_WRIST])
 	game.queue_free()
 	await _frames(2)
 
