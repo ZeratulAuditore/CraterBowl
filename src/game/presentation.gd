@@ -220,12 +220,13 @@ func on_event(n: String, d: Dictionary) -> void:
 				_tackle_fall(c, int(d.get("by", -1)), true)   # stripped: down hard, then scrambles up
 		"catch":
 			excite = maxf(excite, 0.35)
-		"snap":
-			_pass_thrower = -1
+		"snap": _pass_thrower = -1
 		"throw":
 			_pass_thrower = int(d.get("by", -1))
 			if _pass_thrower >= 0 and _pass_thrower < main.views.size():
 				main.views[_pass_thrower].throw_release(d.get("target"))
+		"kick":   # the kicker's leg swing (#424)
+			if int(d.get("by", -1)) in range(main.views.size()): main.views[int(d["by"])].kick_swing()
 		"breakup":
 			impact_dust.spawn(_athlete_pos(int(d.get("by", -1))), 8, main.replay_active)
 	overlay.on_event(n, d)

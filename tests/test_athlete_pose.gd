@@ -363,6 +363,31 @@ func test_moon_hop_arms_stay_in() -> void:
 	assert_true(widest[PlayerNode.HOP_CLIP] < 0.4, "the hop never holds both out: at most %.2f m" % widest[PlayerNode.HOP_CLIP])
 	v.free()
 
+## #424: the kick swings the right leg through the ball over the clip: easing off the clip at
+## the start, the foot well out in front and up at contact, the left leg on the clip, and
+## back to the clip at the end.
+func test_kick_swings_the_right_leg_through() -> void:
+	var v = _view(Athlete.Role.WR)
+	var sk := _skel(v)
+	var clip: Animation = v.anim.get_animation("Idle")
+	_pose(sk, clip, 0.5)
+	var hip := _bone_pos(sk, "thigh_r")
+	var rest_r := _bone_pos(sk, "foot_r")
+	var rest_l := _bone_pos(sk, "foot_l")
+	var feet := {}
+	for p in [0.0, 0.2, 1.0]:
+		_pose(sk, clip, 0.5)
+		v.pose.kick_phase = p
+		v.pose.apply(sk)
+		sk.force_update_all_bone_transforms()
+		feet[p] = _bone_pos(sk, "foot_r")
+		assert_true(_bone_pos(sk, "foot_l").distance_to(rest_l) < 0.001, "phase %.1f: the left leg stays on the clip" % p)
+	assert_true(feet[0.0].distance_to(rest_r) < 0.01, "start: eases off the clip, no one-frame snap (%.3f m)" % feet[0.0].distance_to(rest_r))
+	assert_true(feet[0.2].z > hip.z + 0.4 and feet[0.2].y > rest_r.y + 0.3, "contact: the foot is out in front and up (%s)" % str(feet[0.2] - hip))
+	assert_true(feet[1.0].distance_to(rest_r) < 0.01, "end: back on the clip (%.3f m)" % feet[1.0].distance_to(rest_r))
+	v.pose.kick_phase = -1.0
+	v.free()
+
 ## #468: the Moon Hop lands as the celebration ends instead of dropping from mid-air.
 func test_moon_hop_lands_at_the_end() -> void:
 	var t_end := 1.5   # player.gd celebrate()
