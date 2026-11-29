@@ -31,6 +31,8 @@ jobs:
         env:
           BEFORE_AFTER_COMPARE_TEST_OUTPUT: ${{ runner.temp }}/craterbowl-visual/before-after-comparison
         run: bash tests/before_after_compare_test.sh
+      - name: Check visual test case filter
+        run: bash tests/visual_test_filter_test.sh
       - name: Run rendered integration tests
         env:
           VISUAL_OUTPUT: ${{ runner.temp }}/craterbowl-visual

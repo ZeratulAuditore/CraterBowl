@@ -111,6 +111,11 @@ your change**, and stage only your own paths (`AGENTS.md` "Shipping").
 
 Run `./scripts/visual_test.sh` to execute rendered integration tests on a private Xvfb display.
 It prints the output directory, and `VISUAL_OUTPUT=/absolute/path` lets you choose the directory.
+With no arguments it runs every `tests/visual/*_test.gd` (what CI runs). Name
+cases to run only those, in the order given: `./scripts/visual_test.sh kick_meter scorebug`. A case
+can be written `kick_meter`, `kick_meter_test` or `tests/visual/kick_meter_test.gd`. An unknown name
+fails before anything runs and lists the available cases (#290). `tests/visual_test_filter_test.sh`
+covers the filter with stub Godot and `xvfb-run`.
 Each case gets `VISUAL_CASE_TIMEOUT` seconds (default 180); a case that runs out prints
 `VISUAL FAIL: <case> timed out after Ns` and stops the run (#281).
 Each test gets its own output subdirectory and its own fresh, empty Godot user data
