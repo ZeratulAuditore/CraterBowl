@@ -33,6 +33,7 @@ The PR tests job has a 30-minute limit to give the rendered suite and full gate 
 | `unit` | `tests/test_*.gd` via `tests/run_tests.gd` | rule/sim regressions. Includes `test_determinism.gd` (two 7v7 and Chaosball bot games stay bit-identical) and `test_render_perf.gd` (view interpolation, cache sharing, low-poly primitives) |
 | `perf` | `tests/render_budget.gd` (triangles, instances, shadow casters, materials, skinned meshes in the real scene: counts, so they never flake) plus `tools/bench.gd` (median per-tick CPU, object growth) | order-of-magnitude slowdowns, per-frame allocation leaks. Budgets: `docs/optimization/README.md` §4 |
 | `smoke-timeout` | `bash tests/smoke_flow_timeout_test.sh`, a disposable gameplay process that hangs or fails an assertion | timeout diagnostics |
+| `smoke-cleanup` | `bash tests/smoke_cleanup_test.sh`, stub Godot runs of `smoke.sh` that fail at boot, fail in the net test, or get SIGTERM mid-flow | scratch saves left in the user dir (#258) |
 | `smoke` | boot 300 frames, `tests/game_flow.gd`, `tests/menu_flow.gd`, net, matchmaking (casual and competitive), user-data guard | anything player-facing end to end |
 
 Gameplay flow has a 240-second hang guard to leave room for concurrent Godot jobs (#406).
@@ -42,7 +43,14 @@ Set `GAME_FLOW_TIMEOUT` in seconds to exercise the timeout path.
 **User data is isolated.** `check.sh` points `XDG_DATA_HOME` at a fresh temp dir, so `user://`
 for every test process is throwaway. Tests can't touch the player's saves or settings, and the user
 (or another session) changing settings mid-run can't fail the guard. Running `smoke.sh` alone still
-uses the real dir plus its before/after guard, so prefer `check.sh`.
+uses the real dir plus its before/after guard, so prefer `check.sh`. There, smoke deletes its own
+scratch saves (`user://test_{flow,menu,net,mm,mmc,coop}_*`: json, cfg and replay dirs) before it
+starts and from an `EXIT` trap, so a failed, timed-out or Ctrl-C'd run leaves none behind and the next run
+doesn't start from its state (#258). We picked the trap over a temp `XDG_DATA_HOME` per scenario
+(what `visual_test.sh` does, #236) because a temp dir would hide from the guard exactly the bug it
+exists for: a test writing `profile.json` or `settings.cfg` instead of its `test_` file. The
+scenarios already use distinct file prefixes, so they don't need separate dirs. `net_test.sh`'s
+host saves replays to `user://test_net_replays`, not game_flow's `test_flow_replays`.
 
 `scripts/net_test.sh` gives its host and client fresh profile files on every run, including
 standalone runs on Windows. This keeps achievements from previous runs out of the match XP

@@ -4,6 +4,15 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 # Guard the same user data directory Godot uses, including isolated XDG runs.
 USERDATA="${XDG_DATA_HOME:-$HOME/.local/share}/crater-bowl"   # project.godot custom_user_dir_name
+# Smoke's own scratch saves: user://test_{flow,menu,net,mm,mmc,coop}_* (game_flow, menu_flow, net,
+# mm, and #263's co-op queue).
+# Run alone, smoke uses the player's real user dir, so clear them before starting (a SIGKILLed run
+# can't clean up) and on every exit path: each failure's `exit 1`, Ctrl-C and SIGTERM (#258).
+clean_test_saves() { rm -rf "$USERDATA"/test_{flow,menu,net,mm,mmc,coop}_*; }
+clean_test_saves
+trap clean_test_saves EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 before=$(ls -l --time-style=+%s "$USERDATA"/{profile,leaderboard,ranked}.json "$USERDATA"/settings.cfg "$USERDATA"/replays 2>/dev/null)
 GODOT="${GODOT:-godot}"
 FRAMES="${FRAMES:-300}"
@@ -63,5 +72,3 @@ echo "MM TEST PASS"
 after=$(ls -l --time-style=+%s "$USERDATA"/{profile,leaderboard,ranked}.json "$USERDATA"/settings.cfg "$USERDATA"/replays 2>/dev/null)
 if [ "$before" != "$after" ]; then echo "USER DATA TOUCHED BY TESTS: $after"; exit 1; fi
 echo "USER DATA UNTOUCHED"
-rm -f "$USERDATA"/test_*.json
-rm -rf "$USERDATA"/test_flow_replays
