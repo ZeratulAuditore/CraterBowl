@@ -8,6 +8,7 @@ extends Node
 const SettingsStore := preload("res://src/ui/settings_store.gd")
 const UITheme := preload("res://src/ui/ui_theme.gd")
 const Controls := preload("res://src/ui/controls.gd")
+const ControlsPage := preload("res://src/ui/controls_page.gd")
 const Advertiser := preload("res://src/net/lobby_advertiser.gd")
 const HeadlessMeshGuard := preload("res://src/game/headless_mesh_guard.gd")
 const MENU_SCENE := "res://scenes/menu.tscn"
@@ -15,6 +16,8 @@ const GAME_SCENE := "res://scenes/main.tscn"
 const LEGACY_DIRS := ["godot/app_userdata/Fourth & Long"]   # relative to OS.get_data_dir()
 const MIGRATED_MARK := ".migrated"
 const VERSION_FILE := "res://VERSION"
+
+enum PadSource { STICK = 1, BUTTON = 2, TRIGGER = 4 }
 
 var options := {}                 # menu launch options (merged into main._cli_args)
 var settings := SettingsStore.new()
@@ -25,7 +28,7 @@ var from_menu := false            # the current match was started from the menu 
 var last_match := {}              # post-game overview handed to the lobby (main.gd _finish_postgame)
 var _overlay: CanvasLayer
 var _xlate := {}             # pressed key -> default key (rebinding)
-var _pad_held := {}          # synthesized key -> held (gamepad)
+var _pad_held := {}          # synthesized key -> mask of held gamepad sources
 var _stick := Vector2.ZERO
 
 func _ready() -> void:
@@ -168,7 +171,7 @@ func _input(e: InputEvent) -> void:
 		if _xlate[e.keycode] != KEY_NONE:
 			synth_key(_xlate[e.keycode], e.pressed, e.echo)
 	elif e is InputEventJoypadButton and Controls.PAD_BUTTONS.has(e.button_index):
-		_pad(Controls.default_key(Controls.PAD_BUTTONS[e.button_index]), e.pressed)
+		_pad(Controls.default_key(Controls.PAD_BUTTONS[e.button_index]), e.pressed, PadSource.BUTTON)
 	elif e is InputEventJoypadMotion:
 		if e.axis == JOY_AXIS_LEFT_X or e.axis == JOY_AXIS_LEFT_Y:
 			if e.axis == JOY_AXIS_LEFT_X:
@@ -177,16 +180,19 @@ func _input(e: InputEvent) -> void:
 				_stick.y = e.axis_value
 			var want := Controls.stick_keys(_stick)
 			for k in want:
-				_pad(k, want[k])
+				_pad(k, want[k], PadSource.STICK)
 		elif Controls.PAD_TRIGGERS.has(e.axis):
-			_pad(Controls.default_key(Controls.PAD_TRIGGERS[e.axis]), e.axis_value > Controls.TRIGGER_ON)
+			_pad(Controls.default_key(Controls.PAD_TRIGGERS[e.axis]), e.axis_value > Controls.TRIGGER_ON, PadSource.TRIGGER)
 
-## Gamepad: emit a key event only on state change.
-func _pad(key: int, down: bool) -> void:
-	if _pad_held.get(key, false) == down:
+## Press on the first source and release after the last, including LT and L3 for sprint.
+func _pad(key: int, down: bool, source: PadSource) -> void:
+	var previous: int = _pad_held.get(key, 0)
+	var held := (previous | source) if down else (previous & ~source)
+	if previous == held:
 		return
-	_pad_held[key] = down
-	synth_key(key, down)
+	_pad_held[key] = held
+	if (previous != 0) != (held != 0):
+		synth_key(key, held != 0)
 
 ## Inject a key event the match code understands (default keys).
 static func synth_key(key: int, pressed: bool, echo: bool = false) -> void:
@@ -250,32 +256,13 @@ func _show_controls(box: VBoxContainer) -> void:
 	if existing != null:
 		existing.visible = not existing.visible
 		return
-	var help := VBoxContainer.new()
-	help.name = "ControlsHelp"
-	help.add_theme_constant_override("separation", 8)
-	box.add_child(help)
-	var bindings := GridContainer.new()
-	bindings.name = "ControlsBindings"
-	bindings.columns = 4
-	bindings.add_theme_constant_override("h_separation", 16)
-	help.add_child(bindings)
-	for action in Controls.ACTIONS:
-		var title := Label.new()
-		title.text = action[1]
-		title.add_theme_font_size_override("font_size", 15)
-		bindings.add_child(title)
-		var key := Label.new()
-		key.text = Controls.key_name(Controls.key_for(action[0], settings.bindings))
-		key.add_theme_font_size_override("font_size", 15)
-		key.add_theme_color_override("font_color", UITheme.CYAN)
-		bindings.add_child(key)
-	var notes := Label.new()
-	notes.name = "ControlsNotes"
-	notes.text = Controls.notes_text()
-	notes.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	notes.add_theme_font_size_override("font_size", 14)
-	notes.add_theme_constant_override("line_spacing", 0)
-	help.add_child(notes)
+	box.add_child(ControlsPage.new(settings.bindings, pad_connected()))
+
+## Tests set this: headless runs have no gamepad to plug in.
+var pad_connected_override = null
+
+func pad_connected() -> bool:
+	return pad_connected_override if pad_connected_override != null else not Input.get_connected_joypads().is_empty()
 
 func _close_overlay() -> void:
 	if _overlay and is_instance_valid(_overlay):

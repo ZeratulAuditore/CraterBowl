@@ -123,7 +123,7 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
   sideline stops, first downs, scores, turnovers and tries stop it.
 - **One-minute warning** once per half, in Q2 and Q4. A live play finishes first. A crossing
   between plays stops the clock at 1:00.
-- **Timeouts:** T, outside live play, by either team; the scorebug shows pips. Resets the play clock if pre-snap.
+- **Timeouts:** T, outside live play, by either team; the scorebug shows a lit (available) or hollow (used) bar per timeout (#133). Resets the play clock if pre-snap.
   Counts reset at halftime. No gamepad binding.
 - A period can end between snaps when the running clock hits 0:00. A play in progress at 0:00 finishes, and a touchdown on it still gets its try.
 - At the end of Q1 and Q3, the next period starts with the same possession, down, spot and remaining timeouts.
@@ -181,6 +181,8 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
 - **Grounding is judged at release (#254).** Use the actual throw trajectory in both aim modes and give moving
   receivers credit for their projected run. The passer learns about the foul immediately even if receivers later
   change direction. Grounding takes priority if the same throw also has an ineligible lineman downfield.
+- **Pre-snap movement (#7).** Holding the offense in formation and stopping roaming defenders at the neutral zone
+  gives immediate movement feedback and keeps the next snap moving without a penalty stoppage.
 - **Penalties (#253).** The flag is thrown at the release and the play goes on; the penalty is enforced at the dead ball.
   Rejected: blowing the play dead at the throw (the defense loses its interception, and a ball dying in the air reads
   as a bug), and checking the zone every frame (it would flag legal run plays, where blocking downfield is the point).
@@ -218,15 +220,16 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
   declines, bot zone discipline), the `tests/game_flow.gd` blocking-zone step (frames 16400-16620) and
   `tests/visual/penalty_flag_test.gd` (the HUD ruling) cover penalties (#253).
 - `tests/test_qb_dropback.gd`, `tests/visual/qb_dropback_test.gd` cover authoritative and predicted speed plus keyboard-driven dropbacks.
+- Grounding (#254) is covered in `tests/test_penalties.gd`, the `intentional_grounding` flow segment,
+  `tests/net_client.gd` and `tests/visual/intentional_grounding_test.gd`. These exercise pressure and
+  receiver eligibility, enforcement at the release spot, the host's flag and the HUD ruling.
+- `tests/test_ball_snap.gd` and `tests/test_presnap_roam.gd` cover the neutral-zone clamp and the
+  offense holding its stance until the snap.
 
 ## Open issues
-- #6 C04c Switching ends, mercy rule and clock actions (parent; #89 switching ends in review)
+- #6 C04c Switching ends, mercy rule and clock actions (mercy rule and clock actions remain)
 - #90 Host mercy rule (28-point lead)
 - #91 Spike and kneel clock actions
-- #7 C05 Competitive rules: eligibility, grounding, blocking zone, QB slowdown
-- #253 Blocking zone and penalty flags (in review)
-
-- #8 C06 Spotting: forward progress, return yards, fumble variety (#103 out-of-bounds forward progress in review)
 - #16 B10 Overtime for tied games
 - #39 B08 Tuning data file editable without code
 - #40 C25 Momentum / "on fire"

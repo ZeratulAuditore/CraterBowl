@@ -17,6 +17,7 @@ const Uniforms := preload("res://src/game/art/football_uniforms.gd")
 const RC := preload("res://src/game/render_cache.gd")
 const Pose := preload("res://src/game/art/athlete_pose.gd")
 const StumblePose := preload("res://src/game/art/stumble_pose.gd")
+const StumbleRagdoll := preload("res://src/game/art/stumble_ragdoll.gd")
 const Ball := preload("res://src/sim/ball.gd")
 const TackleFall := preload("res://src/game/art/tackle_fall.gd")
 const Replay := preload("res://src/sim/replay.gd")
@@ -121,6 +122,7 @@ var anim: AnimationPlayer
 var hand_r: Node3D
 var pose: Node              # athlete_pose.gd (null without a rig)
 var stumble: Node           # stumble_pose.gd, the layer after pose (#389; null without a rig)
+var stumble_rag             # stumble_ragdoll.gd: loose upper body on high quality (#390)
 var ball_node: Node3D       # the ball while this athlete carries it (presentation.gd sets it)
 var look_node: Node3D       # the ball view: heads track it (#245; main.gd sets it)
 var _look_point := Vector3.ZERO   # smoothed world-space look target
@@ -210,6 +212,7 @@ func _ready() -> void:
 		skel.add_child(pose)
 		stumble = StumblePose.new()
 		skel.add_child(stumble)   # after pose: modifiers run in child order
+		stumble_rag = StumbleRagdoll.new(self)
 		# Pin the ball after the clip and pose modifier have run, so it never trails the hand.
 		skel.skeleton_updated.connect(_pin_ball)
 	_open_gear = Node3D.new()
@@ -623,6 +626,7 @@ func _process(delta: float) -> void:
 		stumble.follow(athlete, replay_flags, delta)
 		stumble.free_r = 1.0 - maxf(pose.weight, pose.catch_weight)   # the ball arm stays tucked
 		stumble.free_l = 1.0 - maxf(pose.weight if pose.two_hand else 0.0, pose.catch_weight)
+		stumble_rag.update(delta)
 	_push = false
 	if live:
 		_choose_anim(spd, down)
@@ -640,6 +644,12 @@ func _process(delta: float) -> void:
 		pose.push_weight = lerpf(pose.push_weight, 1.0 if _push else 0.0, 1.0 - exp(-CARRY_K * delta))
 		if pose.push_weight < 0.01 and not _push:
 			pose.push_weight = 0.0
+		if not is_falling():   # tackle_fall.gd owns the hug while he goes down
+			# In the air with the ball, both hands secure it: the Jump loop held the free arm out (#425).
+			var hug := 1.0 if live and ball_node != null and jump_pose.vis_t > 0.0 else 0.0
+			pose.secure = lerpf(pose.secure, hug, 1.0 - exp(-CARRY_K * delta))
+			if pose.secure < 0.01 and hug == 0.0:
+				pose.secure = 0.0
 		if pose.push_clip and pose.push_weight > 0.0:
 			pose.push_time = fmod(pose.push_time + delta * PUSH_RATE, pose.push_clip.length)
 		_update_look(delta, down, diving)

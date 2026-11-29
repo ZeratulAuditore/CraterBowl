@@ -32,6 +32,7 @@ Passing, handoff and play-call keys are in [offense.md](offense.md).
 - `RUN_SPEED` 7.0 yd/s, `SPRINT_SPEED` 9.5 yd/s. Velocity is set directly from input each step: no acceleration
   ramp and no slide on stop. Diagonals are clamped to unit length.
 - W is "up the screen". On defense the camera faces the offense, so W moves you toward the line of scrimmage.
+- LT or L3 holds gamepad sprint. If both are held, sprint stays engaged until both are released (#404).
 - Sprint needs movement input. Stamina drains `STAMINA_DRAIN` (0.25/s, so 4 s from full) and regenerates
   `STAMINA_REGEN` (0.15/s) whenever you aren't sprinting. Hitting 0 locks sprint until stamina is back to
   `STAMINA_LOCKOUT_RECOVER` (25%). The HUD bar turns red below 25% or while locked.
@@ -80,6 +81,10 @@ has no move bit). `tests/visual/dash_test.gd` captures `dash-lean` mid-dash.
 - For code that blends into a jump (#361): `Athlete.is_jumping()`, `jump_progress()` (0 takeoff to 1 landing),
   `jump_height()` (yards) and `jump_t` (seconds left). The view plays the UAL `Jump_Start`, `Jump` (the looping tuck) and
   `Jump_Land` clips and lifts the body on its own display-rate clock.
+  A landing above `LAND_SQUAT_MAX_SPEED` (2.5 yd/s) goes straight back into the run: `Jump_Land` is a
+  standing squat, and at run speed it slid along the turf (#425).
+  A ball carrier in the air secures the ball with both hands (`athlete_pose` `secure`, as in a tackle
+  fall): the `Jump` loop held his free arm stiffly out (#425).
 
 ### Dive tackle
 - **F** launches a dive in your facing direction at `DIVE_SPEED` (11 yd/s) for `DIVE_TIME` (0.35 s), about 3.9 yd.
@@ -96,6 +101,9 @@ has no move bit). `tests/visual/dash_test.gd` captures `dash-lean` mid-dash.
   A carrier's own dive that ends the play goes down through the tackle fall (#362) instead, and rises
   through `LayToIdle`.
 - Anyone can dive, including the carrier (a lunge; the play stays live while he lies there).
+  The dead ball's holder is held at the spot, but a dive or knockdown still runs out, so he gets
+  up there (#436): a carrier who dove across the goal line, one whose dive ended on the turf, or
+  one knocked down when the pass clock exploded.
 - Bots dive when within `AI_DIVE_RANGE` (2.0 yd) of the carrier.
 
 ### Stumbles (#389)
@@ -124,13 +132,17 @@ Running into a dive or slide trips you up: you lose speed for a moment, and you 
 - No stamina cost, and no fumbles: a dive that reaches a stumbling carrier tackles him, never strips him
   (off-balance strips are #391). The play goes on.
 - You see it: the upper body pitches forward, the head lifts back toward the field and the free arms go out for
-  balance, then it eases back into the run ([presentation](presentation.md)). Replays show it from the recording.
+  balance, then it eases back into the run ([presentation](presentation.md)). On a full stumble the trailing foot
+  throws a quick catch-step out ahead, and on high graphics quality the chest and free arms go loose (a partial
+  ragdoll, #390). Replays show it from the recording.
 
 ## Design decisions
 - The sim works in yards on a 2D plane: x across the field (0 to 53.33), y down it, goal lines at 0 and 100,
   10 yd end zones. One render unit is one yard (sim y maps to render -z).
 - Committed dive over contact tackles (no skill) or a tackle meter (breaks flow). Whiffing costs a second.
 - Exhaustion lockout makes sprint a decision, not a held button.
+- The input translator combines the controller's sprint inputs so movement rules can use one held state
+  for both keyboard and gamepad (#404).
 - Instant velocity replaced the original accel/decel model in the live-controls rework; `DECEL` now only
   shapes the post-dive slide.
 - Charges come from distance run, not time, so players can't bank moves standing in the huddle.
@@ -162,7 +174,7 @@ Running into a dive or slide trips you up: you lose speed for a moment, and you 
 - Tests: `tests/test_player_motion.gd`, `tests/test_live_controls.gd`, `tests/test_tackling.gd`,
   `tests/test_turnovers.gd`, `tests/test_jump.gd`, `tests/test_controls.gd` (default keys, saved-binding migration),
   `tests/game_flow.gd` (R and E consume charges, R without a charge does nothing, F dives, Space jumps and a chained jump costs more),
-  `tests/visual/jump_test.gd` (takeoff, peak and landing poses), `tests/menu_flow.gd` (rebinding, gamepad),
+  `tests/visual/jump_test.gd` (takeoff, peak and landing poses; a running landing has no `Jump_Land` frame and is back in the run clip, capture `jump_running_landing`), `tests/menu_flow.gd` (rebinding, gamepad).
   `tests/test_stumble.gd` (tiers, speed curve, ankle tap vs closing dive vs tackle, immunity, no downgrade, no strips,
   dash cancel and lock, replay bits, bots trip), `tests/flow/segments/stumble.gd` (the human QB sprints over a missed diver: event, speed dip, lean, recovery),
   `tests/visual/stumble_test.gd` (`stumble-onset`, `stumble-recover`, `stumble-replay`).
