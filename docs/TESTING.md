@@ -47,6 +47,11 @@ uses the real dir plus its before/after guard, so prefer `check.sh`.
 `scripts/net_test.sh` gives its host and client fresh profile files on every run, including
 standalone runs on Windows. This keeps achievements from previous runs out of the match XP
 assertion (#419).
+Its host-loss case SIGKILLs the host godot under `timeout` with `kill_tree`: `pkill -9 -P` on
+Linux/WSL/CI, and `taskkill //F //T` on timeout's Windows pid (`/proc/<pid>/winpid`) under Git Bash,
+which ships no `pkill`. The old bare `pkill` failed there with "command not found", hidden by
+`2>/dev/null`, so the host never died and the case failed (#248). A plain `kill` of `timeout` does
+reach a native child under Git Bash, so the script's other kills need no helper.
 
 **Pre-commit hook (opt-in).** Nothing enables it on clone. `./scripts/install-hooks.sh` sets
 `core.hooksPath=scripts/githooks` in the clone's git config, so it applies to every worktree at once,
