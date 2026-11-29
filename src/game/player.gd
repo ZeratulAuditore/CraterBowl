@@ -26,6 +26,7 @@ const TELEPORT_DIST := 2.0
 ## View turn rate (1/s): each tick the drawn facing goes 1 - exp(-TURN_K * DT) of the way to the
 ## sim's, so a 180 deg cut turns over ~0.2 s instead of in one frame (#423). The sim turns at once.
 const TURN_K := 16.0
+const TURN_K_THROW := 45.0   # a thrower squares up to the target faster (#467): ~95% of a turn in 0.07 s
 
 const SKIN_TONES := [Color(0.98, 0.80, 0.66), Color(0.87, 0.65, 0.48), Color(0.72, 0.50, 0.34),
 	Color(0.55, 0.36, 0.23), Color(0.40, 0.26, 0.17), Color(0.30, 0.20, 0.13)]
@@ -38,6 +39,23 @@ const MODEL_SCALE := 1.08
 const BLEND := 0.18
 ## Carry pose blend rate (1/s): about 0.2 s to tuck the ball in or out.
 const CARRY_K := 14.0
+## Head-first dive (#387), UAL clips only. DIVE_CLIP's launch is airborne, belly-down, arms
+## ahead (from 0.38 s it tucks into a somersault, so DIVE_RATE ends the 0.35 s dive at ~0.31 s).
+## Lying after it: PRONE_CLIP frozen at PRONE_AT (belly-down, arms forward), lifted PRONE_LIFT
+## so its lowest bone sits on the turf, PRONE_BLEND to fall there from the launch. With
+## GETUP_AT s of recovery left he pushes up through GETUP_CLIP. Not LayToIdle: it starts face-up.
+const DIVE_CLIP := "Roll"
+const DIVE_RATE := 0.9
+const DIVE_HOLD := 0.31   # s into DIVE_CLIP: the launch holds here if the dive lasts longer (slow-motion replay, #460)
+const PRONE_CLIP := "Swim_Fwd"
+const PRONE_AT := 0.5
+const PRONE_LIFT := 0.27
+const PRONE_BLEND := 0.25
+const PRONE_TURF := 0.05   # m: the lowest hand or head stays this far up (bone centres, not skin)
+const GETUP_CLIP := "Crouch_Idle"
+const GETUP_AT := 0.5
+const GETUP_MAX_SPEED := 2.0   # yd/s: no push-up while still sliding faster than this
+const GETUP_LATEST := 0.25     # s of recovery left: push up now, sliding or not
 const HOP_CLIP := "u2/Yes"   # Moon Hop: a fist pump as he bounces; the Jump loop held both arms straight out (#455)
 ## Head look smoothing (1/s): the look point trails a fast ball a little, like eyes do.
 const LOOK_K := 10.0
@@ -135,8 +153,14 @@ var chase_sim := false   # up after a tackle away from the sim spot: jogging bac
 const CHASE_SPEED := 4.0
 var _shadow_moved := false   # following a fallen body instead of sitting under the root
 var _release_t := 0.0
+var _throw_aim := false   # the throw being released has a target to face (#467)
+var _throw_yaw := 0.0
 var _cur := ""
 var _was_down := false
+var _dove := false       # this time down started with a dive: lie prone, push up (#387)
+var _down_t := 0.0       # s on the turf, for a replay's get-up (the recording has no recover_t)
+var _prone_lift := 0.0   # m: PRONE_LIFT or more while the prone hold plays, then eases off
+var _ground_bones: Array[int] = []   # hand_l, hand_r, Head: kept on the turf while prone
 var _push := false   # this frame: an engaged block at a pushing pace (see _choose_anim)
 # Render interpolation (docs/optimization/README.md): sync()/place() record the last two
 # sim poses once per physics tick; interpolate(f) draws between them every frame.
@@ -348,6 +372,11 @@ func _show_fair_catch(on: bool) -> void:
 	if fair_catch_label:
 		fair_catch_label.visible = on
 
+## Moon Hop height (yd) t s into the 1.5 s celebration: three whole hops, so it ends on the
+## turf (sin(6t) left him 0.37 m up at the end, then dropped him in one frame, #468).
+static func hop_lift(t: float) -> float:
+	return absf(sin(t * TAU)) * 0.9
+
 func is_celebrating() -> bool:
 	return celebrate_t > 0.0
 
@@ -374,12 +403,17 @@ func ground_position() -> Vector3:
 	return fall.ground_position() if is_falling() else Vector3(global_position.x, 0.0, global_position.z)
 
 ## Follow-through after the ball leaves the hand.
-func throw_release() -> void:
+## target: where the pass goes (field plane), so he faces it as he throws (#467).
+func throw_release(target = null) -> void:
 	_release_t = 0.55
+	_throw_aim = target is Vector2 and athlete != null and (target - athlete.position).length() > 0.1
+	if _throw_aim:
+		var d: Vector2 = target - athlete.position
+		_throw_yaw = atan2(-d.x, d.y)
 	set_carry(null)
 	if pose:
 		pose.weight = 0.0   # the throw clip plays untouched from its first frame
-	_play("u2/OverhandThrow", 0.05, 1.4)
+	_play("u2/OverhandThrow", 0.1, 1.4)
 	if anim and anim.has_animation("u2/OverhandThrow"):
 		anim.seek(anim.get_animation("u2/OverhandThrow").length * 0.42, true)
 
@@ -484,7 +518,7 @@ func _near_catch_point() -> bool:
 
 ## Catch pose (#246): ready stance as the pass comes in, hands to the ball as it closes.
 func _update_catch(delta: float, can_reach: bool, dive_reach: bool) -> void:
-	var chest := global_position + Vector3.UP * CATCH_HEIGHT
+	var chest := global_position + Vector3.UP * (CATCH_HEIGHT + jump_pose.lift())   # in a jump the chest rides up (#361)
 	var catching: bool = (replay_flags & Replay.F_CATCH) != 0 and look_node != null if replay_flags >= 0 \
 		else _catch_wanted and can_reach and _pass_in_air() \
 		and look_node.global_position.distance_to(chest) < CATCH_LEAD * world.ball.velocity.length()
@@ -523,6 +557,8 @@ func sync() -> void:
 	var to_foe := _to_foe()
 	if athlete.blocking:
 		yaw = atan2(-athlete.facing.x, athlete.facing.y)
+	elif _release_t > 0.0 and _throw_aim:
+		yaw = _throw_yaw   # the throw: face the target, even on the run
 	elif _push and to_foe != Vector2.ZERO:
 		yaw = atan2(-to_foe.x, to_foe.y)   # a block faces its opponent, even while driven back
 	elif athlete.speed() > 0.1:
@@ -539,13 +575,16 @@ func sync() -> void:
 	if celebrate_t > 0.0:
 		celebrate_t = maxf(0.0, celebrate_t - Tick.DT)
 
-func _play(name: String, blend: float = BLEND, speed: float = 1.0) -> void:
+## `at` >= 0: start the clip there.
+func _play(name: String, blend: float = BLEND, speed: float = 1.0, at: float = -1.0) -> void:
 	if anim == null or not anim.has_animation(name):
 		return
 	anim.speed_scale = speed * (stumble.anim_scale() if stumble else 1.0)
 	if _cur != name:
 		_cur = name
 		anim.play(name, blend)
+		if at >= 0.0:
+			anim.seek(at, true)
 
 func _process(delta: float) -> void:
 	if delta <= 0.0 or body == null:
@@ -589,6 +628,9 @@ func _process(delta: float) -> void:
 	else:
 		_choose_replay_anim(spd)
 	_was_down = down
+	if not down:
+		_dove = false
+	_down_t = _down_t + delta if down and not diving else 0.0
 	if pose:
 		var target := 1.0 if ball_node != null else 0.0
 		pose.weight = lerpf(pose.weight, target, 1.0 - exp(-CARRY_K * delta))
@@ -602,14 +644,20 @@ func _process(delta: float) -> void:
 		_update_look(delta, down, diving)
 	# Celebration flourishes on top of the dance.
 	body.rotation = Vector3.ZERO
-	body.position = Vector3(0.0, jump_pose.lift(), 0.0)
+	if _cur == DIVE_CLIP and anim.current_animation_position > DIVE_HOLD:
+		anim.seek(DIVE_HOLD)   # past it the clip tucks into a somersault
+	# On at once, and through the fall into the prone pose high enough that no hand or the head
+	# dips under the turf (the cross-fade from the launch pitches the arms down); eases off.
+	var prone := _cur == PRONE_CLIP and not is_falling()
+	_prone_lift = maxf(PRONE_LIFT, _clip_under_turf()) if prone else lerpf(_prone_lift, 0.0, 1.0 - exp(-CARRY_K * delta))
+	body.position = Vector3(0.0, jump_pose.lift() + _prone_lift, 0.0)
 	if live and athlete.is_spinning():
 		body.rotation.y = TAU * (1.0 - athlete.move_t / T.SPIN_TIME)
 	if live and celebrate_t > 0.0:
 		var t := 1.5 - celebrate_t
 		match celebrate_kind:
 			"spin": body.rotation.y = t * TAU * 2.0
-			"hop": body.position.y = absf(sin(t * 6.0)) * 0.9
+			"hop": body.position.y = hop_lift(t)
 			"flip":
 				body.rotation.x = t * TAU / 1.5
 				body.position.y = sin(t / 1.5 * PI) * 1.4
@@ -628,14 +676,19 @@ func _choose_anim(spd: float, down: bool) -> void:
 		_play({"hop": HOP_CLIP, "flip": "Roll"}.get(celebrate_kind, "Dance"))
 		return
 	if is_falling():
+		_dove = false   # a fumble fall from the dive gets up through tackle_fall.gd, then stands
 		if not fall.holding() and not fall.rising():   # hit-stop: keep the contact frame; getting up: tackle_fall plays it
 			_play("Idle", 0.1)   # under the ragdoll: only the neck and clavicles still follow a clip
 		return
 	if athlete.is_diving():
-		_play("u2/Slide_Start", 0.08, 1.6)
+		_dove = true
+		_play(DIVE_CLIP, 0.08, DIVE_RATE)
 		return
 	if athlete.is_grounded():
-		# Lie on the turf, then pop back up as the recovery ends.
+		if _dove:
+			_lie_prone(athlete.recover_t, spd)   # clients get the real recover_t too (#397)
+			return
+		# Knocked down (not a dive): lie on the turf, then pop back up as the recovery ends.
 		if not _was_down or _cur == "u2/Slide_Start":
 			_play("u2/Slide", 0.12)
 		if athlete.recover_t < 0.7:
@@ -663,13 +716,42 @@ func _choose_anim(spd: float, down: bool) -> void:
 	# Driven back while facing the blocker: the jog runs in reverse, a backpedal.
 	_locomotion(spd, presnap, _push and athlete.velocity.dot(_to_foe()) < 0.0)
 
+## After a dive (#387): prone on the turf, then the push-up with GETUP_AT s of recovery left.
+## How far (m) the clip's lowest hand or head sits under the turf, without the prone lift.
+## Reads the clip pose (outside the skeleton update, before the pose layer): a prone athlete only.
+func _clip_under_turf() -> float:
+	if _skel == null:
+		return 0.0
+	if _ground_bones.is_empty():
+		for b in ["hand_l", "hand_r", "Head"]:
+			_ground_bones.append(_skel.find_bone(b))
+	var low := INF
+	for b in _ground_bones:
+		if b >= 0:
+			low = minf(low, (_skel.global_transform * _skel.get_bone_global_pose(b).origin).y)
+	return 0.0 if low == INF else _prone_lift + PRONE_TURF - (low - global_position.y)
+
+## spd: how fast the body still slides; the push-up waits until it has nearly stopped, or
+## GETUP_LATEST s are left.
+func _lie_prone(recover_left: float, spd: float) -> void:
+	if recover_left > GETUP_AT or (spd > GETUP_MAX_SPEED and recover_left > GETUP_LATEST):
+		_play(PRONE_CLIP, PRONE_BLEND, 1.0, PRONE_AT)
+		anim.seek(PRONE_AT)   # held here; speed_scale 0 would also freeze the cross-fade into it
+	else:
+		_play(GETUP_CLIP, 0.3)
+
 ## A replayed view: the recorded dive / lying / fair-catch flags, else running by its recorded
 ## motion, pushing while the recording has it engaged in a block (#374, #198).
 func _choose_replay_anim(spd: float) -> void:
 	if replay_flags & Replay.F_DIVING:
-		_play("u2/Slide_Start", 0.08, 1.6)
+		_dove = true
+		_play(DIVE_CLIP, 0.08, DIVE_RATE)
 	elif replay_flags & Replay.F_GROUNDED:
-		_play("u2/Slide", 0.12)
+		if _dove:
+			# shortcut: wall-clock time down, so a paused or slow replay gets up early; use the replay clock if that shows.
+			_lie_prone(T.DIVE_RECOVER - _down_t, spd)
+		else:
+			_play("u2/Slide", 0.12)
 	elif fair_catch_shown and spd < 1.5:
 		_play("Pistol_Aim_Up", 0.12)
 	else:
@@ -693,7 +775,7 @@ static func replay_bits(world) -> PackedByteArray:
 			bits = Replay.F_PUSH
 		elif flying and not a.is_grounded() and not (a.is_diving() and (world.is_chaos() or world.kicked)):   # as live (_update_look)
 			var r := int(a.role)
-			var chest := Vector3(a.position.x, a.position.y, CATCH_HEIGHT)
+			var chest := Vector3(a.position.x, a.position.y, CATCH_HEIGHT + a.jump_height())   # as live (#361)
 			if a.position.distance_to(cp) < CATCH_RANGE and chest.distance_to(b.position) < CATCH_LEAD * b.velocity.length() \
 					and watches_ball(a.team == world.offense_team, r >= 0 and r < ROLE_NAMES.size() and ROLE_NAMES[r] in LINEMEN,
 						a.engaged_with >= 0 or a.blocking, false, Ball.State.IN_FLIGHT, chest.distance_to(b.position)):
@@ -737,7 +819,7 @@ func place(p: Vector3, yaw: float, smooth := true) -> void:
 		_prev_pos = _cur_pos
 		_prev_yaw = _cur_yaw
 		if smooth:
-			yaw = lerp_angle(_cur_yaw, yaw, 1.0 - exp(-TURN_K * Tick.DT))
+			yaw = lerp_angle(_cur_yaw, yaw, 1.0 - exp(-(TURN_K_THROW if _release_t > 0.0 and _throw_aim else TURN_K) * Tick.DT))
 	_cur_pos = p
 	_cur_yaw = yaw
 	if is_falling() or chase_sim:

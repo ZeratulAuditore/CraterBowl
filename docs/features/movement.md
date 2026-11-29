@@ -51,7 +51,8 @@ Passing, handoff and play-call keys are in [offense.md](offense.md).
 - Charges: up to 2 (two circles next to the stamina bar). Each move costs 1. You earn `MOVE_CHARGE_PER_YARD`
   (0.05) per yard moved during live play, so one charge per 20 yd. Standing still, being in a move, and pre-snap
   movement earn nothing. Charges carry over between plays.
-- You can't throw or dive during a move. A move cancels the shield.
+- You can't throw or dive during a move. A move cancels the shield. A knockdown ends a move (#463): it doesn't
+  resume at dash or spin speed after the get-up.
 
 ### Jump (#379)
 - **Space** (gamepad A) during live play. It is the Snap key, routed by context: before the snap it hikes or breaks
@@ -70,7 +71,8 @@ Passing, handoff and play-call keys are in [offense.md](offense.md).
   like any block (jumping into a blocker gets you blocked). You can't jump while engaged.
 - Online, the client doesn't predict the takeoff yet: your jump starts when the host's snapshot arrives, one round trip
   after the press (client prediction of moves is #45).
-- Bots don't jump yet (#208). Instant replays don't show the jump yet (#380).
+- Bot defenders jump to contest a pass over their heads ([bots.md](bots.md), #435); bot offense doesn't jump.
+  Instant replays don't show the jump yet (#380).
 - For code that blends into a jump (#361): `Athlete.is_jumping()`, `jump_progress()` (0 takeoff to 1 landing),
   `jump_height()` (yards) and `jump_t` (seconds left). The view plays the UAL `Jump_Start`, `Jump` (the looping tuck) and
   `Jump_Land` clips and lifts the body on its own display-rate clock.
@@ -81,7 +83,14 @@ Passing, handoff and play-call keys are in [offense.md](offense.md).
   spinning. A tackle can also strip the ball (rules link above).
 - After the dive you are grounded for `DIVE_RECOVER` (1.0 s), sliding to a stop. Grounded players don't collide or block.
   Online clients get the remaining ground time in every snapshot, so they see the same lie-then-rise (#397,
-  `tests/visual/remote_dive_lying_test.gd`).
+  `tests/visual/remote_dive_lying_test.gd`), in step with the drawn body: the dive clip starts with the lunge
+  and the diver goes down where it landed (#421).
+- The dive is head-first (#387): a superman launch (`Roll` 0-0.31 s, airborne and belly-down,
+  arms ahead), then he lies prone on the turf (`Swim_Fwd` held at 0.5 s), then pushes up to his
+  hands and knees (`Crouch_Idle`) for the last 0.5 s of the recovery and stands. View only: no sim
+  or wire change. Knockdowns that aren't dives (a fumble) still use the slide and `LayToIdle`.
+  A carrier's own dive that ends the play goes down through the tackle fall (#362) instead, and rises
+  through `LayToIdle`.
 - Anyone can dive, including the carrier (a lunge; the play stays live while he lies there).
 - Bots dive when within `AI_DIVE_RANGE` (2.0 yd) of the carrier.
 

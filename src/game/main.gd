@@ -1208,24 +1208,26 @@ func _on_snapshot(snap: Dictionary) -> void:
 	if old_phase != world.phase and world.phase == World.Phase.PRESNAP:
 		play_picker_open = true
 		camera_orbit = 0.0
-	interp.push(int(snap["t"]), Interp.xy_from_snapshot(snap), Interp.ball_from_snapshot(snap))
+	interp.push(int(snap["t"]), Interp.xy_from_snapshot(snap), Interp.ball_from_snapshot(snap), snap)
 	latest_snap_tick = int(snap["t"])
 	latest_snap_at = Time.get_ticks_msec() / 1000.0
 	var me = world.get_athlete(my_id)
 	if me:
 		predictor.reconcile(me, int(snap.get("ack", {}).get(my_id, 0)), world)
+	_apply_interpolation()   # others back on the delayed timeline before any frame draws the latest state
 
-## Client: draw others ~100 ms in the past, interpolated between snapshots.
+## Client: draw others ~100 ms in the past, interpolated between snapshots, with the flags and
+## timers of the snapshot nearest that time so clips match the drawn position (#421).
 func _apply_interpolation() -> void:
 	if interp.buf.is_empty():
 		return
 	var now := Time.get_ticks_msec() / 1000.0
-	var t := latest_snap_tick / Interp.TICK_RATE + (now - latest_snap_at) - INTERP_DELAY
-	var smp := interp.sample(t)
+	var smp := interp.sample(interp.draw_time(latest_snap_tick, now - latest_snap_at, INTERP_DELAY))
 	var xy: PackedFloat32Array = smp["xy"]
 	for i in mini(world.athletes.size(), xy.size() / 2):
 		if i != my_id:
 			world.athletes[i].position = Vector2(xy[i * 2], xy[i * 2 + 1])
+			Protocol.apply_athlete_state(world.athletes[i], smp["snap"], i)
 	if not world.ball.is_held_by(my_id):
 		world.ball.position = smp["ball"]
 
@@ -1654,7 +1656,7 @@ func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 			return
 	elif world.phase == World.Phase.DEAD and auto_next and not series.is_final():
 		dead_t += delta
-		if dead_t >= NEXT_PLAY_DELAY:
+		if dead_t >= NEXT_PLAY_DELAY and not (net == null and celebrating()):   # online: not on local view state
 			next_play()
 	var humans: Array = [controlled_id] + roster.humans()
 	if is_server():
@@ -1721,12 +1723,23 @@ func toggle_replay() -> bool:
 	replay_active = true
 	return true
 
-## Offline: a highlight play replays itself once, AUTO_REPLAY_DELAY after the whistle.
+## A touchdown celebration is still to play or playing on some view: offline, the highlight
+## replay and the next play wait for it (the celebration is view-only and lasts 1.5 s).
+func celebrating() -> bool:
+	for v in views:
+		if v.celebrate_t > 0.0:
+			return true
+	return false
+
+## Offline: a highlight play replays itself once, AUTO_REPLAY_DELAY after the whistle, and
+## not before a touchdown celebration has finished.
 func maybe_auto_replay() -> bool:
 	if not auto_replay or net != null or drill != null or replay_active or series.is_final():
 		return false
 	if world.phase != World.Phase.DEAD or whistle_t < AUTO_REPLAY_DELAY:
 		return false
+	if celebrating():
+		return false   # the scorer's celebration plays out first, not under the replay cut
 	var i := replay.last_play_index()
 	if i < 0 or i == replay_shown or not replay.plays[i].get("highlight", false):
 		return false
