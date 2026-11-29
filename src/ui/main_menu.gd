@@ -16,6 +16,7 @@ const NetSession := preload("res://src/net/net_session.gd")
 const Lobby := preload("res://src/ui/lobby_stage.gd")
 const Music := preload("res://src/ui/music_player.gd")
 const GameOverview := preload("res://src/ui/game_overview.gd")
+const DifficultyPicker := preload("res://src/ui/difficulty_picker.gd")
 const QUEUE_HOST_PORT := 24566    # fixed so UPnP can map it before queueing
 const SIZES := [3, 5, 7]
 const TOP_H := 78
@@ -494,7 +495,7 @@ func play_selected() -> void:
 	elif m.has("practice"):
 		launch.start_game({"practice": str(m["practice"])})
 	else:
-		launch.start_game({"size": str(m["size"]), "mode": str(m["mode"])})
+		launch.start_game(DifficultyPicker.with_difficulty({"size": str(m["size"]), "mode": str(m["mode"])}, settings().bot_difficulty))
 
 func _refresh_profile() -> void:
 	profile.load_file(profile_path)
@@ -584,6 +585,7 @@ func _screen_online() -> void:
 	_button("Quick match", func(): _queue("casual"), q)
 	_button("Ranked", func(): _queue("competitive"), q)
 	content.add_child(UITheme.heading("Private match", 22, UITheme.CYAN))
+	content.add_child(DifficultyPicker.new(settings(), launch.save_settings))
 	var host_row := HBoxContainer.new()
 	host_row.add_theme_constant_override("separation", 10)
 	content.add_child(host_row)
@@ -613,7 +615,8 @@ func _screen_bots() -> void:
 	_text("A full match offline. Bots fill every other slot.")
 	_size_picker(true)
 	_mode_picker()
-	_button("Kick off", func(): launch.start_game({"size": str(pick_size), "mode": pick_mode}))
+	content.add_child(DifficultyPicker.new(settings(), launch.save_settings))
+	_button("Kick off", func(): launch.start_game(DifficultyPicker.with_difficulty({"size": str(pick_size), "mode": pick_mode}, settings().bot_difficulty)))
 
 func _screen_practice() -> void:
 	content.add_child(UITheme.heading("Training"))
@@ -876,7 +879,7 @@ func _party_row() -> void:
 
 func host_match() -> void:
 	_with_port(host_port, func(port_options):
-		var o := {"host": true, "size": str(pick_size), "mode": pick_mode}
+		var o := DifficultyPicker.with_difficulty({"host": true, "size": str(pick_size), "mode": pick_mode}, settings().bot_difficulty)
 		if host_port != NetSession.DEFAULT_PORT:
 			o["port"] = str(host_port)
 		o.merge(port_options)

@@ -305,6 +305,7 @@ func configure(size: int, practice: String = "", mode: String = "classic") -> vo
 	field = world.field
 	roster = Roster.new()
 	ai = AI.new()
+	ai.set_difficulty(_cli_args().get("difficulty", "normal"))   # #264: host-side, from the menu or --difficulty
 	predictor = Predictor.new()
 	interp = Interp.new()
 	views = []
