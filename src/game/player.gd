@@ -109,6 +109,8 @@ var celebrate_kind := "none"
 var celebrate_t := 0.0
 var emote_id := ""
 var emote_t := 0.0
+var _celebrate_up := false   # a scorer down at the whistle has got up in the view (#426)
+var _phase := -1             # world.phase at the last sync, to see a new play start
 var spin_vis_t := 0.0      # view-side spin animation (works for net + local)
 var spin_vis_side := 0
 var jump_pose := preload("res://src/game/jump_pose.gd").new()   # view-side jump (#379)
@@ -382,7 +384,11 @@ static func hop_lift(t: float) -> float:
 	return absf(sin(t * TAU)) * 0.9
 
 func is_celebrating() -> bool:
-	return celebrate_t > 0.0
+	return celebrate_t > 0.0 and not _down()   # down: the ball stays in his hands until he is up
+
+## Diving, lying on the turf or in a tackle fall (live views), and not yet up to celebrate.
+func _down() -> bool:
+	return (athlete.is_diving() or athlete.is_grounded() or is_falling()) and not _celebrate_up
 
 ## Tackle impact reaction.
 func hit() -> void:
@@ -576,8 +582,15 @@ func sync() -> void:
 		_role = rn
 		var b: Array = BUILDS.get(rn, [1.0, 1.0])
 		scale = Vector3(b[0], b[1], (b[0] + 1.0) * 0.5)
-	if celebrate_t > 0.0:
+	if celebrate_t > 0.0 and not _down():   # down in the end zone: he gets up, then celebrates (#426)
 		celebrate_t = maxf(0.0, celebrate_t - Tick.DT)
+	var phase: int = int(world.phase) if world != null else -1
+	if phase != _phase:
+		_phase = phase
+		if phase == 0:   # a new play lines up: no dead-ball taunt or celebration carries into it (#426)
+			emote_t = 0.0
+			celebrate_t = 0.0
+			_celebrate_up = false
 
 ## `at` >= 0: start the clip there.
 func _play(name: String, blend: float = BLEND, speed: float = 1.0, at: float = -1.0) -> void:
@@ -666,7 +679,7 @@ func _process(delta: float) -> void:
 		body.rotation.y = TAU * (1.0 - athlete.move_t / T.SPIN_TIME)
 	elif live and athlete.move_t > 0.0 and not athlete.is_grounded() and not is_falling():   # dash (#456): lean into the burst and back up
 		body.rotation.x = -DASH_LEAN * sin(PI * (1.0 - athlete.move_t / T.DASH_TIME))
-	if live and celebrate_t > 0.0:
+	if live and celebrate_t > 0.0 and not _down():
 		var t := 1.5 - celebrate_t
 		match celebrate_kind:
 			"spin": body.rotation.y = t * TAU * 2.0
@@ -685,7 +698,14 @@ func _process(delta: float) -> void:
 		_shadow.global_position = ground_position() + Vector3(0, 0.02, 0) if _shadow_moved else global_position + Vector3(0, 0.02, 0)
 
 func _choose_anim(spd: float, down: bool) -> void:
-	if celebrate_t > 0.0:
+	if celebrate_t > 0.0 and _down() and not is_falling():
+		# Down at the touchdown: the sim holds a dead ball's holder where he is (world.gd step),
+		# so he'd lie there the whole dead ball. Get up now, then celebrate (#426).
+		_play("u2/LayToIdle", 0.15, 1.6)
+		if anim == null or anim.current_animation_position < anim.current_animation_length - 0.05:
+			return
+		_celebrate_up = true
+	if celebrate_t > 0.0 and not _down():
 		_play({"hop": HOP_CLIP, "flip": "Roll"}.get(celebrate_kind, "Dance"))
 		return
 	if is_falling():
@@ -693,11 +713,11 @@ func _choose_anim(spd: float, down: bool) -> void:
 		if not fall.holding() and not fall.rising():   # hit-stop: keep the contact frame; getting up: tackle_fall plays it
 			_play("Idle", 0.1)   # under the ragdoll: only the neck and clavicles still follow a clip
 		return
-	if athlete.is_diving():
+	if athlete.is_diving() and not _celebrate_up:
 		_dove = true
 		_play(DIVE_CLIP, 0.08, DIVE_RATE)
 		return
-	if athlete.is_grounded():
+	if athlete.is_grounded() and not _celebrate_up:
 		if _dove:
 			_lie_prone(athlete.recover_t, spd)   # clients get the real recover_t too (#397)
 			return
