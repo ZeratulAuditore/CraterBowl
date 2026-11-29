@@ -777,6 +777,7 @@ func step(inputs: Dictionary, dt: float) -> void:
 		var inp: Dictionary = inputs.get(a.id, {})
 		if phase == Phase.DEAD and ball.holder_id == a.id:
 			a.jump_t = 0.0   # the dead ball's holder is frozen at the spot: land him there (#379)
+			a.tick_down_in_place(dt)   # and a dive / knockdown still runs out, so he gets up (#436)
 			a.stumble_t = 0.0   # ...and upright: his tackle fall shouldn't wear a frozen stumble (#389)
 			a.stumble_tier = Athlete.Stumble.NONE
 			continue

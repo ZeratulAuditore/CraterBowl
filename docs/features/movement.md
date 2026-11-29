@@ -97,6 +97,9 @@ has no move bit). `tests/visual/dash_test.gd` captures `dash-lean` mid-dash.
   A carrier's own dive that ends the play goes down through the tackle fall (#362) instead, and rises
   through `LayToIdle`.
 - Anyone can dive, including the carrier (a lunge; the play stays live while he lies there).
+  The dead ball's holder is held at the spot, but a dive or knockdown still runs out, so he gets
+  up there (#436): a carrier who dove across the goal line, one whose dive ended on the turf, or
+  one knocked down when the pass clock exploded.
 - Bots dive when within `AI_DIVE_RANGE` (2.0 yd) of the carrier.
 
 ### Stumbles (#389)
