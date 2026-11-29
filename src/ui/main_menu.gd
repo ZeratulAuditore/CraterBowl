@@ -16,12 +16,13 @@ const NetSession := preload("res://src/net/net_session.gd")
 const Lobby := preload("res://src/ui/lobby_stage.gd")
 const Music := preload("res://src/ui/music_player.gd")
 const GameOverview := preload("res://src/ui/game_overview.gd")
+const PlaybookEditor := preload("res://src/ui/playbook_editor.gd")
 const QUEUE_HOST_PORT := 24566    # fixed so UPnP can map it before queueing
 const SIZES := [3, 5, 7]
 const TOP_H := 78
 const FOOT_H := 60
 const BUG_URL := "https://github.com/bpenwell/football-game/issues"
-const TABS := [["home", "Play"], ["online", "Online"], ["bots", "Vs bots"], ["practice", "Training"],
+const TABS := [["home", "Play"], ["online", "Online"], ["bots", "Vs bots"], ["practice", "Training"], ["playbooks", "Playbooks"],
 	["locker", "Locker room"], ["leaders", "Leaderboard"], ["replays", "Replays"]]
 ## Home-screen PLAY selector. Keys mirror Launch.start_game options.
 const MODES := [
@@ -65,6 +66,7 @@ var replay_dir := "user://replays"
 var pick_size := 5
 var pick_mode := "classic"
 var _size_buttons: Array[Button] = []   # current screen's Size row (#83: locked to 3v3 under Chaosball)
+var _playbook_box: VBoxContainer   # current screen's pre-match playbook pickers
 var _capture_action := ""     # controls screen: waiting for a key for this action
 var _capture_button: Button
 var browser: Node
@@ -577,6 +579,7 @@ func _screen_online() -> void:
 	content.add_child(UITheme.heading("Matchmaking", 22, UITheme.CYAN))
 	_mode_picker()
 	_size_picker(false)
+	_playbook_pickers()
 	_party_row()
 	var q := HBoxContainer.new()
 	q.add_theme_constant_override("separation", 10)
@@ -613,7 +616,30 @@ func _screen_bots() -> void:
 	_text("A full match offline. Bots fill every other slot.")
 	_size_picker(true)
 	_mode_picker()
+	_playbook_pickers()
 	_button("Kick off", func(): launch.start_game({"size": str(pick_size), "mode": pick_mode}))
+
+## Custom playbooks: the editor (src/ui/playbook_editor.gd), and the pre-match pick per size.
+func _screen_playbooks() -> void:
+	content.add_child(UITheme.heading("Playbooks"))
+	var ed := PlaybookEditor.new()
+	ed.name = "PlaybookEditor"
+	content.add_child(ed)
+
+func _playbook_pickers() -> void:
+	_playbook_box = VBoxContainer.new()
+	_playbook_box.name = "PlaybookPickers"
+	content.add_child(_playbook_box)
+	_sync_playbook_pickers()
+
+func _sync_playbook_pickers() -> void:
+	if not is_instance_valid(_playbook_box):
+		return
+	for c in _playbook_box.get_children():
+		_playbook_box.remove_child(c)
+		c.queue_free()
+	_playbook_box.visible = pick_mode != "chaosball"   # Chaosball has no play calls
+	PlaybookEditor.pickers(_playbook_box, settings(), pick_size, launch.save_settings)
 
 func _screen_practice() -> void:
 	content.add_child(UITheme.heading("Training"))
@@ -1008,7 +1034,9 @@ func _size_picker(include_label: bool) -> void:
 		b.toggle_mode = true
 		b.button_group = group
 		b.set_meta("size", s)
-		b.pressed.connect(func(): pick_size = s)
+		b.pressed.connect(func():
+			pick_size = s
+			_sync_playbook_pickers())
 		h.add_child(b)
 		_size_buttons.append(b)
 	_sync_size_picker()
@@ -1047,7 +1075,8 @@ func _mode_picker() -> void:
 		var id: String = m[0]
 		b.pressed.connect(func():
 			pick_mode = id
-			_sync_size_picker())
+			_sync_size_picker()
+			_sync_playbook_pickers())
 		h.add_child(b)
 
 ## Top/bottom darkening so the bars and HUD read over the 3D lobby.

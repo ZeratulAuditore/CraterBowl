@@ -55,6 +55,10 @@ var requested_twins := false
 var saw_twins := false
 var requested_slants := false
 var called_run := false
+var sent_custom := false
+var custom_seen := false   # a drawn custom play went to the host and came back (custom_call event + "*" snapshots)
+const NET_BOOK := {"id": "pb1", "name": "Net Book", "side": "offense", "size": 5, "plays": [
+	{"name": "Net Drawn", "kind": "pass", "formation": 1, "routes": {1: [Vector2(0, 6), Vector2(5, 9)], 2: "GO"}}]}
 var snapped_run := false
 var sent_handoff := false
 var handoff_to := -1
@@ -287,6 +291,7 @@ func _physics_process(_dt: float) -> bool:
 		check(sideline_catch and sideline_incomplete, "client receives both sideline catch rulings from the host")
 		check(saw_twins, "remote QB's Twins Right choice returns in the host lineup")
 		check(requested_slants and called_run, "remote QB audibles from Slants to Inside Zone in the play picker")
+		check(custom_seen, "remote QB calls a drawn play from a custom playbook; the host's custom_call event and \"*\" snapshots bring it back")
 		check(remote_handoff_confirmed, "client QB hands off through G and sees the host's RB possession")
 		check(remote_handoff_confirmed and main.controlled_id == aid, "online QB keeps the same athlete after the handoff")
 		check(sent_grounding_throw and got_grounding_flag, "online J throw receives the host's grounding flag")
@@ -339,7 +344,15 @@ func _test_remote_handoff() -> void:
 	if saw_twins and w.phase == w.Phase.PRESNAP:
 		if not requested_slants:
 			requested_slants = _press_play_card("Slants")
-		elif not called_run and w.play_name == "Slants" and w.route_of.values().has("SLANT"):
+		elif not custom_seen and ((w.play_name == "Slants" and w.route_of.values().has("SLANT")) or not main.playbooks.books["offense"].is_empty()):
+			if main.playbooks.books["offense"].is_empty():
+				main.playbooks.use_book("offense", NET_BOOK)
+			elif not sent_custom:
+				sent_custom = _press_play_card("Net Drawn")
+			elif w.play_name == "Net Drawn" and not w.custom_play.is_empty() and w.route_of.values().any(func(r): return r is PackedVector2Array):
+				custom_seen = true
+				main.playbooks.use_book("offense", {})
+		elif not called_run and custom_seen:
 			called_run = _press_play_card("Inside Zone")
 	if not snapped_run and w.phase == w.Phase.PRESNAP and w.play_name == "Inside Zone":
 		_key(KEY_SPACE)

@@ -11,8 +11,10 @@ defenders. Line play is in [line-play.md](line-play.md); scoring, tries and turn
 ## How it plays
 
 ### Play calling (pre-snap)
-- The picker opens at the start of every play. **Q** toggles it; the mouse is free pre-snap, so you click a call.
-- Offense buttons: Verticals, Slants, Mesh, Curls, Flood, Deep Shot, plus Inside Zone and Outside Sweep when the
+- The play-call menu opens at the start of every play (top right). **Q** toggles it; the mouse is free pre-snap, so
+  you click a call. It shows the formation, **ALL / PASS / RUN** tabs and a card with a diagram for every play; the
+  menu, custom playbooks and their drawn routes, blocks, pulls and pitches are in [playbooks.md](playbooks.md).
+- Default plays: Verticals, Slants, Mesh, Curls, Flood, Deep Shot, plus Inside Zone and Outside Sweep when the
   formation has an RB and the mode is classic (5v5 and 7v7). Also **Repeat last** (recall your team's previous call)
   and **Flip play** (swap the two WRs' routes; on a run, mirror the lane).
 - The offense's QB can choose **Balanced** or **Twins Right** before a Classic scrimmage snap in 3v3, 5v5 and
@@ -99,6 +101,8 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
 - **G** (gamepad R3) hands off. Requires: live play, you are the QB holding the ball at or behind the LOS, no forward
   pass yet, and the RB is standing within `HANDOFF_REACH` (1.6 yd) and behind the LOS. `HANDOFF_COOLDOWN` is 0.8 s.
   The handoff itself works on any call, not only run plays.
+- On a custom run drawn as a **pitch**, G tosses it instead: up to `PITCH_REACH` (7 yd), never forward
+  ([playbooks.md](playbooks.md#what-custom-jobs-do-on-the-field)).
 - On a run call the status line shows **MEET THE BACK** while you hold the ball and the RB is out of reach.
 - A bot QB hands off within `AI_HANDOFF_WINDOW` (1.5 s); a bot RB comes to the QB, then follows the called lane.
 - Inside Zone hits an interior gap; Outside Sweep goes wide. Bots flip the sweep automatically.
@@ -134,11 +138,11 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
   clickable picker; F is now spin.
 
 ## Code and tests
-- `src/sim/routes.gd` — route library, playbook, run lanes.
+- `src/sim/routes.gd` — route library, playbook, run lanes (by name or as custom points). Custom playbooks: [playbooks.md](playbooks.md#code-and-tests).
 - `src/sim/passing.gd` — ballistic solver, lob solver, lead prediction.
 - `src/sim/world.gd` — `call_play`, `set_route`, `flip_play`, `recall_call`, `snap`, `throw`, `handoff`, `_try_catch`.
 - `src/sim/match.gd` — default call per formation. `src/sim/ai.gd` — bot QB reads, routes, play choice, handoffs.
-- `src/game/main.gd` — aim, reticle and arc, route art, key handling. `src/game/overlay.gd` — picker, route dropdown, status.
+- `src/game/main.gd` — aim, reticle and arc, key handling. `src/game/play_call_menu.gd` — the play-call menu and route dropdown. `src/game/overlay.gd` — status. `src/game/components/route_art.gd` — route art.
 - `src/net/protocol.gd` — host-validated `play`, `route`, `flip_play`, `recall_call`, `throw`, `handoff` actions.
 - Tests: `tests/test_passing.gd`, `tests/test_catching.gd`, `tests/test_routes.gd`, `tests/test_run_game.gd`,
   `tests/test_turnovers.gd` (interceptions), `tests/test_bots.gd`, `tests/game_flow.gd` (real J/Q/G/Space keys).

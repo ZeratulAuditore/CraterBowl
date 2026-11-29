@@ -40,6 +40,8 @@ const BALL_CARRY_HEIGHT := 1.1 # yards above turf when held
 const HANDOFF_REACH := 1.6
 const HANDOFF_COOLDOWN := 0.8
 const AI_HANDOFF_WINDOW := 1.5
+const PITCH_REACH := 7.0        # custom pitch plays: how far the QB can toss it to the back
+const PITCH_TIME := 0.3         # seconds the pitch is in the air (it flies like the snap)
 const RUN_BLOCK_LANE_WEIGHT := 0.55
 
 # Passing

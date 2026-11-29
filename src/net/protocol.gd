@@ -6,6 +6,7 @@ const Routes := preload("res://src/sim/routes.gd")
 const Tick := preload("res://src/sim/tick.gd")
 const World := preload("res://src/sim/world.gd")
 const DefensivePlaybook := preload("res://src/sim/defensive_playbook.gd")
+const Playbook := preload("res://src/sim/playbook.gd")
 const DIVE_FLAG := 1
 const GROUND_FLAG := 2
 const LOCK_FLAG := 4
@@ -57,14 +58,27 @@ static func encode_snapshot(m, tick: int, acks: Dictionary = {}) -> Dictionary:
 		"c": PackedFloat32Array([m.clock.half, m.clock.remaining, m.clock.play_clock,
 			1.0 if m.clock.final else 0.0, m.clock.quarter, m.clock.quarter_length]),
 		"to": PackedInt32Array(m.clock.timeouts),
-		"ms": m.state, "tp": m.try_points, "ack": acks, "pl": w.play_name, "rt": _routes_array(w),
-		"dc": w.defensive_call, "rf": w.run_flipped, "hc": w.handoff_cooldown,
+		# A custom call (playbooks) is just "*" here: the call itself reached clients once, as a
+		# reliable "custom_call" event (World.wire_calls). Snapshots sit at the 1400-byte budget.
+		"ms": m.state, "tp": m.try_points, "ack": acks, "rt": _routes_array(w),
+		"pl": CUSTOM_CALL if not w.custom_play.is_empty() else w.play_name,
+		"dc": CUSTOM_CALL if not w.custom_defense.is_empty() else w.defensive_call,
+		"rf": w.run_flipped, "hc": w.handoff_cooldown,
 		"kp": w.kick_play, "kk": w.kicked, "tw": m.toss_winner,
 		"cs": PackedFloat32Array([w.streak, w.hold_t]),
 	}
 	if w.fair_catch_id >= 0:
 		snap["fc"] = w.fair_catch_id   # only while signaled: snapshots sit near the 1400-byte budget
 	return snap
+
+const CUSTOM_CALL := "*"   # "pl"/"dc" value while a custom playbook call is in effect
+
+## A client's copy of the host's custom calls, from a "custom_call" event (World.emit_custom_call).
+static func receive_custom_call(w, d: Dictionary) -> void:
+	if d.has("o"):
+		w.wire_calls["o"] = Playbook.sanitize_play(d["o"], "offense")
+	if d.has("d"):
+		w.wire_calls["d"] = Playbook.sanitize_play(d["d"], "defense")
 
 static func _routes_array(w) -> PackedInt32Array:
 	var out := PackedInt32Array()
@@ -184,8 +198,13 @@ static func apply_snapshot(m, s: Dictionary) -> void:
 		m.clock.timeouts = Array(s["to"])
 	m.state = s["ms"]
 	m.try_points = s["tp"]
-	w.play_name = str(s.get("pl", w.play_name))
-	w.defensive_call = s.get("dc", "")
+	var pl := str(s.get("pl", w.play_name))
+	var cp: Dictionary = w.wire_calls.get("o", {})
+	w.custom_play = cp if pl == CUSTOM_CALL else {}
+	w.play_name = str(cp.get("name", "Custom play")) if pl == CUSTOM_CALL else pl
+	var dc := str(s.get("dc", ""))
+	w.custom_defense = w.wire_calls.get("d", {}) if dc == CUSTOM_CALL else {}
+	w.defensive_call = "" if dc == CUSTOM_CALL else dc
 	w.run_flipped = s.get("rf", false)
 	w.handoff_cooldown = s.get("hc", 0.0)
 	w.kick_play = str(s.get("kp", ""))
@@ -200,6 +219,11 @@ static func apply_snapshot(m, s: Dictionary) -> void:
 	for i in rt.size():
 		if rt[i] >= 0 and rt[i] < Routes.ROUTE_NAMES.size():
 			w.route_of[i] = Routes.ROUTE_NAMES[rt[i]]
+	if w.custom_play.get("kind") == "pass":   # drawn routes (rt -1) from the call as sent, flips included
+		for slot in w.custom_play.routes:
+			var rec = w.athlete_at_slot(w.offense_team, slot)
+			if rec != null and rec.id < rt.size() and rt[rec.id] < 0:
+				w.route_of[rec.id] = w.custom_play.routes[slot]
 
 ## Seconds left on a timer as whole ticks for the wire: at least 1 while it runs, capped to the field.
 static func _ticks(t: float, cap: int) -> int:
@@ -317,6 +341,9 @@ static func sanitize_action(act) -> Dictionary:
 		"route":
 			var r = act.get("r", "")
 			return {"a": "route", "r": r} if r is String and Routes.ROUTES.has(r) else {}
+		"cplay", "cdefense":   # a play from the caller's custom playbook, validated field by field
+			var d := Playbook.sanitize_play(act.get("d"), "offense" if act["a"] == "cplay" else "defense")
+			return {} if d.is_empty() else {"a": act["a"], "d": d}
 	return {}
 
 ## Authoritative: perform `action` on behalf of `athlete_id`. Returns success.
@@ -377,13 +404,17 @@ static func apply_action(m, athlete_id: int, action) -> bool:
 			return ath.team != w.offense_team and w.call_defense(act["p"])
 		"route":
 			return w.phase == w.Phase.PRESNAP and w.set_route(athlete_id, act["r"])
+		"cplay":
+			return ath.team == w.offense_team and w.kick_play != "kickoff" and w.call_custom_play(act["d"])
+		"cdefense":
+			return ath.team != w.offense_team and w.call_custom_defense(act["d"])
 	return false
 
 # ---- version handshake (#165) ----
 ## Wire/sim compatibility version. Bump it in the same PR as any change to the wire format
 ## (message keys or fields, snapshot layout, action shapes) or to sim rules a host and client
 ## must agree on (src/sim). Rule and reasons: docs/design/netcode.md "Version handshake".
-const VERSION := 16
+const VERSION := 17
 const VERSION_FILE := "res://VERSION"
 const VERSION_FLAG := "--protocol-version="   # debug: pretend to be another version (net_test.sh)
 

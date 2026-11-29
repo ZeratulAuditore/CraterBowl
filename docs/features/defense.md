@@ -12,8 +12,10 @@ can't move at all before the snap. Tackling is in
 ## How it plays
 
 ### Calling a defense
-- The picker opens each play (**Q** toggles it). Defense buttons: the nine calls plus **Repeat last** (your team's
+- The play-call menu opens each play (**Q** toggles it), with **ALL / MAN / ZONE / BLITZ** tabs and a diagram card per
+  call. Default calls: the nine below plus **Repeat last** (your team's
   previous call). Any defender can change the call during pre-snap; the host validates it. No defensive calls in Chaosball.
+  Custom defensive playbooks (rush / man / zone / QB spy per player, DL included) are in [playbooks.md](playbooks.md).
 - Each formation pre-selects `DefensivePlaybook.suggest()`:
 
 | Situation | Suggested call |

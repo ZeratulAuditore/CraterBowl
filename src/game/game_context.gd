@@ -31,3 +31,13 @@ func in_lobby() -> bool:
 
 func pov_active() -> bool:
 	return _main.pov_active()
+
+func in_drill() -> bool:
+	return _main.drill != null
+
+## A human action (local authority offline or as host, sent to the host as a client).
+func do_action(action: Dictionary) -> bool:
+	return _main.do_action(action)
+
+func is_client() -> bool:
+	return _main.is_client()

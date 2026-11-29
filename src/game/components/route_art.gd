@@ -1,8 +1,9 @@
 extends "res://src/game/component.gd"
 ## Presnap route art on the turf, rebuilt only when its inputs change: on offense your
 ## receivers' routes (a distinct color each, arrowheads, start dots), the run path on run
-## plays and the line's protection/run-block lines; on defense each defender's assignment
-## (man: a line to his receiver; zone: a line to the spot plus a disc). Yours is drawn
+## plays (a pitch adds the toss) and the line's protection/run-block lines or custom pulls; on defense
+## each defender's assignment
+## (man: a line to his receiver; zone or QB spy: a line to the spot plus a disc). Yours is drawn
 ## brighter and wider. Hidden once the ball is snapped. Moved out of main.gd (#369).
 
 const World := preload("res://src/sim/world.gd")
@@ -49,7 +50,8 @@ func _draw_routes() -> void:
 	# Rebuilding an ImmediateMesh re-uploads it to the GPU; only do it when the art's inputs
 	# change. Offense art = routes + protection lines, defense art = assignments; both depend
 	# on every athlete's position, the calls, the LOS and which side you're on.
-	var key_src := [my_id, me.team, world.offense_team, field.width, world.los_y, world.play_name, is_run, world.route_of, world.defensive_call]
+	var key_src := [my_id, me.team, world.offense_team, field.width, world.los_y, world.play_name, is_run, world.route_of,
+		world.defensive_call, world.custom_play, world.custom_defense, world.run_flipped]
 	for a in world.athletes:
 		key_src.append(a.position)
 	var key := hash(key_src)
@@ -68,7 +70,12 @@ func _draw_routes() -> void:
 		if back and qb:
 			var mine := back.id == my_id
 			var color: Color = MY_ROUTE_COLOR if mine else ROUTE_COLORS[0]
-			_route_ribbon([back.position, qb.position] + world.run_path(), color, 0.48 if mine else 0.34)
+			if world.is_pitch():   # the back runs his path; the QB tosses it to him on the way
+				_route_ribbon([qb.position, back.position], Color(color, 0.5), 0.16)
+				_route_ribbon([back.position] + world.run_path(), color, 0.48 if mine else 0.34)
+			else:
+				_route_ribbon([back.position, qb.position] + world.run_path(), color, 0.48 if mine else 0.34)
+	if is_run or not world.custom_play.is_empty():
 		blocks = world.run_block_assignments()
 	var k := 0
 	for id in world.route_of:
@@ -81,16 +88,22 @@ func _draw_routes() -> void:
 	for blocker in world.athletes:
 		if blocker.team != me.team or blocker.role not in [Athlete.Role.C, Athlete.Role.OL]:
 			continue
-		var defender = world.get_athlete(blocks.get(blocker.id, -1)) if is_run else world.protection_target(blocker)
+		var mine: bool = blocker.id == my_id
+		var line_c: Color = MY_ROUTE_COLOR if mine else Color(0.76, 0.82, 0.90)
+		var job := world.block_of(blocker)
+		if job.begins_with("pull"):   # custom pull: the path behind the line, then up into the hole
+			_route_ribbon([blocker.position] + world.pull_path(blocker), line_c, 0.42 if mine else 0.26)
+			continue
+		var drive := job.begins_with("drive") or (is_run and job == "")
+		var defender = world.get_athlete(blocks.get(blocker.id, -1)) if drive else world.protection_target(blocker)
 		if defender != null:
-			var mine: bool = blocker.id == my_id
-			_route_ribbon([blocker.position, defender.position], MY_ROUTE_COLOR if mine else Color(0.76, 0.82, 0.90), 0.42 if mine else 0.22)
+			_route_ribbon([blocker.position, defender.position], line_c, 0.42 if mine else 0.22)
 	mesh.surface_end()
 
 func _draw_defense_routes(team: int) -> void:
 	var world: World = ctx.world
 	var my_id: int = ctx.my_id
-	if world.defensive_call.is_empty():
+	if world.defensive_call.is_empty() and world.custom_defense.is_empty():
 		return
 	mesh.surface_begin(Mesh.PRIMITIVE_TRIANGLES)
 	var matchups: Dictionary = world.man_assignments()
@@ -106,8 +119,8 @@ func _draw_defense_routes(team: int) -> void:
 			continue
 		var target: Vector2 = assignment.target
 		var color := Color(1.0, 0.30, 0.26)
-		if assignment.kind == "zone":
-			color = Color(0.50, 0.68, 1.0) if assignment.deep else Color(0.24, 0.94, 0.81)
+		if assignment.kind == "zone" or assignment.kind == "spy":
+			color = Color(0.78, 0.55, 1.0) if assignment.kind == "spy" else (Color(0.50, 0.68, 1.0) if assignment.deep else Color(0.24, 0.94, 0.81))
 			_disc(target, 2.0 if mine else 1.5, Color(color, 0.35), 0.055, 0.65)
 		_route_ribbon([athlete.position, target], color, 0.50 if mine else 0.26)
 	mesh.surface_end()
