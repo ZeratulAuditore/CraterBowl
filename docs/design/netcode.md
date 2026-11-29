@@ -197,7 +197,8 @@ Optional fields retain their compatibility defaults.
 When adding wire fields, update the encoder, validator, decoder and protocol tests together.
 The quarter fields extend the clock array after its four original entries. If they are absent (a pre-quarters host),
 the client maps the half to Q1/Q3; a zero quarter length (the old halves marker) falls back to the default 2:30
-quarter, so no client ever shows H1/H2 (#130).
+quarter, so no client ever shows H1/H2 (#130). Overtime rides the same field: quarter 5 is the
+sudden-death OT period (#16), which clients label `OT`/`FINAL/OT`. That new match state bumped `Protocol.VERSION` 16 to 17.
 
 ## Client prediction (`client_predictor.gd`)
 

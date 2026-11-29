@@ -724,7 +724,7 @@ func _on_match_event(n: String, data: Dictionary) -> void:
 		c.on_match_event(n, data)
 	if n in ["timeout", "clock_warning", "penalty"]:   # #253: penalty rulings reach the HUD and clients
 		_on_world_event(n, data)
-	if n in ["quarter", "halftime"]:
+	if n in ["quarter", "halftime", "overtime"]:
 		ai.reset_presnap()
 	if n == "final" and drill == null:
 		saved_replay = _save_replay()

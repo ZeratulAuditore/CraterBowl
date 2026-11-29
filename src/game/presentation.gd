@@ -349,7 +349,10 @@ func _update_ends(s, w) -> void:
 	var period: int = s.clock.period()
 	if period != _period:
 		if period > _period and not s.is_final() and main.drill == null:
-			overlay.show_banner("SWITCH ENDS", s.clock.label().get_slice(" ", 0), overlay.ACCENT, 2.4)
+			if s.clock.overtime():   # #16
+				overlay.show_banner("OVERTIME", "SUDDEN DEATH", overlay.ACCENT, 2.4)
+			else:
+				overlay.show_banner("SWITCH ENDS", s.clock.label().get_slice(" ", 0), overlay.ACCENT, 2.4)
 		_period = period
 
 ## Hand the ball view to the athlete carrying it (null: nobody), so its arm tucks it.
