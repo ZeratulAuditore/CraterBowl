@@ -20,7 +20,7 @@ func _check_gamepad_controls() -> void:
 		check(help != null, "Controls opens from the pause menu")
 		if help != null:
 			help.buttons["gamepad"].pressed.emit()
-			check(help.current_tab() == "gamepad" and help.rows("gamepad").get("Dash") == ["D-Down"], "Controls shows the controller dash button")
+			check(help.current_tab() == "gamepad" and help.rows("gamepad").get("Dash") == ["D-DOWN"], "Controls shows the controller dash button")
 		flow.root.push_input(start)
 		check(not launch.overlay_open(), "Start closes the in-match menu")
 	flow.current_scene = previous_scene

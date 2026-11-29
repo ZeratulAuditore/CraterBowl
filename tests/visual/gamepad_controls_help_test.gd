@@ -41,9 +41,9 @@ func _run() -> void:
 		await process_frame
 	check(help.current_tab() == "gamepad", "Gamepad tab is visible")
 	var rows: Dictionary = help.rows("gamepad")
-	var expected := {"Move": ["L-Stick"], "Aim": ["R-Stick"], "Scoreboard": ["LB"], "Lob": ["RB"],
-		"Sprint": ["LT", "L3"], "Replay": ["Back"], "Next play": ["D-Up"], "Dash": ["D-Down"],
-		"Extra point": ["D-Left"], "Two-point try": ["D-Right"], "Menu": ["Start"]}
+	var expected := {"Move": ["L-STICK"], "Aim": ["R-STICK"], "Scoreboard": ["LB"], "Lob": ["RB"],
+		"Sprint": ["LT", "L3"], "Replay": ["BACK"], "Next play": ["D-UP"], "Dash": ["D-DOWN"],
+		"Extra point": ["D-LEFT"], "Two-point try": ["D-RIGHT"], "Menu": ["START"]}
 	for label in expected:
 		check(rows.get(label) == expected[label], "Controls shows the inputs for " + label)
 	check(root.get_visible_rect().encloses(help.pages["gamepad"].get_global_rect()), "gamepad help fits on screen")
