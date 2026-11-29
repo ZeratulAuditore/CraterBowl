@@ -710,7 +710,13 @@ func _screen_replays() -> void:
 		return
 	_text("Space pause · ←/→ previous/next play · [ ] speed · Esc menu")
 	for f in files.slice(0, 30):
-		_button(f.get_file().get_basename().replace("_", " "), func(): launch.start_game({"replay": f}))
+		_button(f.get_file().get_basename().replace("_", " "), func(): _watch_replay(f))
+
+## #382: a file this build can't play (a newer build's) shows why in the status tab, not a match.
+func _watch_replay(path: String) -> void:
+	var r = load("res://src/sim/replay.gd").new()
+	if r.load_file(path): launch.start_game({"replay": path})
+	else: _status(r.load_error)
 
 static func list_replays(dir_path: String) -> Array:
 	var out := []

@@ -76,9 +76,15 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - yards (end spot minus LOS, clamped to the goal lines; the offense always attacks +y)
   - a summary, a highlight flag, and the clock/down context
   Label: `Play 7 (Q2 1:12, 3rd & 4 at OWN 30): TOUCHDOWN: pass for 31 yd`.
-- File: zstd-compressed Godot `store_var` of `{version: 4, meta: {size, mode}, plays, frames}`. Loading never decodes objects.
+- File: zstd-compressed Godot `store_var` of `{version: Replay.VERSION (4), meta: {size, mode}, plays, frames}`. Loading never decodes objects.
   Version 3 only adds flag bits 4, 8 and 16 in the same float, and version 4 the stumble bits; the frame layout is
   unchanged. Older files load with those bits off (no push, reach, signal or stumble). Version-1 files still load; their plays have no tags, so they have no highlights.
+  A file with no `version` key counts as version 1 and loads.
+- A file stamped above `Replay.VERSION` came from a newer build and is refused (#382): `load_file` returns false, keeps
+  what was loaded, and sets `load_error` ("This replay is from a newer version of Crater Bowl (replay v5, this build reads
+  up to v4). Update the game to watch it."). Picking one in **Main menu → Replays** keeps you on the menu with that reason
+  in the status tab. `--replay=FILE` prints `REPLAY load failed: <path>: <reason>` (it then starts a normal match: #501).
+  The list doesn't show versions yet (#502).
 
 ## Design decisions
 - Playback is view-only: views read interpolated replay frames, and the sim is never rewound, so replay can't desync a match.
@@ -98,6 +104,10 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   its facing (as live).
 - Playback hides dust from live tackles and breakups. Live contacts can emit dust again as soon
   as you return to the match (#438).
+- Newer replay files are refused, not loaded with a warning (#382). Every version so far shares one frame layout, but a
+  newer one may not, and a misread layout plays garbage with nothing to say why. Refusing is the one behaviour that can't
+  mislead. Bump `Replay.VERSION` whenever the file layout or a field's meaning changes; additive flag bits that older
+  builds can safely ignore (v3, v4) still bumped it, which means an older build now refuses those files too.
 - Only highlights auto-replay. Replaying every play would train players to skip.
 - No director AI picking cuts per frame: it needs a lot of tuning and belongs with the free-cam theater (#36).
 - The replay overlay is its own CanvasLayer (`process_priority` 100, after the match overlay). It finds match-overlay
@@ -119,7 +129,10 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 - `src/ui/controls.gd` has the V / gamepad Back binding and the viewer help line.
 - Tests:
   - `tests/test_replay.gd`: capture rate, bracketing, interpolation/seek/speed, save/load size, summaries/yards/context,
-    highlight tags, slow-mo + reel, frame-step/progress, old files, the block / catch / fair-catch flag bits, v2 files
+    highlight tags, slow-mo + reel, frame-step/progress, old files, the block / catch / fair-catch flag bits, v2 files,
+    the version check (newer refused with a reason, current / older / unstamped load, save stamps `VERSION`)
+  - `tests/visual/replay_newer_version_test.gd`: picking a newer file in the Replays menu stays on the menu with the
+    reason (capture `replay-newer-version-refused`)
   - `tests/test_stumble.gd` (stumble bits in recorded frames) and `tests/visual/stumble_test.gd` (`stumble-replay`: the
     lean from the V instant replay's flags alone)
   - `tests/visual/replay_poses_test.gd`: a staged block, catch and fair catch, recorded and replayed: captures

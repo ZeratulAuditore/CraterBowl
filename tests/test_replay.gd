@@ -139,6 +139,65 @@ func test_v2_file_loads_with_new_bits_off() -> void:
 	assert_eq(_flags(r, 0, 1), Replay.F_DIVING)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
+## #382: a file stamped above Replay.VERSION came from a newer build whose layout this one may
+## misread, so it's refused with a reason and the loaded replay stays as it was. The current
+## version, older ones and unstamped (pre-version) files still load.
+func _write_stamped(path: String, version) -> void:
+	var d := {"meta": {"size": 7}, "plays": [{"start": 0, "end": 1, "label": "old"}],
+		"frames": [PackedFloat32Array([1, 0, 0, 0, 5.0, 6.0, 2.0]), PackedFloat32Array([1, 0, 0, 0, 7.0, 6.0, 1.0])]}
+	if version != null:
+		d["version"] = version
+	var f := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+	f.store_var(d)
+	f.close()
+
+func test_newer_version_refused_with_reason() -> void:
+	var path := "user://test_replay_newer.replay"
+	_write_stamped(path, Replay.VERSION + 1)
+	var r := Replay.new()
+	r.frames = [PackedFloat32Array([0, 0, 0, 0])]
+	assert_true(not r.load_file(path), "a newer build's file is refused")
+	assert_true(r.load_error.contains("newer version") and r.load_error.contains("v%d" % (Replay.VERSION + 1))
+		and r.load_error.contains("v%d" % Replay.VERSION), "reason names both versions: %s" % r.load_error)
+	assert_eq(r.frames.size(), 1, "the refused file didn't replace what was loaded")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+func test_current_older_and_unstamped_versions_load() -> void:
+	var path := "user://test_replay_versions.replay"
+	for v in [Replay.VERSION, 1, null]:
+		_write_stamped(path, v)
+		var r := Replay.new()
+		r.load_error = "stale"
+		assert_true(r.load_file(path), "version %s loads" % str(v))
+		assert_eq(r.load_error, "", "no reason after a good load (version %s)" % str(v))
+		assert_eq(r.frames.size(), 2)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+func test_save_stamps_current_version_and_round_trips() -> void:
+	var path := "user://test_replay_stamp.replay"
+	var r := Replay.new()
+	r.frames = [PackedFloat32Array([1, 0, 0, 0, 5.0, 6.0, 2.0])]
+	r.meta = {"size": 7}
+	assert_true(r.save(path))
+	var f := FileAccess.open_compressed(path, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
+	assert_eq(f.get_var(false)["version"], Replay.VERSION, "save stamps Replay.VERSION")
+	f.close()
+	var r2 := Replay.new()
+	assert_true(r2.load_file(path))
+	assert_eq(r2.frames, r.frames)
+	assert_eq(r2.meta, r.meta)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+func test_unreadable_files_give_a_reason() -> void:
+	var r := Replay.new()
+	assert_true(not r.load_file("user://test_replay_missing.replay"))
+	assert_true(r.load_error.contains("test_replay_missing.replay"), r.load_error)
+	var path := "user://test_replay_bad_version.replay"
+	_write_stamped(path, "five")
+	assert_true(not r.load_file(path), "a non-integer version is not a replay")
+	assert_true(r.load_error.contains("isn't a Crater Bowl replay"), r.load_error)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
 func test_plays_bracketed() -> void:
 	var s := _rec()
 	var w: World = s[0]
