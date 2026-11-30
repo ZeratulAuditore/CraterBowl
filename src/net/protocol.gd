@@ -297,7 +297,7 @@ static func sanitize_action(act) -> Dictionary:
 	if not is_action(act):
 		return {}
 	match act.get("a", ""):
-		"snap", "tackle", "recall_call", "flip_play", "handoff", "timeout":
+		"snap", "tackle", "recall_call", "flip_play", "handoff", "pitch", "timeout":
 			return {"a": act["a"]}
 		"dash", "spin":
 			if act["a"] == "spin" and act.has("s"):   # Q / E: spin left (-1) / right (+1) of facing
@@ -391,6 +391,8 @@ static func apply_action(m, athlete_id: int, action) -> bool:
 			return w.emote(athlete_id, act["e"])
 		"handoff":
 			return w.handoff(athlete_id)
+		"pitch":
+			return w.pitch(athlete_id)
 		"timeout":
 			return m.call_timeout(ath.team)
 		"try":
@@ -429,7 +431,7 @@ static func _break(w) -> bool:
 ## Wire/sim compatibility version. Bump it in the same PR as any change to the wire format
 ## (message keys or fields, snapshot layout, action shapes) or to sim rules a host and client
 ## must agree on (src/sim). Rule and reasons: docs/design/netcode.md "Version handshake".
-const VERSION := 17
+const VERSION := 18
 const VERSION_FILE := "res://VERSION"
 const VERSION_FLAG := "--protocol-version="   # debug: pretend to be another version (net_test.sh)
 
