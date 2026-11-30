@@ -82,6 +82,15 @@ post-game overview or the command line. Online skip votes, a free camera and cli
     both as they are (`jump_pose.show_replay`), so slow motion, a pause, frame steps and seeks stay on the arc and
     never add or miss a landing. A carrier hugs the ball in the air as live, and it rises with his hands. Bits 13-16
     are kept for Line Play (#522).
+- Replayed animation runs on the replay's clock, not in real time (#562):
+  - `sample()["vel"]` is each athlete's recorded speed. It picks idle, jog or sprint, so slow motion doesn't turn a
+    sprint into a jog. He also faces the way he ran, so stepping back doesn't turn him around.
+  - `Replay.view_rate` sets the clip speed: the playback speed, or 0 while paused. A frame step while paused moves the
+    clips by that step (looping clips go backward too). A new clip shows at once while paused, because a cross-fade
+    can't run.
+  - `sample()["down"]` finds when a dive or a fall began. The dive, lying and push-up timing come from it, so a pause
+    can't get a player up early and a seek shows the right moment.
+  - Arm and head poses still ease in real time, so they reach the right pose while paused.
 - Plays: a snap opens a play, and tackle, out of bounds, touchdown, incomplete or explosion closes it. Each play stores:
   - the line of scrimmage, the offense and the QB at the snap
   - pass or run (a throw makes it a pass)
@@ -146,6 +155,9 @@ post-game overview or the command line. Online skip votes, a free camera and cli
     `replay-throw-live`, `replay-throw`
   - `tests/test_replay.gd::test_capture_records_the_jump` and `tests/visual/replay_jump_test.gd`: a real Space jump
     replayed with V and paused at the peak: captures `replay-jump-live`, `replay-jump-peak`
+  - `tests/test_replay.gd` (recorded speed and time down, `view_rate`) and `tests/visual/replay_clock_test.gd`: a
+    sprint at half speed, paused and stepped both ways, and a dive paused and seeked: captures `replay-paused-sprint`,
+    `replay-paused-prone`
   - `tests/visual/replay_arms_test.gd`: replayed views run, not the live sim's clips
   - `tests/game_flow.gd` (real keys): V replay, auto highlight after a TD, overlay, camera, frame-step, skip,
     no re-trigger, widgets restored, final whistle ends an auto highlight, the reel at FINAL with postgame waiting

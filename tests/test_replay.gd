@@ -291,6 +291,61 @@ func test_capture_records_the_jump() -> void:
 	var all := Replay.stumble_bits(3, 1.0) | Replay.F_JUMP_MAX << Replay.F_JUMP_SHIFT | 15 << 13 | 31
 	assert_eq(int(PackedFloat32Array([float(all)])[0]), all, "every flag bit survives the frame's float32")
 
+## #562: speeds, and how long he has been diving or down, come from the frames. Neither the
+## playback speed nor a pause or seek changes them.
+func test_sample_reads_speed_and_time_down_from_the_frames() -> void:
+	var s := _rec()
+	var w: World = s[0]
+	var r: Replay = s[2]
+	var a = w.athletes[2]
+	var b = w.athletes[3]
+	for t in 60:
+		a.position = Vector2(10.0, 20.0 + 9.0 * t / 60.0)
+		if t >= 58:
+			b.position += Vector2(20.0, 0.0)   # moved to a new spot
+		a.dive_t = 0.1 if t >= 20 and t < 30 else 0.0
+		a.recover_t = 0.5 if t >= 30 else 0.0
+		b.recover_t = 0.5 if t >= 40 else 0.0   # knocked down, no dive
+		r.capture(w)
+	r.speed = 0.25
+	r.time = 4.5
+	assert_near(r.sample()["vel"][a.id].y, 9.0, 0.01, "the recorded speed, at any playback speed")
+	assert_eq(r.sample()["down"][a.id], Vector2.ZERO, "on his feet")
+	r.time = 29.0
+	assert_near(r.sample()["vel"][a.id].y, 9.0, 0.01, "and on the last frame")
+	assert_eq(r.sample()["vel"][b.id], Vector2.ZERO, "a move to a new spot isn't a run")
+	r.time = 12.0
+	var dive: Vector2 = r.sample()["down"][a.id]
+	assert_true(dive.x > 0.0 and dive.x < 0.2 and dive.y == 1.0, "diving: %s" % dive)
+	r.time = 28.0   # straight from the dive to late on the turf
+	var down: Vector2 = r.sample()["down"][a.id]
+	assert_near(down.x, 13.0 / Replay.FPS, 1.0 / Replay.FPS + 0.001, "time down, with nothing played in between")
+	assert_eq(down.y, 1.0, "after a dive")
+	assert_eq(r.sample()["down"][b.id].y, 0.0, "a knockdown isn't a dive")
+
+func test_view_rate_follows_the_replay_clock() -> void:
+	var r := Replay.new()
+	for i in 60:
+		r.frames.append(PackedFloat32Array([1, 0, 0, 0]))
+	r.play_range(0, 59, 0.5)
+	r.view_rate(0.02)
+	r.advance(0.02)
+	assert_near(r.view_rate(0.02), 0.5, 0.001, "the playback speed")
+	r.slowmo_from = 0.0
+	assert_near(r.view_rate(0.02), 0.5 * Replay.SLOWMO_SPEED, 0.001, "and slow motion")
+	r.paused = true
+	assert_eq(r.view_rate(0.02), 0.0, "paused: nothing runs")
+	r.time = 10.0
+	assert_eq(r.view_rate(0.02), 0.0, "a longer seek doesn't run the clips")
+	r.step_frames(1)
+	assert_near(r.view_rate(0.02), 1.0 / Replay.FPS / 0.02, 0.001, "a frame step runs them by one frame")
+	assert_eq(r.view_rate(0.02), 0.0, "once")
+	r.step_frames(-1)
+	assert_near(r.view_rate(0.02), -1.0 / Replay.FPS / 0.02, 0.001, "and back")
+	r.paused = false
+	r.time = 59.0
+	assert_eq(r.view_rate(0.02), 0.0, "stopped at the end")
+
 func test_plays_bracketed() -> void:
 	var s := _rec()
 	var w: World = s[0]
