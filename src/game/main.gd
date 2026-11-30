@@ -1910,7 +1910,7 @@ func _render_frame() -> void:
 	for v in views:
 		v.interpolate(f)
 		v.replay_rate = rate
-		v.replay_held = replay_active and replay.paused
+		v.replay_held = replay_active and (replay.paused or replay.ended())
 	ball_view.position = _ball_prev.lerp(_ball_cur, f)
 	_update_aim()
 	_update_arc()

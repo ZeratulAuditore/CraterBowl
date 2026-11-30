@@ -100,8 +100,9 @@ func _sprint_part() -> void:
 	check(off < deg_to_rad(10.0), "stepping back doesn't turn him around: %.0f deg off" % rad_to_deg(off))
 	check(view._cur == "Sprint", "and he's still sprinting: %s" % view._cur)
 	game.stop_replay()
-	await _frames(3, view)
-	check(view.anim.speed_scale > 0.0, "back live, the clips run again")
+	await _frames(40, view)
+	check(view._cur == "Idle" and is_equal_approx(view.anim.speed_scale, 1.0),
+		"back live, he stands and his clip runs at live speed: %s at %.2f" % [view._cur, view.anim.speed_scale])
 
 func _dive_part() -> void:
 	var a = world.find_role(0, game.Athlete.Role.RB)
@@ -137,4 +138,11 @@ func _dive_part() -> void:
 	r.time = float(r.frames.size() - 2)   # the end of his time down
 	await _frames(20, view)
 	check(view._cur == PlayerNode.GETUP_CLIP, "a seek to the end of it shows him pushing up: %s" % view._cur)
+	game.replay_viewer = true   # a saved replay stays on its last frame instead of closing
+	r.time = float(down + 6)
+	await _frames(10, view)
+	r.paused = false
+	r.time = float(r.frames.size() - 1)
+	await _frames(2, view)
+	check(r.ended() and view.replay_held, "the end of a replay holds like a pause")
 	game.stop_replay()

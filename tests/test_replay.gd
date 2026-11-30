@@ -316,10 +316,11 @@ func test_sample_reads_speed_and_time_down_from_the_frames() -> void:
 	assert_eq(r.sample()["vel"][b.id], Vector2.ZERO, "a move to a new spot isn't a run")
 	r.time = 12.0
 	var dive: Vector2 = r.sample()["down"][a.id]
-	assert_true(dive.x > 0.0 and dive.x < 0.2 and dive.y == 1.0, "diving: %s" % dive)
+	assert_near(dive.x, 2.0 / Replay.FPS, 0.001, "diving since frame 10")
+	assert_eq(dive.y, 1.0)
 	r.time = 28.0   # straight from the dive to late on the turf
 	var down: Vector2 = r.sample()["down"][a.id]
-	assert_near(down.x, 13.0 / Replay.FPS, 1.0 / Replay.FPS + 0.001, "time down, with nothing played in between")
+	assert_near(down.x, 13.0 / Replay.FPS, 0.001, "time down since frame 15, with nothing played in between")
 	assert_eq(down.y, 1.0, "after a dive")
 	assert_eq(r.sample()["down"][b.id].y, 0.0, "a knockdown isn't a dive")
 

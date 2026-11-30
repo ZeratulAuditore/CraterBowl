@@ -147,7 +147,7 @@ var replay_landed := Vector2(INF, 0.0)   # and landing, as Replay.sample()["land
 var replay_down := Vector2.ZERO          # his dive or time on the turf, as Replay.sample()["down"]
 var replay_vel := Vector3.ZERO           # his recorded velocity (view space): the replay speed can't change it (#562)
 var replay_rate := 1.0                   # clip speed (Replay.view_rate; 1 when live)
-var replay_held := false                 # the replay is paused: a new clip shows at once
+var replay_held := false                 # the replay is paused or at its end: a new clip shows at once
 var _skel: Skeleton3D
 var _ball_xf := Transform3D()   # palm socket (world), cached at each skeleton update
 var _ball_xf_ok := false
