@@ -37,7 +37,7 @@ func presnap_tick(world, human_ids: Array, dt: float, down: int = 1, distance: f
 		if not humans_on_offense and not snaps_on_clock and _presnap_t >= T.AI_SNAP_DELAY:
 			snap(world)
 		return
-	if not _presnap_called and qb and not humans_on_offense:
+	if not _presnap_called and qb and not humans_on_offense and (world.huddle != World.Huddle.IN or _presnap_t >= T.AI_HUDDLE_TIME):
 		if world.kick_play == "":   # PAT kicks are called by the match
 			world.call_play(choose_play(down, distance, _calls, world.has_run_back()))
 			if world.play_name == "Outside Sweep":
@@ -47,6 +47,7 @@ func presnap_tick(world, human_ids: Array, dt: float, down: int = 1, distance: f
 				world.call_kick(fourth_down_call(world.los_y, world.field.length, world.field.endzone_depth, distance))
 		_calls += 1
 		_presnap_called = true
+		world.break_huddle()   # the call is in: to the line
 	if not humans_on_offense and not snaps_on_clock and _presnap_t >= snap_delay:
 		world.snap()
 

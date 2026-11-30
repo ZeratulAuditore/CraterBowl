@@ -18,7 +18,8 @@ func _offense_book() -> Dictionary:
 			"blocks": {4: "drive_left", 5: "pull_right", 6: "drive_right"}},
 		{"name": "Counter", "kind": "run", "formation": 0, "exchange": "handoff",
 			"run": PackedVector2Array([Vector2(-2, 1), Vector2(-4, 8)]), "blocks": {6: "pull_left"}},
-	]}
+		{"name": "Trips Seam", "kind": "pass", "formation": 2, "routes": {1: "POST", 2: "GO", 3: "OUT"}, "blocks": {}},
+	], "formations": [{"name": "Trips Right", "spots": {1: Vector2(7, 1), 2: Vector2(13, 1), 3: Vector2(19, 1), 0: Vector2(0, 4)}}]}
 
 func _defense_book() -> Dictionary:
 	return {"id": "pb2", "name": "Bear Front", "side": "defense", "size": 7, "plays": [
@@ -69,6 +70,18 @@ func _run() -> void:
 	check(w.play_name == "Twins Hook" and w.offensive_formation() == 1, "the drawn pass is called in its formation")
 	await capture("play-menu-drawn-route")
 
+	overlay.formation_select.item_selected.emit(2)
+	await _settle(game)
+	check(overlay.formation_select.item_count == 3 and _card(overlay, "Trips Seam") != null and _card(overlay, "Smash") == null,
+		"the playbook's own formation is in the picker and shows its plays")
+	_click(_card(overlay, "Trips Seam"))
+	await _settle(game)
+	var slot_wr = w.athlete_at_slot(0, 2)
+	check(w.play_name == "Trips Seam" and w.current_formation() == 2
+		and slot_wr.position.distance_to(Vector2(w.field.width * 0.5 + 13.0, w.los_y - 1.0)) < 0.01,
+		"the call lines the offense up in Trips Right")
+	await capture("play-menu-custom-formation")
+
 	game.configure(7)
 	game.series.start(1, 30.0)
 	game.set_controlled(game.my_id)
@@ -83,6 +96,10 @@ func _run() -> void:
 	finish()
 
 func _settle(game) -> void:
+	for i in 400:   # a call broke the huddle: let them jog to the line (no process, so step by hand)
+		if game.world.huddle != game.world.Huddle.BREAK:
+			break
+		game.world.step({}, 1.0 / 60.0)
 	var cx: float = game.world.field.width / 2.0   # frame the line the same way every time (no process)
 	game.camera.global_position = Vector3(cx, 24, -(game.world.los_y - 14.0))
 	game.camera.look_at(Vector3(cx, 0, -(game.world.los_y + 13.0)))
@@ -90,6 +107,8 @@ func _settle(game) -> void:
 	game.pres.overlay._refresh_picker(game, false)
 	for view in game.views:
 		view.interpolate(1.0)
+		view.set_process(false)   # no idle-animation drift between runs
+		view.anim.pause()
 	await process_frame
 	await process_frame
 	game.pres.overlay._refresh_picker(game, false)

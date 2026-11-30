@@ -50,7 +50,7 @@ func test_sanitize_keeps_valid_plays_and_rejects_bad_ones() -> void:
 	for bad in [null, 3, {}, {"name": ""}, {"name": "x", "kind": "trick"}, {"name": "x", "kind": "run", "run": []},
 			{"name": "x", "kind": "run", "run": "Nope"}, {"name": "x", "kind": "run", "run": [Vector2(NAN, 1)]}]:
 		assert_true(Playbook.sanitize_play(bad, "offense").is_empty(), "rejects %s" % str(bad))
-	var messy := Playbook.sanitize_play({"name": "  Long name that goes on and on  ", "kind": "pass", "formation": 9,
+	var messy := Playbook.sanitize_play({"name": "  Long name that goes on and on  ", "kind": "pass", "formation": 99,
 		"routes": {1: [Vector2(500, -500)] + Array(range(10)).map(func(i): return Vector2(i, i)), 0: "GO", 2: "LOOP", 3: [1, 2]},
 		"blocks": {1: "pull_left", 4: "teleport", 5: "drive"}}, "offense")
 	assert_eq(messy.name.length(), Playbook.MAX_NAME, "names are capped")
@@ -273,3 +273,55 @@ func test_store_round_trip_and_picks() -> void:
 	assert_true(Store.picked(back, picks, "defense", 7).is_empty())
 	assert_eq(Store.new_id(back), "pb3")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+const PlayDiagram := preload("res://src/ui/play_diagram.gd")
+
+func _formation_book() -> Dictionary:
+	return {"id": "pb9", "name": "Trips Book", "side": "offense", "size": 7,
+		"formations": [{"name": "Trips Right", "spots": {1: Vector2(9, 1), 2: Vector2(14, 1), 3: Vector2(18, 1),
+			4: Vector2(5, 5), 0: Vector2(0, 99), 6: Vector2(NAN, 1)}}, {"name": "", "spots": {}}],
+		"plays": [{"name": "Trips Flood", "kind": "pass", "formation": 2, "routes": {1: "GO", 2: "OUT", 3: "CORNER"},
+			"spots": {1: Vector2(-30, 3)}, "formation_name": "Stale"},
+			{"name": "Lost", "kind": "pass", "formation": 9, "routes": {}}]}
+
+func test_custom_formations_validate_and_resolve() -> void:
+	var book := Playbook.sanitize_book(_formation_book())
+	var fm: Dictionary = book.formations[0]
+	assert_true(not fm.spots.has(Playbook.CENTER_SLOT), "the center never leaves the ball")
+	assert_true(not fm.spots.has(6), "non-finite spots are dropped")
+	assert_eq(fm.spots[0], Vector2(0, Playbook.SPOT_DEPTH.y), "depth is clamped")
+	assert_eq(book.formations[1].name, "Formation 2", "a nameless formation gets one")
+	assert_eq(Playbook.formation_names(book), ["Balanced", "Twins Right", "Trips Right", "Formation 2"])
+	assert_true(not book.plays[0].has("spots"), "saved plays point at a formation, they don't copy it")
+	assert_eq(book.plays[1].formation, 0, "a play pointing past the formations falls back to the first")
+	var play := Playbook.resolve(book, book.plays[0])
+	assert_eq(play.spots, fm.spots)
+	assert_eq(play.formation_name, "Trips Right")
+	assert_true(not Playbook.resolve(book, book.plays[1]).has("spots"), "a built-in formation adds no spots")
+
+func test_a_custom_formation_lines_up_offense_and_defense() -> void:
+	var m := _match()
+	var w := m.world
+	var cx := w.field.width * 0.5
+	var book := Playbook.sanitize_book(_formation_book())
+	var play := Playbook.resolve(book, book.plays[0])
+	var qb := w.find_role(0, R.QB)
+	var c := w.find_role(0, R.C)
+	var c_at := c.position
+	assert_true(Protocol.apply_action(m, qb.id, {"a": "cplay", "d": play}), "the call carries its formation over the wire")
+	var wr_r := w.athlete_at_slot(0, 2)
+	var back := w.athlete_at_slot(0, 3)
+	assert_eq(wr_r.position, Vector2(cx + 14, w.los_y - 1), "WR R lines up on his drawn spot")
+	assert_eq(back.position, Vector2(cx + 18, w.los_y - 1), "so does the back")
+	assert_eq(c.position, c_at, "the center stays on the ball")
+	assert_eq(w.current_formation(), 2, "the menu reads the custom formation")
+	var dots: Array = PlayDiagram.geometry(w, play, "offense").dots.filter(func(d): return d.o and d.slot == 2)
+	assert_eq(dots[0].p, Vector2(cx + 14, -1), "the diagram draws the formation")
+	var start := wr_r.position
+	w.snap()
+	assert_eq(w.route_paths[wr_r.id][0], Routes.path_for("OUT", start, w.field.width)[0], "routes run from the new spot")
+	var m2 := _match()
+	var press := {"name": "Press", "formation": 1, "formation_name": "Press", "spots": {1: Vector2(-12, 1)}, "assign": {}}
+	assert_true(Protocol.apply_action(m2, m2.world.find_role(1, R.LB).id, {"a": "cdefense", "d": press}))
+	var cb := m2.world.athlete_at_slot(1, 1)
+	assert_eq(cb.position, Vector2(m2.world.field.width * 0.5 - 12, m2.world.los_y + 1), "the defense lines up in its own formation")

@@ -180,17 +180,20 @@ that kind of break shows up right away.
 
 ### Playbooks (custom plays)
 
-Players draw offense and defense playbooks for 3v3, 5v5 or 7v7 (menu → PLAYBOOKS): per-player routes
-(library or drawn), OL blocks (pass pro, drive, pulls), handoff or pitch runs, and rush/man/zone/spy
-defenses. They pick one per side before a match (Default = the built-in plays) and call plays from the
-in-match play-call menu (formation and play-type tabs, a diagram card per play). Feature doc:
-`docs/features/playbooks.md`.
-- A play is data keyed by roster slot (`src/sim/playbook.gd`). Every play from the wire or a save goes
+Players draw offense and defense playbooks for 3v3, 5v5 or 7v7 (menu → PLAYBOOKS): their own formations,
+per-player routes (library or drawn), OL blocks (pass pro, drive, pulls), handoff or pitch runs, and
+rush/man/zone/spy defenses. They pick one per side before a match (Default = the built-in plays) and call
+plays from the in-match play-call menu (formation and play-type tabs, a diagram card per play) while the
+offense huddles; the menu owns the mouse while it is up. Feature doc: `docs/features/playbooks.md`.
+- A play is data keyed by roster slot (`src/sim/playbook.gd`); formations are playbook data a play points at
+  (`Playbook.resolve` copies the spots in before a call). Every play from the wire or a save goes
   through `Playbook.sanitize_play`: a new field or job lands in the sanitizer in the same PR.
 - Built-in plays keep their name-based actions. Custom plays travel whole (`cplay`/`cdefense`) and reach
   clients once as a `custom_call` event; snapshots only carry `"*"` (they sit at their 1400-byte budget).
 - A new job (route, block, coverage) needs the sanitizer, `World`/`AI` behavior, `PlayDiagram.geometry`,
   route art, an editor control and a `tests/test_playbook.gd` case.
+- The huddle (`src/sim/huddle.gd`) is on only when `Match.huddles` (real matches): a snap from it lines up first.
+  A test that moves offensive players pre-snap should call a play and let them reach the line, or read `World.spot()`.
 
 ### Documenting your work (updating docs/)
 

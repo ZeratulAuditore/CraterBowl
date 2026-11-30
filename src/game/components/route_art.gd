@@ -51,7 +51,7 @@ func _draw_routes() -> void:
 	# change. Offense art = routes + protection lines, defense art = assignments; both depend
 	# on every athlete's position, the calls, the LOS and which side you're on.
 	var key_src := [my_id, me.team, world.offense_team, field.width, world.los_y, world.play_name, is_run, world.route_of,
-		world.defensive_call, world.custom_play, world.custom_defense, world.run_flipped]
+		world.defensive_call, world.custom_play, world.custom_defense, world.run_flipped, world.huddle, world.lineup, world.offensive_formation()]
 	for a in world.athletes:
 		key_src.append(a.position)
 	var key := hash(key_src)
@@ -71,16 +71,16 @@ func _draw_routes() -> void:
 			var mine := back.id == my_id
 			var color: Color = MY_ROUTE_COLOR if mine else ROUTE_COLORS[0]
 			if world.is_pitch():   # the back runs his path; the QB tosses it to him on the way
-				_route_ribbon([qb.position, back.position], Color(color, 0.5), 0.16)
-				_route_ribbon([back.position] + world.run_path(), color, 0.48 if mine else 0.34)
+				_route_ribbon([world.spot(qb), world.spot(back)], Color(color, 0.5), 0.16)
+				_route_ribbon([world.spot(back)] + world.run_path(), color, 0.48 if mine else 0.34)
 			else:
-				_route_ribbon([back.position, qb.position] + world.run_path(), color, 0.48 if mine else 0.34)
+				_route_ribbon([world.spot(back), world.spot(qb)] + world.run_path(), color, 0.48 if mine else 0.34)
 	if is_run or not world.custom_play.is_empty():
 		blocks = world.run_block_assignments()
 	var k := 0
 	for id in world.route_of:
 		var a = world.get_athlete(id)
-		var pts: Array = [a.position] + Routes.path_for(world.route_of[id], a.position, field.width)
+		var pts: Array = [world.spot(a)] + Routes.path_for(world.route_of[id], world.spot(a), field.width)   # in the huddle: from his spot on the line
 		var mine: bool = id == my_id
 		var c: Color = MY_ROUTE_COLOR if mine else ROUTE_COLORS[k % ROUTE_COLORS.size()]
 		k += 1
@@ -92,12 +92,12 @@ func _draw_routes() -> void:
 		var line_c: Color = MY_ROUTE_COLOR if mine else Color(0.76, 0.82, 0.90)
 		var job := world.block_of(blocker)
 		if job.begins_with("pull"):   # custom pull: the path behind the line, then up into the hole
-			_route_ribbon([blocker.position] + world.pull_path(blocker), line_c, 0.42 if mine else 0.26)
+			_route_ribbon([world.spot(blocker)] + world.pull_path(blocker), line_c, 0.42 if mine else 0.26)
 			continue
 		var drive := job.begins_with("drive") or (is_run and job == "")
 		var defender = world.get_athlete(blocks.get(blocker.id, -1)) if drive else world.protection_target(blocker)
 		if defender != null:
-			_route_ribbon([blocker.position, defender.position], line_c, 0.42 if mine else 0.22)
+			_route_ribbon([world.spot(blocker), defender.position], line_c, 0.42 if mine else 0.22)
 	mesh.surface_end()
 
 func _draw_defense_routes(team: int) -> void:

@@ -50,11 +50,13 @@ static func geometry(world, play: Dictionary, side: String) -> Dictionary:
 	var off: int = world.offense_team
 	var cx: float = world.field.width * 0.5
 	var los: float = world.los_y
-	var formation: int = play.get("formation", -1) if side == "offense" else -1
+	var formation: int = play.get("formation", -1)
+	var spots: Dictionary = play.get("spots", {})   # a custom formation (Playbook.resolve)
+	var mine_team: int = off if side == "offense" else 1 - off
 	var out := {"width": world.field.width, "side": side, "dots": [], "lines": [], "discs": []}
 	var at := {}   # athlete id -> field point relative to (0, los)
 	for a in world.athletes:
-		var p: Vector2 = world.alignment(a, formation)
+		var p: Vector2 = world.alignment(a, formation, spots) if a.team == mine_team else world.alignment(a, -1 if a.team == off else 0, {})
 		at[a.id] = Vector2(p.x, p.y - los)
 		var mine: bool = (a.team == off) == (side == "offense")
 		out["dots"].append({"p": at[a.id], "slot": world.slot_of(a), "mine": mine, "o": a.team == off, "role": a.role})

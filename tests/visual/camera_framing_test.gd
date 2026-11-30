@@ -26,6 +26,7 @@ func _run() -> void:
 
 	# Pre-snap, the passer's over-the-shoulder POV (shot.sh --snap=120 frame 60 in the issue).
 	_new_play(0, 30.0)
+	await _line_up()   # the huddle (src/sim/huddle.gd): the POV frames the line once a play is called
 	await _settle()
 	check(game.world.phase == game.World.Phase.PRESNAP and game.pov_active() and game.pov_w >= 1.0, "7v7 pre-snap: the QB is in the settled POV camera")
 	var qb = game.world.get_athlete(game.controlled_id)
@@ -171,3 +172,11 @@ func _settle() -> void:
 func _frames(n: int) -> void:
 	for i in n:
 		await physics_frame
+
+## Call a play: the huddle breaks and the offense jogs to the line (src/sim/huddle.gd).
+func _line_up() -> void:
+	game.do_action({"a": "play", "p": "Mesh"})
+	for i in 400:
+		if game.world.huddle == game.world.Huddle.NONE:
+			break
+		await process_frame

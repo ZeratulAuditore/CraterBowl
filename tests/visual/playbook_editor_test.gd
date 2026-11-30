@@ -51,6 +51,26 @@ func _run() -> void:
 	check(ed._play().blocks.get(5) == "pull_right", "the left guard pulls right")
 	await capture("playbook-editor-offense")
 
+	# A custom formation: MOVE copies the play's alignment into a new one, then real clicks place WR R.
+	ed.move_b.button_pressed = true
+	await _frames(2)
+	check(ed.moving and ed.book.formations.size() == 1 and ed._play().formation == 2, "MOVE starts Formation 1 from the play's alignment")
+	var wr_r_x: float = ed.book.formations[0].spots[2].x
+	_click_at(ed.board, _dot(ed, 2))
+	await _frames(2)
+	_click_at(ed.board, _dot(ed, 2) + Vector2(-90, 18))
+	await _frames(2)
+	var placed: Vector2 = ed.book.formations[0].spots[2]
+	check(ed.slot == 2 and placed.x < wr_r_x - 5.0 and placed.y > 1.0, "WR R moves into the slot, off the ball (%s)" % str(placed))
+	var fname: LineEdit = ed.job_row.get_node("FormationName")
+	fname.text = "Slot Right"
+	fname.text_changed.emit("Slot Right")
+	await _frames(2)
+	check(ed.book.formations[0].name == "Slot Right" and ed.formation_select.get_item_text(2) == "Slot Right", "the formation is renamed")
+	await capture("playbook-editor-formation")
+	ed.move_b.button_pressed = false
+	await _frames(1)
+
 	_press(ed.add_run)
 	await _frames(2)
 	ed.exchange_select.select(1)

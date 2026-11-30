@@ -42,6 +42,10 @@ const HANDOFF_COOLDOWN := 0.8
 const AI_HANDOFF_WINDOW := 1.5
 const PITCH_REACH := 7.0        # custom pitch plays: how far the QB can toss it to the back
 const PITCH_TIME := 0.3         # seconds the pitch is in the air (it flies like the snap)
+const HUDDLE_DEPTH := 7.0       # the offense huddles this far behind the ball (src/sim/huddle.gd)
+const HUDDLE_JOG_SPEED := 8.0   # yd/s breaking the huddle to the line (a 7v7 wideout: ~2.4 s)
+const HUDDLE_BREAK_MAX := 5.0   # s: anyone not set by then (bodies in the way) is placed on his spot
+const AI_HUDDLE_TIME := 1.2     # a bot offense huddles this long before it calls the play
 const RUN_BLOCK_LANE_WEIGHT := 0.55
 
 # Passing

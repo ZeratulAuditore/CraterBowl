@@ -6,9 +6,12 @@ extends VBoxContainer
 ##   (right-click removes the last point); on a run the RB's path is drawn the same way, with a
 ##   handoff or a pitch; C/LG/RG get a block job: pass protect, drive (straight, left, right) or pull.
 ## - Defense, per player: rush, man (on which receiver), zone (click the board to place it) or QB spy.
+## - Formations (both sides): each play uses a built-in one or one of the playbook's own;
+##   "+ New formation" copies the play's alignment, MOVE places players (click one, then his spot).
+##   Every play using a formation follows its edits; the center stays on the ball.
 ## Every change saves to user://playbooks.cfg (src/ui/playbook_store.gd). The board is a
 ## PlayDiagram drawn off a lined-up World of the playbook's size.
-## pickers() builds the pre-match "Offense/Defense playbook" choices the menu shows.
+## The pre-match "Offense/Defense playbook" choices are src/ui/playbook_pickers.gd.
 
 signal changed
 
@@ -39,6 +42,8 @@ var formation_select: OptionButton
 var exchange_select: OptionButton
 var add_pass: Button
 var add_run: Button
+var move_b: Button
+var moving := false     # formation mode: board clicks place the selected player
 var board: PlayDiagram
 var who: Label
 var job_row: HBoxContainer
@@ -99,9 +104,20 @@ func _ready() -> void:
 			_save(false))
 	r3.add_child(play_name)
 	kind_select = _option(r3, ["Pass", "Run"], func(i): _set_kind("run" if i == 1 else "pass"))
-	formation_select = _option(r3, Playbook.FORMATION_NAMES, func(i):
-		_play()["formation"] = i
-		_save())
+	formation_select = _option(r3, [], func(i):
+		if i >= Playbook.formation_names(book).size():
+			_new_formation()   # the last item: "+ New formation"
+		else:
+			_play()["formation"] = i
+			_save())
+	formation_select.name = "FormationSelect"
+	move_b = Button.new()
+	move_b.name = "MovePlayers"
+	move_b.text = "MOVE"
+	move_b.toggle_mode = true
+	move_b.tooltip_text = "Edit the formation: click a player, then where he lines up"
+	move_b.toggled.connect(_set_moving)
+	r3.add_child(move_b)
 	exchange_select = _option(r3, ["Handoff", "Pitch"], func(i):
 		_play()["exchange"] = Playbook.EXCHANGES[i]
 		_save())
@@ -269,14 +285,60 @@ func _offense() -> bool:
 
 func _start(s: int) -> Vector2:   # where slot `s` of this side lines up, from (field center, line)
 	var a = _world.athlete_at_slot(0 if _offense() else 1, s)
-	var p: Vector2 = _world.alignment(a, _play().get("formation", 0)) if a != null else Vector2.ZERO
+	var rp := Playbook.resolve(book, _play())
+	var p: Vector2 = _world.alignment(a, rp.get("formation", 0), rp.get("spots", {})) if a != null else Vector2.ZERO
 	return Vector2(p.x - _world.field.width * 0.5, p.y - _world.los_y)
+
+## ---------------------------------------------------------------- formations
+## The current play's custom formation (an element of book.formations), or {} for a built-in one.
+func _formation() -> Dictionary:
+	var f: int = _play().get("formation", 0) - Playbook.builtin_formations(book["side"]).size()
+	return book["formations"][f] if f >= 0 and f < book["formations"].size() else {}
+
+## A new formation copied from the play's current alignment; the play uses it and MOVE is on.
+func _new_formation() -> void:
+	var fms: Array = book["formations"]
+	if fms.size() >= Playbook.MAX_FORMATIONS:
+		hint.text = "A playbook holds up to %d formations." % Playbook.MAX_FORMATIONS
+		_refresh()
+		return
+	var spots := Playbook.spots_of(_world, Playbook.resolve(book, _play()), book["side"])
+	fms.append({"name": "Formation %d" % (fms.size() + 1), "spots": spots})
+	_play()["formation"] = Playbook.builtin_formations(book["side"]).size() + fms.size() - 1
+	moving = true
+	_save()
+
+func _set_moving(on: bool) -> void:
+	moving = on
+	if on and _formation().is_empty():
+		_new_formation()   # built-in formations stay as they are: edit a copy
+		return
+	_refresh()
+
+func _delete_formation() -> void:
+	var f: int = _play().get("formation", 0)
+	var builtin := Playbook.builtin_formations(book["side"]).size()
+	if f < builtin:
+		return
+	book["formations"].remove_at(f - builtin)
+	for p in _plays():
+		p["formation"] = 0 if p.get("formation", 0) == f else (p["formation"] - 1 if p.get("formation", 0) > f else p.get("formation", 0))
+	moving = false
+	_save()
 
 func _on_board_click(at: Vector2, button: int) -> void:
 	var p := _play()
 	if p.is_empty() or slot < 0:
 		return
 	var add := button == MOUSE_BUTTON_LEFT
+	if moving:   # place the selected player; routes and zones keep their shape around him
+		var fm := _formation()
+		if fm.is_empty() or not add or (_offense() and slot == Playbook.CENTER_SLOT):
+			return
+		var depth := -at.y if _offense() else at.y
+		fm["spots"][slot] = Vector2(at.x, clampf(depth, Playbook.SPOT_DEPTH.x, Playbook.SPOT_DEPTH.y))
+		_save()
+		return
 	if not _offense():
 		var job: Dictionary = p["assign"].get(slot, Playbook.default_assign(slot))
 		if job["kind"] == "zone" and add:
@@ -323,17 +385,22 @@ func _refresh() -> void:
 	var p := _play()
 	var off := _offense()
 	play_name.text = p.get("name", "")
-	for b in [kind_select, formation_select]:
-		b.visible = off
+	kind_select.visible = off
 	exchange_select.visible = off and p.get("kind") == "run"
 	add_pass.text = "+ PASS" if off else "+ CALL"
 	add_run.visible = off
+	formation_select.clear()
+	for n in Playbook.formation_names(book) + ["+ New formation"]:
+		formation_select.add_item(n)
+	formation_select.select(p.get("formation", 0))
+	if moving and _formation().is_empty():
+		moving = false
+	move_b.set_pressed_no_signal(moving)
 	if off:
 		kind_select.select(1 if p.get("kind") == "run" else 0)
-		formation_select.select(p.get("formation", 0))
 		exchange_select.select(Playbook.EXCHANGES.find(p.get("exchange", "handoff")))
 	board.selected = slot
-	board.set_geometry(PlayDiagram.geometry(_world, p, book["side"]))
+	board.set_geometry(PlayDiagram.geometry(_world, Playbook.resolve(book, p), book["side"]))
 	board.queue_redraw()
 	_job_controls(p)
 
@@ -343,6 +410,9 @@ func _job_controls(p: Dictionary) -> void:
 		c.queue_free()
 	var labels: Array = Playbook.OFF_LABELS if _offense() else Playbook.DEF_LABELS
 	who.text = labels[slot] if slot >= 0 else ""
+	if moving:
+		_formation_controls()
+		return
 	if slot < 0:
 		hint.text = "Click a player on the board to set his assignment."
 		return
@@ -391,32 +461,23 @@ func _job_controls(p: Dictionary) -> void:
 		hint.text = "The QB takes the snap and makes the call: throw, hand off or pitch." if slot == 0 \
 			else "On a run he blocks for the back."
 
-## ---------------------------------------------------------------- pre-match pickers
-## "Offense playbook" / "Defense playbook" for a match of `size`: Default plus that size's
-## playbooks. A choice writes settings.playbook_pick and calls `save`.
-static func pickers(parent: Node, settings, size: int, save: Callable, path: String = Store.DEFAULT_PATH) -> void:
-	var books := Store.load_books(path)
-	for side in ["offense", "defense"]:
-		var h := HBoxContainer.new()
-		h.add_theme_constant_override("separation", 8)
-		parent.add_child(h)
-		var l := Label.new()
-		l.text = "%s playbook" % side.capitalize()
-		l.custom_minimum_size.x = 200
-		l.add_theme_font_override("font", UITheme.body_font())
-		l.add_theme_font_size_override("font_size", 18)
-		h.add_child(l)
-		var ob := OptionButton.new()
-		ob.name = "Playbook_" + side
-		ob.custom_minimum_size.x = 260
-		ob.add_item("Default")
-		var ids := [""]
-		for b in Store.books_for(books, side, size):
-			ob.add_item(b["name"])
-			ids.append(b["id"])
-		var key := Store.pick_key(side, size)
-		ob.select(maxi(0, ids.find(settings.playbook_pick.get(key, ""))))
-		ob.item_selected.connect(func(i):
-			settings.playbook_pick[key] = ids[i]
-			save.call())
-		h.add_child(ob)
+
+## MOVE mode: rename or delete the formation; board clicks place the selected player.
+func _formation_controls() -> void:
+	var fm := _formation()
+	var edit := LineEdit.new()
+	edit.name = "FormationName"
+	edit.text = fm["name"]
+	edit.max_length = Playbook.MAX_NAME
+	edit.custom_minimum_size.x = 200
+	edit.text_changed.connect(func(t):
+		if Playbook.clean_name(t) != "":
+			fm["name"] = Playbook.clean_name(t)
+			formation_select.set_item_text(_play()["formation"], fm["name"])
+			_save(false))
+	job_row.add_child(edit)
+	_button(job_row, "Delete formation", _delete_formation)
+	var used := _plays().filter(func(p): return p.get("formation", 0) == _play().get("formation", 0)).size()
+	hint.text = ("The center stays on the ball. " if _offense() and slot == Playbook.CENTER_SLOT else "") \
+		+ "Click a player, then where he lines up (%s, used by %d play%s). Routes, paths and zones move with him." \
+		% [fm["name"], used, "" if used == 1 else "s"]

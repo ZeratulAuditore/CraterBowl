@@ -17,6 +17,7 @@ const Lobby := preload("res://src/ui/lobby_stage.gd")
 const Music := preload("res://src/ui/music_player.gd")
 const GameOverview := preload("res://src/ui/game_overview.gd")
 const PlaybookEditor := preload("res://src/ui/playbook_editor.gd")
+const PlaybookPickers := preload("res://src/ui/playbook_pickers.gd")
 const QUEUE_HOST_PORT := 24566    # fixed so UPnP can map it before queueing
 const SIZES := [3, 5, 7]
 const TOP_H := 78
@@ -639,7 +640,7 @@ func _sync_playbook_pickers() -> void:
 		_playbook_box.remove_child(c)
 		c.queue_free()
 	_playbook_box.visible = pick_mode != "chaosball"   # Chaosball has no play calls
-	PlaybookEditor.pickers(_playbook_box, settings(), pick_size, launch.save_settings)
+	PlaybookPickers.build(_playbook_box, settings(), pick_size, launch.save_settings)
 
 func _screen_practice() -> void:
 	content.add_child(UITheme.heading("Training"))

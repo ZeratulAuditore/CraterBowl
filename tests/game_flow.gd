@@ -123,7 +123,7 @@ func _initialize() -> void:
 		[3206, func(): _force_dead_if_live(); main.series.start(0, 30.0)],
 		[3207, func(): check(main.do_action({"a": "play", "p": "Slants"}), "call Slants"); check(main.world.play_name == "Slants", "play set")],
 		[3209, func(): check(main.route_mesh.get_surface_count() > 0, "route lines drawn presnap"); check(main.hud.text.find("PLAY: Slants") >= 0, "HUD shows play")],
-		[3210, func(): main.ai.defense_enabled = false; slant_wr = _ai_receiver(); slant_x = slant_wr.position.x; main.world.snap()],  # route glue only (CB inside leverage takes slants away)
+		[3210, func(): main.ai.defense_enabled = false; slant_wr = _ai_receiver(); slant_x = main.world.spot(slant_wr).x; main.world.snap()],  # spot: still jogging out of the huddle  # route glue only (CB inside leverage takes slants away)
 		[3300, func(): check(absf(slant_wr.position.x - slant_x) > 2.0 and absf(slant_wr.position.x - main.field.width / 2.0) < absf(slant_x - main.field.width / 2.0), "AI WR broke inside on slant (dx %.1f)" % (slant_wr.position.x - slant_x)); check(main.route_mesh.get_surface_count() == 0, "route lines hidden after snap"); main.ai.defense_enabled = true],
 		# A13: forced interception -> live return -> whistle -> possession flips
 		[3301, func(): _force_dead_if_live(); main.series.start(0, 30.0); main.world.snap()],

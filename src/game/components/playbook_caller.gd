@@ -42,7 +42,9 @@ func plays(side: String) -> Array:
 		if books[side].is_empty():
 			_lists[key] = Playbook.default_offense(w.has_run_back()) if side == "offense" else Playbook.default_defense()
 		else:
-			_lists[key] = books[side]["plays"].filter(func(p): return side == "defense" or p["kind"] == "pass" or w.has_run_back())
+			# Custom formations ride with each play (Playbook.resolve), so a call carries its alignment.
+			_lists[key] = books[side]["plays"].filter(func(p): return side == "defense" or p["kind"] == "pass" or w.has_run_back()) \
+				.map(func(p): return Playbook.resolve(books[side], p))
 	return _lists[key]
 
 func book_name(side: String) -> String:
@@ -76,10 +78,16 @@ func on_render() -> void:
 	var side := "offense" if me.team == w.offense_team else "defense"
 	var list := plays(side)
 	if not books[side].is_empty() and not list.is_empty():
-		ctx.do_action(action_for(list[0], side))
+		var act := action_for(list[0], side)
+		act["h"] = true   # an automatic call: the offense stays in its huddle until someone picks
+		ctx.do_action(act)
 
 ## A client keeps the host's custom calls (src/net/protocol.gd receive_custom_call); snapshots
 ## only say "*" while one is in effect.
 func on_world_event(n: String, d: Dictionary) -> void:
 	if n == "custom_call" and ctx.is_client():
 		Protocol.receive_custom_call(ctx.world, d)
+
+## The formations the menu's formation picker lists for `side`: built-in, then the playbook's own.
+func formation_names(side: String) -> Array:
+	return Playbook.formation_names(books[side]) if not books[side].is_empty() else Playbook.builtin_formations(side)

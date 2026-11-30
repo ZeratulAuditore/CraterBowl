@@ -7,7 +7,8 @@ issues labelled `area:offense` / `area:defense` that mention playbooks (listed b
 ## Summary
 Players draw their own offensive and defensive playbooks for 3v3, 5v5 or 7v7 in the main menu
 (**PLAYBOOKS**), pick one per side before a match (or keep **Default**), and call plays in a match from the
-play-call menu. That menu shows the formation, play-type tabs and a chalkboard diagram of every play. The
+play-call menu while the offense huddles. Playbooks have their own formations, placed player by player. The menu
+shows the formation, play-type tabs and a chalkboard diagram of every play, and owns the mouse while it is up. The
 default playbook is the built-in plays ([offense](offense.md#play-calling-pre-snap), [defense](defense.md#calling-a-defense)).
 
 ## How it plays
@@ -21,7 +22,7 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
   (defense: **+ CALL**) add a play, **COPY** duplicates it, **DEL** removes it. **Delete** removes the playbook.
 - The board shows the playbook's size lined up, offense at the bottom attacking up, the other side ghosted.
   Click a player to select him (he turns green and the row below the board shows his job).
-- **Offense, per play:** pass or run, and the formation (Balanced or Twins Right).
+- **Offense, per play:** pass or run, and the formation.
   - **Receivers** (WR L, WR R, and the RB on a pass): pick a library route (GO, SLANT, OUT, IN, CURL, POST,
     CORNER, FLAT, WHEEL), or click the board to draw one: each click adds a point (up to 6), right-click removes
     the last. Clicking on a library route turns it into points you can extend. **Clear** leaves him without a route
@@ -31,6 +32,13 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
   - **C / LG / RG (5v5 and 7v7):** Pass protect, Drive block (the man over him), Drive left, Drive right,
     Pull left, Pull right.
 - **Defense, per player:** Rush, Man (on WR L, WR R or RB), Zone (click the board to place the spot) or QB spy.
+- **Formations (both sides).** Each play picks one from the formation dropdown: the built-in ones (offense
+  Balanced and Twins Right, defense Base) or the playbook's own, up to `Playbook.MAX_FORMATIONS` (8).
+  **+ New formation** copies the play's current alignment into a new one ("Formation N"); **MOVE** turns on
+  formation mode (on a built-in formation it makes that copy first): click a player, then click where he lines
+  up, 0.6 to 20 yd off the ball (`Playbook.SPOT_DEPTH`). The center always stays on the ball. In MOVE mode the
+  row under the board renames the formation or deletes it (its plays fall back to the first formation). Every play
+  that uses a formation follows its edits; routes, run paths and zones keep their shape around the players.
 - Every change saves at once to `user://playbooks.cfg`.
 
 ### Picking playbooks before a match
@@ -39,16 +47,28 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
   `playbooks/pick`, e.g. `offense7`), so the home screen's PLAY button uses it too. Chaosball has no play calls
   and hides the pickers.
 
-### The play-call menu (in a match)
-- Opens pre-snap (top right; **Q** toggles it), as before: title, your playbook's name, then
-  - **Offense:** the formation (the QB picks it) and **ALL / PASS / RUN** tabs.
+### The huddle and the play-call menu (in a match)
+- **The offense huddles before every scrimmage down** (not kickoffs, kicks or Chaosball): after the whistle it
+  gathers in a ring `HUDDLE_DEPTH` (7 yd) behind the ball, which waits on its spot, while the play is picked. Your
+  team's route art already shows the call from the line. **Picking a play breaks the huddle** (a card, Repeat last
+  or a kick call): everyone jogs to his spot at `HUDDLE_JOG_SPEED` (8 yd/s; a 7v7 wideout takes about 2.4 s).
+  The QB's formation pick keeps them in the huddle and moves their spots. **Space snaps at any time**: from the
+  huddle or mid-jog the offense is placed on the line first, so the snapped play is the same as one from a set
+  line (`tests/test_huddle.gd`). A bot offense huddles `AI_HUDDLE_TIME` (1.2 s), then calls and breaks.
+- **The mouse belongs to the menu while it is up**: it isn't captured, moving it doesn't aim the QB's pre-snap
+  view or turn the camera, and a click on the field never starts a throw. **Q** closes the menu to look and aim
+  (middle-drag still orbits and the wheel still zooms). The snap closes it, as before.
+- The menu (top right; **Q** toggles it): title, your playbook's name, then
+  - **Offense:** the formation picker and **ALL / PASS / RUN** tabs.
   - **Defense:** **ALL / MAN / ZONE / BLITZ** tabs (a custom call with a rusher off the line counts as blitz,
-    any man job as man, else zone).
+    any man job as man, else zone), and the formation picker when your playbook has its own formations.
 - Cards, five across and two rows a page (◀ ▶ when there are more): each shows a diagram of the play drawn
   from the alignment (routes, run path, block and pull lines; zones, man lines, rush arrows) and its name. Click
   a card to call it; the called card is cyan. **Repeat last** and **Flip play** (offense) are always on the page.
-- Custom plays show under their own formation; default plays fit every formation. Calling a custom play lines the
-  offense up in its formation.
+- **The formation picker lists the built-in formations and your playbook's own** and shows the plays drawn for
+  the one selected (default plays fit every formation). It follows the formation in effect when that changes.
+  Only the QB's pick of a built-in formation moves the team; calling a custom play lines its side up in the play's
+  formation (an audible at the line moves them at once).
 - With a custom playbook picked, the team's play caller (roster slot 0: the QB on offense, the LB on defense)
   opens each down on that playbook's first play, so it runs even if nobody opens the menu. Without one, the
   situational default call stays (Mesh / Slants / Deep Shot, `DefensivePlaybook.suggest()`).
@@ -91,23 +111,45 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
   of the screen); tabs and pages handle long playbooks. Diagrams draw from alignments, not live positions, so
   cards only redraw when the plays, the tab or the formation change.
 - **Pre-selecting the playbook's first play is done by one player per team** (slot 0) so two teammates' clients
-  never race. Not done for bots or when no custom playbook is picked.
+  never race. Not done for bots or when no custom playbook is picked. It keeps the huddle (`cplay` with `"h"`):
+  only a player's own pick breaks it.
+- **Formations are playbook data, plays point at them.** A play stores a formation index; `Playbook.resolve`
+  copies the formation's spots into the play when it is drawn or called, so one MOVE edit updates every play using
+  it, and a call over the wire carries its own alignment (the host needs no playbook file). The center never moves:
+  he holds the ball on its spot, and the snap flies from wherever he stands.
+- **The huddle never blocks a snap.** Rejected: Space only breaking the huddle, which would make every snap path (the
+  play clock, the bots, Space, tests) wait out the jog. Instead a snap from the huddle places the offense
+  on the line first: the snapped state is identical to a down without a huddle (a 10-minute bots-vs-bots match
+  samples the same live positions every 0.5 s with and without it, at every size, 2026-11-30). The huddle is a
+  `Match.huddles` switch that `main.gd` turns on in real matches; bare
+  `Match` (unit tests, simulations) lines up as before.
+- **A down set up while still huddled first hands every facing back.** Without it the ring's inward facing leaked
+  into the next lineup (a QB facing his own end zone, and a tackle that became a fumble in
+  `tests/flow/segments/tackle_getup.gd`).
+- **The menu owns the mouse only while it is up**, rather than for the whole pre-snap: Q gives the QB his
+  pre-snap look and aim back, and the snap closes the menu anyway.
 
 ## Code and tests
-- `src/sim/playbook.gd` — the data model, validation, defaults as data, pull geometry.
+- `src/sim/playbook.gd` — the data model, validation, formations (`resolve`, `spots_of`), defaults as data, pull geometry.
+- `src/sim/huddle.gd` — gather, break, jog, line up. `Match.huddles` (on in a real match, `main.gd configure`).
 - `src/sim/world.gd` — `call_custom_play`, `call_custom_defense`, `slot_of`, `block_of`, `pull_path`,
-  `is_pitch`, `alignment`, custom-aware `run_block_assignments`, `man_assignments`, `defense_assignment`,
-  `flip_play`, `recall_call`, `handoff` (pitch), `emit_custom_call`.
-- `src/sim/ai.gd` — pulls (`_pull`), the pitch back, spies (`_spy`), custom DL jobs. `src/sim/routes.gd` — routes
-  and run paths as names or points.
-- `src/net/protocol.gd` — `cplay`/`cdefense` actions, the `"*"` marker, `receive_custom_call`.
-- `src/ui/playbook_editor.gd` — the editor and the pre-match pickers. `src/ui/playbook_store.gd` — save/load and picks.
-  `src/ui/play_diagram.gd` — the chalkboard drawing (cards and editor board).
-- `src/game/play_call_menu.gd` — the in-match menu. `src/game/components/playbook_caller.gd` — picked playbooks in a
-  match, the first-play call, receiving custom calls online. `src/game/components/route_art.gd` — pulls, pitch, spy art.
-- Tests: `tests/test_playbook.gd` (validation, sim, AI, wire, storage), `tests/flow/segments/playbook_call.gd`
-  (real keys: the first-play call, RUN tab, a card, Space, G pitches), `tests/visual/play_call_menu_test.gd`
-  (`play-menu-*` captures), `tests/visual/playbook_editor_test.gd` (`playbook-editor-*`, `bots-playbook-pickers`).
+  `is_pitch`, `alignment`, `spot`, `set_spot`, `_apply_spots`, `current_formation`, custom-aware
+  `run_block_assignments`, `man_assignments`, `defense_assignment`, `flip_play`, `recall_call`, `handoff` (pitch),
+  `emit_custom_call`, the huddle hooks in `setup_formation`, `snap`, `step` and `_sync_ball`.
+- `src/sim/ai.gd` — pulls (`_pull`), the pitch back, spies (`_spy`), custom DL jobs, the bots' huddle.
+  `src/sim/routes.gd` — routes and run paths as names or points.
+- `src/net/protocol.gd` — `cplay`/`cdefense` actions (`"h"` keeps the huddle), calls break the huddle, the `"*"`
+  marker, `receive_custom_call`, the huddle bits in `pf`.
+- `src/ui/playbook_editor.gd` — the editor, formation mode. `src/ui/playbook_pickers.gd` — the pre-match pickers.
+  `src/ui/playbook_store.gd` — save/load and picks. `src/ui/play_diagram.gd` — the chalkboard drawing.
+- `src/game/play_call_menu.gd` — the in-match menu and formation picker. `src/game/components/playbook_caller.gd` —
+  picked playbooks in a match, the first-play call, receiving custom calls online. `src/game/components/route_art.gd`
+  — pulls, pitch, spy art, routes drawn from the line during the huddle. `src/game/main.gd picking_play()` — the mouse.
+- Tests: `tests/test_playbook.gd` (validation, formations, sim, AI, wire, storage), `tests/test_huddle.gd`,
+  `tests/flow/segments/playbook_call.gd` (real keys: the first-play call, RUN tab, a card, Space, G pitches),
+  `tests/flow/segments/huddle_play_call.gd` (the huddle, the mouse on the menu, a card breaks it, Q, Space),
+  `tests/visual/play_call_menu_test.gd` (`play-menu-*`), `tests/visual/playbook_editor_test.gd` (`playbook-editor-*`,
+  `bots-playbook-pickers`), `tests/visual/huddle_test.gd` (`huddle-play-call`, `huddle-break`, `huddle-lined-up`).
 
 ## Open issues
 - #10 C09 Offense depth: formations, audibles, hot routes, pre-snap motion

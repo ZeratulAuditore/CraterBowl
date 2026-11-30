@@ -36,6 +36,9 @@ var grid: GridContainer
 var route_select: OptionButton
 var filter := "all"
 var page := 0
+var form_filter := 0    # formation picker: plays drawn for this formation show (default plays always)
+var _form_names: Array = []
+var _world_form := -1   # the formation in effect last refresh
 var _main               # set on refresh; cards call its do_action
 var _side := ""
 var _plays: Array = []  # the plays behind the first cards
@@ -68,10 +71,10 @@ func _init() -> void:
 	column.add_child(bar)
 	formation_select = OptionButton.new()
 	formation_select.focus_mode = Control.FOCUS_NONE
-	for formation in World.FORMATION_NAMES:
-		formation_select.add_item("Formation · " + formation)
 	formation_select.item_selected.connect(func(index: int):
-		if _main != null:
+		form_filter = index
+		page = 0
+		if _main != null and _side == "offense" and index < World.FORMATION_NAMES.size():
 			_main.do_action({"a": "formation", "f": index}))
 	formation_select.hide()
 	bar.add_child(formation_select)
@@ -207,14 +210,28 @@ func refresh(main, final: bool) -> void:
 	_main = main
 	var athlete = w.get_athlete(main.my_id)
 	var side := "offense" if athlete.team == w.offense_team else "defense"
-	formation_select.visible = w.can_choose_formation(athlete)
-	var formation: int = w.offensive_formation()
-	if formation_select.visible and formation_select.selected != formation:
-		formation_select.select(formation)
+	# Formations: the built-in ones and your playbook's own. The picker filters the cards; the QB's
+	# built-in pick also moves the team. It follows the formation in effect when that changes.
+	var names: Array = main.playbooks.formation_names(side)
+	if names != _form_names:
+		_form_names = names
+		formation_select.clear()
+		for n in names:
+			formation_select.add_item("Formation · " + n)
+	var current: int = w.current_formation() if side == "offense" else int(w.custom_defense.get("formation", 0))
+	if current != _world_form or side != _side:
+		_world_form = current
+		form_filter = current
+		page = 0
+	formation_select.visible = (side == "offense" and w.can_choose_formation(athlete)) \
+		or names.size() > Playbook.builtin_formations(side).size()
+	if formation_select.selected != form_filter:
+		formation_select.select(form_filter)
 	var plays: Array = main.playbooks.plays(side)
 	if side != _side:
 		filter = "all"
 		page = 0
+	var formation := form_filter
 	var key := hash([side, plays, filter, page, formation, w.field.width, w.has_run_back()])
 	if key != _shown_key:
 		_shown_key = key
@@ -244,7 +261,7 @@ func _show(w, side: String, plays: Array, formation: int) -> void:
 	for i in plays.size():
 		var p: Dictionary = plays[i]
 		var f: int = p.get("formation", -1)
-		if (filter == "all" or Playbook.family(p) == filter) and (side == "defense" or f < 0 or f == formation):
+		if (filter == "all" or Playbook.family(p) == filter) and (f < 0 or f == formation):
 			passing.append(i)
 	var pages := maxi(1, ceili(passing.size() / float(per_page)))
 	page = clampi(page, 0, pages - 1)

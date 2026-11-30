@@ -106,7 +106,9 @@ never show up there.
   `Routes.PLAYBOOK`/`RUN_PLAYS`); `defense` (in `DefensivePlaybook.CALLS`); `route` (in `Routes.ROUTES`);
   `cplay` / `cdefense` (`d` = a whole play from the caller's custom playbook, rebuilt field by field by
   `Playbook.sanitize_play`: name cut to 18 printable chars, known kinds/jobs/routes only, at most 6 finite route
-  points clamped to ±40 yd, receiver and line slots only; anything else drops the action). Protocol v17.
+  points clamped to ±40 yd, receiver and line slots only, custom formation `spots` clamped and never moving the
+  center; anything else drops the action), plus `h` (bool: the playbook's automatic call keeps the huddle).
+  `play`, `cplay` (without `h`), `recall_call` (offense) and `kick_call` break the offense's huddle. Protocol v17.
   The `formation` action takes the formation index `f` (Balanced 0, Twins Right 1, #345). The host allows it
   for the offensive QB before a Classic scrimmage snap and sends the new wideout positions in its ordinary snapshots.
   The kicking actions are `kick` (finite target `t` and power `p` clamped to 0–1),
@@ -191,7 +193,7 @@ Whether CI should enforce the bump is #223; today it's a review rule.
 | `b` | ball: state, holder, pos xyz, vel xyz |
 | `d`, `s`, `c`, `to` | downs (offense, down, los, first-down y), score, clock (half, remaining, play clock, final, quarter, quarter length in seconds), timeouts |
 | `ph`, `off`, `los`, `pt`, `ms`, `tp` | world phase, offense team, LOS, last possession, match state, try points |
-| `pf` | Pass flags. Bit 0 tracks whether a forward pass has been thrown. Bit 1 tracks whether a runner has carried the ball across the LOS this down (#312). |
+| `pf` | Pass flags. Bit 0 tracks whether a forward pass has been thrown. Bit 1 tracks whether a runner has carried the ball across the LOS this down (#312). Bit 3 (8): the offense is in its huddle; bit 4 (16): and will line up in Twins Right (the ring hides the formation). Bit 2 (4) is unassigned. Protocol v17 |
 | `pl`, `rt`, `dc`, `rf`, `hc`, `cs` | play name, route index per athlete (-1 none or a drawn route), defensive call, run flipped, handoff cooldown, Chaosball streak/hold. `pl`/`dc` are `"*"` while a custom playbook call is in effect: the client uses the call from its last `custom_call` event (protocol v17) |
 | `ack` | athlete id → last input `seq` the server consumed (`NetSession.acks()`) |
 

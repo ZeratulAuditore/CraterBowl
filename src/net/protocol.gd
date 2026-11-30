@@ -23,6 +23,8 @@ const ENGAGED_SHIFT := 16       # per-athlete team int bits 16-19: block partner
 const ENGAGED_MASK := 15         # shortcut: partner ids up to 14 (7v7 has 14 athletes), widen the field if rosters grow
 const PASS_THROWN_FLAG := 1   # pass flags, separate from athlete flags
 const CROSSED_LOS_FLAG := 2
+const HUDDLE_FLAG := 8         # the offense is in its huddle (src/sim/huddle.gd); 4 stays unassigned
+const HUDDLE_TWINS_FLAG := 16  # ... and will line up in Twins Right (positions in the ring can't say)
 const STUMBLE_TIER_SHIFT := 6  # flags bits 6-7: Athlete.Stumble tier (#389)
 const TEAM_STUMBLE_SHIFT := 8  # team int bits 8-13: stumble ticks left (exact, so prediction matches;
 const TEAM_STUMBLE_MASK := 63  # the flags have no room left). Clients never read the team.
@@ -48,7 +50,9 @@ static func encode_snapshot(m, tick: int, acks: Dictionary = {}) -> Dictionary:
 		r.append_array([ath.role, flags, ath.team | (stumble_ticks << TEAM_STUMBLE_SHIFT) | ((ath.engaged_with + 1) << ENGAGED_SHIFT)])
 		moves.append_array([ath.move_charge, ath.move_t])
 	var b = w.ball
-	var pass_flags := (PASS_THROWN_FLAG if w.forward_pass_thrown else 0) | (CROSSED_LOS_FLAG if w.ball_crossed_los else 0)
+	var pass_flags := (PASS_THROWN_FLAG if w.forward_pass_thrown else 0) | (CROSSED_LOS_FLAG if w.ball_crossed_los else 0) \
+		| (HUDDLE_FLAG if w.huddle == w.Huddle.IN else 0) \
+		| (HUDDLE_TWINS_FLAG if w.huddle == w.Huddle.IN and w.offensive_formation() == w.Formation.TWINS_RIGHT else 0)
 	var snap := {
 		"k": "snap", "t": tick, "ph": w.phase, "off": w.offense_team, "los": w.los_y, "pf": pass_flags, "pt": w.last_possession,
 		"a": a, "r": r, "moves": moves,
@@ -97,7 +101,7 @@ static func valid_snapshot(s: Dictionary, athletes: int) -> bool:
 	var pass_flags = s.get("pf")
 	if not _finite_number(s.get("los")) or not (pass_flags is int):
 		return false
-	if pass_flags & ~(PASS_THROWN_FLAG | CROSSED_LOS_FLAG):
+	if pass_flags & ~(PASS_THROWN_FLAG | CROSSED_LOS_FLAG | HUDDLE_FLAG | HUDDLE_TWINS_FLAG):
 		return false
 	if not _float_fields(s.get("a"), athletes * 7) or not _float_fields(s.get("b"), 8):
 		return false
@@ -165,6 +169,8 @@ static func apply_snapshot(m, s: Dictionary) -> void:
 	var pass_flags: int = s["pf"]
 	w.forward_pass_thrown = (pass_flags & PASS_THROWN_FLAG) != 0
 	w.ball_crossed_los = (pass_flags & CROSSED_LOS_FLAG) != 0
+	w.huddle = w.Huddle.IN if pass_flags & HUDDLE_FLAG else w.Huddle.NONE
+	w.huddle_formation = w.Formation.TWINS_RIGHT if pass_flags & HUDDLE_TWINS_FLAG else w.Formation.BALANCED
 	w.last_possession = s.get("pt", w.offense_team)
 	var a: PackedFloat32Array = s["a"]
 	var r: PackedInt32Array = s["r"]
@@ -343,7 +349,7 @@ static func sanitize_action(act) -> Dictionary:
 			return {"a": "route", "r": r} if r is String and Routes.ROUTES.has(r) else {}
 		"cplay", "cdefense":   # a play from the caller's custom playbook, validated field by field
 			var d := Playbook.sanitize_play(act.get("d"), "offense" if act["a"] == "cplay" else "defense")
-			return {} if d.is_empty() else {"a": act["a"], "d": d}
+			return {} if d.is_empty() else {"a": act["a"], "d": d, "h": _flag(act, "h")}
 	return {}
 
 ## Authoritative: perform `action` on behalf of `athlete_id`. Returns success.
@@ -389,26 +395,32 @@ static func apply_action(m, athlete_id: int, action) -> bool:
 		"kick":
 			return w.kick(athlete_id, act["t"], act["p"])
 		"kick_call":
-			return ath.team == w.offense_team and m.call_kick(act["k"])
+			return ath.team == w.offense_team and m.call_kick(act["k"]) and _break(w)
 		"toss":
 			return m.choose_toss(ath.team, act["c"])
 		"play":
-			return ath.team == w.offense_team and w.phase == w.Phase.PRESNAP and w.call_play(act["p"])
+			return ath.team == w.offense_team and w.phase == w.Phase.PRESNAP and w.call_play(act["p"]) and _break(w)
 		"formation":
 			return w.choose_formation(ath, act["f"])
 		"recall_call":
-			return w.recall_call(ath.team)
+			return w.recall_call(ath.team) and (ath.team != w.offense_team or _break(w))
 		"flip_play":
 			return ath.team == w.offense_team and w.flip_play()
 		"defense":
 			return ath.team != w.offense_team and w.call_defense(act["p"])
 		"route":
 			return w.phase == w.Phase.PRESNAP and w.set_route(athlete_id, act["r"])
-		"cplay":
-			return ath.team == w.offense_team and w.kick_play != "kickoff" and w.call_custom_play(act["d"])
+		"cplay":   # "h": the playbook's automatic first call (playbook_caller.gd) keeps the huddle
+			return ath.team == w.offense_team and w.kick_play != "kickoff" and w.call_custom_play(act["d"]) \
+				and (act["h"] or _break(w))
 		"cdefense":
 			return ath.team != w.offense_team and w.call_custom_defense(act["d"])
 	return false
+
+## A play call by a player breaks the offense's huddle (src/sim/huddle.gd). Always true.
+static func _break(w) -> bool:
+	w.break_huddle()
+	return true
 
 # ---- version handshake (#165) ----
 ## Wire/sim compatibility version. Bump it in the same PR as any change to the wire format
