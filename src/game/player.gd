@@ -444,11 +444,13 @@ func _start_throw(t: float, dir: Vector2) -> void:
 func _aiming_throw() -> bool:
 	return _release_t > 0.0 and _throw_aim
 
-## The release clip, at the point _release_t says.
-func _play_throw() -> void:
+## The release clip, at the point _release_t says. ahead: s the clip still advances this frame
+## after the seek, for a replay that seeks every frame (else a paused throw shows a frame late).
+func _play_throw(ahead := 0.0) -> void:
 	_play(THROW_CLIP, 0.1, THROW_RATE)
 	if anim and anim.has_animation(THROW_CLIP):
-		anim.seek(anim.get_animation(THROW_CLIP).length * THROW_FROM + (THROW_TIME - _release_t) * THROW_RATE, true)
+		anim.seek(anim.get_animation(THROW_CLIP).length * THROW_FROM + (THROW_TIME - _release_t) * THROW_RATE
+			- ahead * anim.speed_scale, true)
 
 ## Where the ball sits when this athlete carries it (world space).
 func hand_position() -> Vector3:
@@ -825,7 +827,7 @@ func _choose_replay_anim(spd: float) -> void:
 		else:
 			_play("u2/Slide", 0.12)
 	elif _release_t > 0.0:
-		_play_throw()   # on the replay's clock: held while paused, slowed in slow motion (#558)
+		_play_throw(get_process_delta_time())   # on the replay's clock: held while paused, slowed in slow motion (#558)
 	elif fair_catch_shown and spd < 1.5:
 		_play("Pistol_Aim_Up", 0.12)
 	else:

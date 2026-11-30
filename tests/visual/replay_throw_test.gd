@@ -3,7 +3,8 @@ extends "res://tests/visual/harness.gd"
 ## FRAMES_IN frames into the throw, then the same moment is replayed, paused on that frame. Captures:
 ## replay-throw-live, replay-throw.
 
-const THROW_CLIP := "u2/OverhandThrow"
+const PlayerNode := preload("res://src/game/player.gd")
+const THROW_CLIP := PlayerNode.THROW_CLIP
 const FRAMES_IN := 6   # replay frames after the release: 0.2 s
 const SETTLE := 0.5    # s for the clip cross-fade to finish
 
@@ -52,10 +53,9 @@ func _run() -> void:
 	game.throw_pass()
 	check(world.forward_pass_thrown, "he throws on the run")
 	var release: int = game.replay.frames.size()   # the next frame recorded: the ball is out of his hands
-	for i in FRAMES_IN * 2:
-		await physics_frame
+	var into: float = float(FRAMES_IN) / game.Replay.FPS
+	while view._release_t > PlayerNode.THROW_TIME - into:   # a fixed point of the throw, not a frame count
 		await process_frame
-	var live_pos: float = view.anim.current_animation_position
 	check(view._cur == THROW_CLIP, "live, the throw plays: %s" % view._cur)
 	_aim(view)
 	await capture("replay-throw-live")
@@ -77,7 +77,8 @@ func _run() -> void:
 		t += maxf(root.get_process_delta_time(), 1.0 / 240.0)
 	var pos: float = view.anim.current_animation_position
 	check(view._cur == THROW_CLIP, "replayed, the throw plays: %s" % view._cur)
-	check(absf(pos - live_pos) < 0.05, "at the same point as live, held while paused (%.3f s, live %.3f s)" % [pos, live_pos])
+	var want_pos: float = view.anim.get_animation(THROW_CLIP).length * PlayerNode.THROW_FROM + into * PlayerNode.THROW_RATE
+	check(absf(pos - want_pos) < 0.005, "at the recorded point of the clip, held while paused (%.3f s, expected %.3f s)" % [pos, want_pos])
 	var off := absf(angle_difference(view.rotation.y, want))
 	check(off < deg_to_rad(20.0), "he faces the throw (%.0f deg off)" % rad_to_deg(off))
 	check(view.ball_node == null and view.pose.weight < 0.01, "his arms let go of the ball: %.2f" % view.pose.weight)
@@ -87,6 +88,8 @@ func _run() -> void:
 		await physics_frame
 		await process_frame
 	check(view._cur != THROW_CLIP and view.ball_node == game.ball_view, "stepped back before the release, he has the ball again: %s" % view._cur)
+	view.throw_release(target)   # the host's match keeps running: somebody throws live
+	check(view._cur != THROW_CLIP and view._release_t == 0.0, "a live throw doesn't animate a replaying view: %s" % view._cur)
 	r.step_frames(FRAMES_IN)
 	for i in 3:
 		await physics_frame
