@@ -163,9 +163,11 @@ var fd_marker: MeshInstance3D
 ## state through `ctx` and get main's per-tick, per-frame, configure and event hooks.
 const GameContext := preload("res://src/game/game_context.gd")
 const RouteArt := preload("res://src/game/components/route_art.gd")
+const PlaybookCaller := preload("res://src/game/components/playbook_caller.gd")
 var ctx = GameContext.new(self)
 var components: Array = []
 var route_art: RouteArt
+var playbooks: PlaybookCaller   # your custom playbooks in this match (the play-call menu reads them)
 var route_mesh: ImmediateMesh:   # tests read the route art's mesh
 	get: return route_art.mesh
 var input_override = null   # tests/bots: Vector2 replaces keyboard movement
@@ -246,6 +248,7 @@ func _ready() -> void:
 	if args.has("replay"):
 		open_replay(str(args["replay"]))
 	route_art = add_component(RouteArt.new())
+	playbooks = add_component(PlaybookCaller.new())
 	for v in views:
 		v.sync()
 	camera = Camera3D.new()
@@ -314,6 +317,7 @@ func configure(size: int, practice: String = "", mode: String = "classic") -> vo
 	if drill != null:
 		TrainingArt.build(field_root, drill, field)
 	series = Match.new(world)
+	series.huddles = drill == null   # the offense huddles before each scrimmage down (src/sim/huddle.gd)
 	if debug_playclock > 0.0:
 		series.clock.play_clock_length = debug_playclock
 	_start_series()
@@ -1112,6 +1116,11 @@ func _local_ipv4() -> String:
 	return "127.0.0.1"
 
 ## True while the private lobby is open (server) / we haven't been placed yet (client).
+## The pre-snap play-call menu is up: the mouse belongs to it (visible, no mouse-look or
+## camera turn), not to the QB's pre-snap aim view. Q closes it to look around.
+func picking_play() -> bool:
+	return world.phase == World.Phase.PRESNAP and play_picker_open and pres != null and pres.overlay.picker.visible
+
 func in_lobby() -> bool:
 	if searching():
 		return drill == null   # queued + warming up on the training ground = playable
@@ -1238,6 +1247,9 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and taunt_wheel.open:
 		taunt_wheel.drag(e.relative)   # #139: the mouse picks a taunt; camera and aim hold still
 		return
+	if picking_play() and ((e is InputEventMouseMotion and not Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE))
+			or (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT)):
+		return   # the mouse is picking a play (the menu got the click): no aim, camera turn or throw
 	if e is InputEventMouseMotion and pov_active() and mouse_captured():
 		look(e.relative)   # passer: mouse X = direction, mouse Y = loft
 	elif e is InputEventMouseMotion and (mouse_captured()
@@ -1912,7 +1924,8 @@ func _process(delta: float) -> void:
 		_last_phase = int(world.phase)
 	var pov := pov_active()
 	if DisplayServer.get_name() != "headless":
-		var capture: bool = (world.phase == World.Phase.LIVE or pov or taunt_wheel.open) and not menu_open and not in_lobby() and not replay_active
+		var capture: bool = (world.phase == World.Phase.LIVE or pov or taunt_wheel.open) and not menu_open and not in_lobby() \
+			and not replay_active and not picking_play()
 		var mode := Input.MOUSE_MODE_CAPTURED if capture else Input.MOUSE_MODE_VISIBLE
 		if Input.mouse_mode != mode:
 			Input.mouse_mode = mode

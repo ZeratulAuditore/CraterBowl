@@ -12,8 +12,10 @@ can't move at all before the snap. Tackling is in
 ## How it plays
 
 ### Calling a defense
-- The picker opens each play (**Q** toggles it). Defense buttons: the nine calls plus **Repeat last** (your team's
+- The play-call menu opens each play (**Q** toggles it), with **ALL / MAN / ZONE / BLITZ** tabs and a diagram card per
+  call. Default calls: the nine below plus **Repeat last** (your team's
   previous call). Any defender can change the call during pre-snap; the host validates it. No defensive calls in Chaosball.
+  Custom defensive playbooks (rush / man / zone / QB spy per player, DL included) are in [playbooks.md](playbooks.md).
 - Each formation pre-selects `DefensivePlaybook.suggest()`:
 
 | Situation | Suggested call |
@@ -48,6 +50,8 @@ can't move at all before the snap. Tackling is in
   squarely with the ball can intercept by winning the closest-contact margin. See [catching](offense.md#catching).
 
 ### Pre-snap stance and roam
+- The defense first huddles past the ball while its call is picked; a defender roams only once his team's huddle
+  has broken (its call, the offense breaking, or a bot defense after 1.2 s). See [playbooks.md](playbooks.md#the-huddle-and-the-play-call-menu-in-a-match).
 - Everyone lines up set (`set_lock`), both teams. A locked athlete can turn to face but not move.
 - **Offense:** every offensive athlete, human or bot, stays set until the snap (or the kickoff kick). Space on
   offense snaps on one press, as before (#142).

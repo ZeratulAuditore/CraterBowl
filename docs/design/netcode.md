@@ -70,6 +70,11 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
 The host re-broadcasts every world event from `main.gd:_on_world_event`, plus match-level `looks`,
 `ranked`, `awards`, `summary`.
 
+A custom playbook call reaches clients once, as the world event `custom_call` (`{"o": play}` with the routes
+in effect, Flip play included, or `{"d": call}`), which `components/playbook_caller.gd` hands to
+`Protocol.receive_custom_call` (sanitized into `World.wire_calls`). Snapshots then only mark it (below).
+Why not in the snapshot: a 7v7 pre-snap snapshot is 1392 of its 1400 bytes, and the calls are up to ~940.
+
 At the final whistle, `awards` carries `{xp, ctx}` keyed by each recipient's athlete ID (#156).
 Each client reads its own assignment from `welcome` to select the award. Match stats behind the
 award use the player ID at the time of each event, so a new occupant earns their own totals.
@@ -98,7 +103,12 @@ never show up there.
 - `protocol.gd:sanitize_action` is the **action whitelist**: `snap`, `tackle`, `recall_call`,
   `flip_play`, `handoff`, `timeout` (no args); `dash`/`spin` (finite `dir`, clamped); `throw` (finite
   target `t`, finite power `p` clamped 0–1, `lob` bool); `try` (`n` ∈ {1,2}); `play` (name in
-  `Routes.PLAYBOOK`/`RUN_PLAYS`); `defense` (in `DefensivePlaybook.CALLS`); `route` (in `Routes.ROUTES`).
+  `Routes.PLAYBOOK`/`RUN_PLAYS`); `defense` (in `DefensivePlaybook.CALLS`); `route` (in `Routes.ROUTES`);
+  `cplay` / `cdefense` (`d` = a whole play from the caller's custom playbook, rebuilt field by field by
+  `Playbook.sanitize_play`: name cut to 18 printable chars, known kinds/jobs/routes only, at most 6 finite route
+  points clamped to ±40 yd, receiver and line slots only, custom formation `spots` clamped and never moving the
+  center; anything else drops the action), plus `h` (bool: the playbook's automatic call keeps the huddle).
+  `play`, `cplay` (without `h`), `recall_call` (offense) and `kick_call` break the offense's huddle. Protocol v17.
   The `formation` action takes the formation index `f` (Balanced 0, Twins Right 1, #345). The host allows it
   for the offensive QB before a Classic scrimmage snap and sends the new wideout positions in its ordinary snapshots.
   The kicking actions are `kick` (finite target `t` and power `p` clamped to 0–1),
@@ -183,8 +193,8 @@ Whether CI should enforce the bump is #223; today it's a review rule.
 | `b` | ball: state, holder, pos xyz, vel xyz |
 | `d`, `s`, `c`, `to` | downs (offense, down, los, first-down y), score, clock (half, remaining, play clock, final, quarter, quarter length in seconds), timeouts |
 | `ph`, `off`, `los`, `pt`, `ms`, `tp` | world phase, offense team, LOS, last possession, match state, try points |
-| `pf` | Pass flags. Bit 0 tracks whether a forward pass has been thrown. Bit 1 tracks whether a runner has carried the ball across the LOS this down (#312). |
-| `pl`, `rt`, `dc`, `rf`, `hc`, `cs` | play name, route index per athlete (-1 none), defensive call, run flipped, handoff cooldown, Chaosball streak/hold |
+| `pf` | Pass flags. Bit 0 tracks whether a forward pass has been thrown. Bit 1 tracks whether a runner has carried the ball across the LOS this down (#312). Bit 3 (8): the offense is in its huddle; bit 4 (16): and will line up in Twins Right (the ring hides the formation); bit 5 (32): the defense is in its huddle. Bit 2 (4) is unassigned. Protocol v17 |
+| `pl`, `rt`, `dc`, `rf`, `hc`, `cs` | play name, route index per athlete (-1 none or a drawn route), defensive call, run flipped, handoff cooldown, Chaosball streak/hold. `pl`/`dc` are `"*"` while a custom playbook call is in effect: the client uses the call from its last `custom_call` event (protocol v17) |
 | `ack` | athlete id → last input `seq` the server consumed (`NetSession.acks()`) |
 
 Each message contains a full snapshot. Before advancing its last accepted tick, the client validates

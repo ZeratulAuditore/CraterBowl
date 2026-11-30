@@ -51,6 +51,8 @@ holding right mouse (a "shield"). Rushers beat blocks by waiting out the hold or
 ### Run blocking (bots)
 - On a run call each C/OL is assigned, at the snap, the defender closest to a landmark shaded `RUN_BLOCK_LANE_WEIGHT`
   (55%) from the blocker toward the called lane, within 8 yd, one defender per blocker. Pre-snap art shows these pairs.
+- Custom plays give each C/OL his own job instead: pass protect, drive (straight, left, right) or pull left/right
+  (step back, run behind the line to the hole, lead-block through it). See [playbooks.md](playbooks.md#what-custom-jobs-do-on-the-field).
 
 ### Blocking zone (#253)
 - C and OL may not be more than 5 yd (`BLOCK_ZONE_DEPTH`) past the line when a pass is thrown, or it's

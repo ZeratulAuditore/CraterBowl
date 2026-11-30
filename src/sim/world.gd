@@ -12,11 +12,13 @@ const Passing := preload("res://src/sim/passing.gd")
 const Routes := preload("res://src/sim/routes.gd")
 const Emotes := preload("res://src/sim/emotes.gd")
 const DefensivePlaybook := preload("res://src/sim/defensive_playbook.gd")
+const Playbook := preload("res://src/sim/playbook.gd")
+const Huddle := preload("res://src/sim/huddle.gd")
 const Penalties := preload("res://src/sim/penalties.gd")
 
 enum Phase { PRESNAP, LIVE, DEAD }
 enum Formation { BALANCED, TWINS_RIGHT }
-const FORMATION_NAMES := ["Balanced", "Twins Right"]
+const FORMATION_NAMES := Playbook.FORMATION_NAMES
 
 signal event(name: String, data: Dictionary)
 
@@ -29,6 +31,8 @@ var los_y := 25.0
 var _snap_t := 0.0
 var _snap_from := Vector3.ZERO
 var _snap_to_id := -1
+var _snap_dur := T.SNAP_TIME       # flight time of the snap, or of a pitch to the back (playbooks)
+var _pitch_by := -1      # QB who pitched while a pitch is in the air, else -1
 var forward_pass_thrown := false
 var last_thrower_id := -1
 var throw_origin := Vector2.ZERO
@@ -49,6 +53,14 @@ var run_flipped := false
 var run_blocks := {}    # blocker id -> defender id (set at snap)
 var handoff_cooldown := 0.0
 var defensive_call := ""
+var custom_play := {}      # active custom offense play (Playbook), {} = the built-in call in play_name
+var custom_defense := {}   # active custom defense (Playbook), {} = the built-in defensive_call
+var wire_calls := {}       # client only: the host's custom calls ({"o", "d"}) from "custom_call" events
+var huddle := 0           # Huddle.NONE / IN / BREAK: the offense huddling before the call (src/sim/huddle.gd)
+var def_huddle := 0       # the same for the defense
+var lineup := {}          # in the huddle: athlete id -> [spot on the line, facing] (host only)
+var huddle_formation := 0 # client only: the formation the huddling offense will line up in (snapshot)
+var huddle_t := {}        # team -> s since its huddle broke
 var last_offensive_calls := ["", ""]
 var last_defensive_calls := ["", ""]
 var route_of := {}      # athlete_id -> route name (eligible offense receivers)
@@ -131,6 +143,9 @@ const FORMATION_DEPTH := {
 ## lines up at the field center with the ball.
 func setup_formation(los: float) -> void:
 	los_y = los
+	if huddle != Huddle.NONE or def_huddle != Huddle.NONE:
+		Huddle.line_up_now(self)   # an open huddle hands back each facing: none leaks into this down
+	lineup = {}
 	play_time = 0.0
 	var cx := field.width / 2.0
 	for a in athletes:
@@ -152,6 +167,7 @@ func setup_formation(los: float) -> void:
 	forward_pass_thrown = false
 	last_thrower_id = -1
 	_snap_to_id = -1
+	_pitch_by = -1
 	route_paths = {}
 	run_blocks = {}
 	handoff_cooldown = 0.0
@@ -160,6 +176,7 @@ func setup_formation(los: float) -> void:
 	hold_t = 0.0
 	call_play("Verticals")
 	defensive_call = ""
+	custom_defense = {}
 	_reset_kick()
 	phase = Phase.PRESNAP
 	_sync_ball()
@@ -206,7 +223,7 @@ func call_kick(kind: String) -> bool:
 	var c := find_role(offense_team, Athlete.Role.C)
 	if k and c:   # 3v3 has no snapper: the QB kicks from where he stands
 		var depth: float = {"punt": T.PUNT_DEPTH, "fg": T.FG_HOLD_DEPTH}.get(kind, FORMATION_DEPTH[Athlete.Role.QB])
-		k.position = Vector2(field.width / 2.0, los_y - depth)
+		set_spot(k, Vector2(field.width / 2.0, los_y - depth))
 	var ret := returner()
 	if ret:
 		var deep: float = los_y + (T.PUNT_RETURNER_DEPTH if kind == "punt" else FORMATION_DEPTH.get(ret.role, 12.0))
@@ -344,18 +361,97 @@ func offensive_formation() -> int:
 	var middle := field.width * 0.5
 	for a in athletes:
 		if a.team == offense_team and a.role == Athlete.Role.WR and a.home_x < middle:
-			return Formation.TWINS_RIGHT if a.position.x > middle else Formation.BALANCED
+			if huddle == Huddle.IN and lineup.is_empty():
+				return huddle_formation   # a client: the huddle hides it, the snapshot says it
+			var x: float = lineup[a.id][0].x if lineup.has(a.id) else a.position.x
+			return Formation.TWINS_RIGHT if x > middle else Formation.BALANCED
 	return Formation.BALANCED
+
+## The formation the offense is in, as a playbook index: a custom play's own formation, else
+## Balanced / Twins Right read off the wideouts.
+func current_formation() -> int:
+	return int(custom_play.formation) if custom_play.has("spots") else offensive_formation()
 
 func choose_formation(by: Athlete, formation: int) -> bool:
 	if not can_choose_formation(by) or not valid_formation(formation):
 		return false
-	var middle := field.width * 0.5
-	for a in athletes:
-		if a.team == offense_team and a.role == Athlete.Role.WR:
-			var twins_x := T.TWINS_RIGHT_INNER_X if a.home_x < middle else T.TWINS_RIGHT_OUTER_X
-			a.position.x = a.home_x if formation == Formation.BALANCED else field.width * twins_x
+	_apply_formation(formation)
 	return true
+
+func _apply_formation(formation: int) -> void:
+	for a in athletes:
+		if a.team == offense_team:
+			set_spot(a, Vector2(formation_x(a, formation), los_y - FORMATION_DEPTH.get(a.role, 1.0)))
+
+## A custom formation (Playbook "spots": slot -> (yards from the middle, yards off the ball)).
+## The center stays on the ball.
+func _apply_spots(team: int, spots: Dictionary) -> void:
+	var side := -1.0 if team == offense_team else 1.0
+	for a in athletes:
+		var s = spots.get(slot_of(a)) if a.team == team else null
+		if s != null and not (a.team == offense_team and a.role == Athlete.Role.C):
+			set_spot(a, Vector2(clampf(field.width * 0.5 + s.x, 1.0, field.width - 1.0), los_y + side * s.y))
+
+## Where `a` lines up (or, in the huddle, will line up): his spot on the line. A client in a
+## huddle has no `lineup`, so it works the spot out from the formation.
+func spot(a: Athlete) -> Vector2:
+	if lineup.has(a.id):
+		return lineup[a.id][0]
+	var huddled: bool = huddle == Huddle.IN if a.team == offense_team else def_huddle == Huddle.IN
+	return alignment(a) if huddled else a.position
+
+## Move `a` to `p`, or, while the offense is in the huddle, move his spot on the line.
+func set_spot(a: Athlete, p: Vector2) -> void:
+	if lineup.has(a.id):
+		lineup[a.id][0] = p
+	else:
+		a.position = p
+
+func gather_huddle() -> void:
+	Huddle.gather(self)
+
+## The offense breaks; the defense breaks with it (they line up as the offense comes out).
+func break_huddle() -> void:
+	Huddle.break_up(self, offense_team)
+	Huddle.break_up(self, 1 - offense_team)
+
+func break_defense_huddle() -> void:
+	Huddle.break_up(self, 1 - offense_team)
+
+## The x where offensive athlete `a` lines up in `formation` (Twins Right moves the wideouts).
+func formation_x(a: Athlete, formation: int) -> float:
+	if a.role != Athlete.Role.WR or formation != Formation.TWINS_RIGHT:
+		return field.width * 0.5 if a.role in [Athlete.Role.C, Athlete.Role.QB] else a.home_x
+	return field.width * (T.TWINS_RIGHT_INNER_X if a.home_x < field.width * 0.5 else T.TWINS_RIGHT_OUTER_X)
+
+## Where `a` lines up for a snap at the current line (formation -1 = the current one; a call's
+## custom "spots" place its players). Play diagrams draw from this, not live positions.
+func alignment(a: Athlete, formation: int = -1, spots = null) -> Vector2:
+	var depth: float = FORMATION_DEPTH.get(a.role, 1.0)
+	var mine: bool = a.team == offense_team
+	if spots == null and formation < 0:
+		spots = custom_play.get("spots") if mine else custom_defense.get("spots")
+	var s = spots.get(slot_of(a)) if spots is Dictionary else null
+	if s != null and not (mine and a.role == Athlete.Role.C):
+		return Vector2(clampf(field.width * 0.5 + s.x, 1.0, field.width - 1.0), los_y + (-s.y if mine else s.y))
+	if not mine:
+		return Vector2(a.home_x, los_y + depth)
+	var f := offensive_formation() if formation < 0 else (formation if formation < FORMATION_NAMES.size() else Formation.BALANCED)
+	return Vector2(formation_x(a, f), los_y - depth)
+
+## Roster slot (Roster.PAIRS index) of `a`: its order among its team's athletes.
+func slot_of(a: Athlete) -> int:
+	var n := 0
+	for o in athletes:
+		if o.team == a.team and o.id < a.id:
+			n += 1
+	return n
+
+func athlete_at_slot(team: int, slot: int) -> Athlete:
+	for a in athletes:
+		if a.team == team and slot_of(a) == slot:
+			return a
+	return null
 
 func has_run_back() -> bool:
 	return not is_chaos() and find_role(offense_team, Athlete.Role.RB) != null
@@ -364,12 +460,13 @@ func available_plays() -> Array:
 	return Routes.PLAY_NAMES + Routes.RUN_NAMES if has_run_back() else Routes.PLAY_NAMES
 
 func is_run_play() -> bool:
-	return Routes.RUN_PLAYS.has(play_name)
+	return custom_play.get("kind") == "run" if not custom_play.is_empty() else Routes.RUN_PLAYS.has(play_name)
 
 func call_play(name: String) -> bool:
 	if not available_plays().has(name):
 		return false
 	play_name = name
+	custom_play = {}
 	route_of = {}
 	run_flipped = false
 	if not is_run_play():
@@ -379,24 +476,75 @@ func call_play(name: String) -> bool:
 			route_of[recv[i].id] = routes[i]
 	return true
 
-func run_path() -> Array:
-	return Routes.run_path(play_name, los_y, field.width, run_flipped)
+## A play from a custom playbook (validated by Playbook.sanitize_play). It lines the
+## offense up in the play's formation and hands each receiver his drawn route.
+func call_custom_play(def) -> bool:
+	var play := Playbook.sanitize_play(def, "offense")
+	if phase != Phase.PRESNAP or is_chaos() or play.is_empty() or (play.kind == "run" and not has_run_back()):
+		return false
+	play_name = play.name
+	custom_play = play
+	route_of = {}
+	run_flipped = false
+	if kick_play.is_empty() and play.has("spots"):
+		_apply_formation(Formation.BALANCED)   # unplaced slots on their usual spots
+		_apply_spots(offense_team, play.spots)
+	elif kick_play.is_empty():
+		_apply_formation(play.formation)
+	for r in receivers_in_order():
+		var slot := slot_of(r)
+		if play.kind == "pass" and play.routes.has(slot):
+			route_of[r.id] = play.routes[slot]
+	emit_custom_call("o")
+	return true
 
-## Match each lineman to a reachable defender, shading toward the called lane.
+func run_path() -> Array:
+	return Routes.run_path(custom_play.run if not custom_play.is_empty() else play_name, los_y, field.width, run_flipped)
+
+## A lineman's custom blocking job (Playbook.BLOCKS), mirrored by Flip play. "" = built-in rules.
+func block_of(a: Athlete) -> String:
+	var b: String = custom_play.get("blocks", {}).get(slot_of(a), "")
+	if run_flipped and b.ends_with("left"):
+		return b.trim_suffix("left") + "right"
+	if run_flipped and b.ends_with("right"):
+		return b.trim_suffix("right") + "left"
+	return b
+
+## A pulling lineman: drop a step, run behind the line to the hole (the called lane when it is on
+## his pull side, else 6 yd over), then turn up into it to lead-block.
+func pull_path(a: Athlete) -> Array:
+	var side := -1.0 if block_of(a) == "pull_left" else 1.0
+	var hole := spot(a).x + side * 6.0
+	if is_run_play() and signf(run_path()[0].x - spot(a).x) == side:
+		hole = run_path()[0].x
+	return Playbook.pull_points(spot(a), side, hole, los_y, field.width)
+
+func is_pitch() -> bool:
+	return is_run_play() and custom_play.get("exchange", "") == "pitch"
+
+## Match each lineman to a reachable defender, shading toward the called lane. On custom
+## plays, "drive" jobs block the defender over them (or to one side) and pass/pull jobs get none.
 func run_block_assignments() -> Dictionary:
 	var assignments := {}
-	var lane: Vector2 = run_path()[0]
+	var lane: Vector2 = run_path()[0] if is_run_play() else Vector2.ZERO
 	for b in athletes:
 		if b.team != offense_team or b.role not in [Athlete.Role.C, Athlete.Role.OL]:
 			continue
-		var landmark := Vector2(lerpf(b.position.x, lane.x, T.RUN_BLOCK_LANE_WEIGHT), los_y)
+		var job := block_of(b)
+		var landmark := Vector2(lerpf(spot(b).x, lane.x, T.RUN_BLOCK_LANE_WEIGHT), los_y)
+		if job.begins_with("drive"):
+			landmark = Vector2(spot(b).x + {"drive": 0.0, "drive_left": -3.0, "drive_right": 3.0}[job], los_y)
+		elif job != "" or not is_run_play():
+			continue
 		var best := INF
 		var target := -1
 		for d in athletes:
 			if d.team == offense_team or d.is_grounded() or assignments.values().has(d.id):
 				continue
-			if b.position.distance_to(d.position) > T.PROTECTION_RANGE:
+			if spot(b).distance_to(d.position) > T.PROTECTION_RANGE:
 				continue
+			if (job == "drive_left" and d.position.x > spot(b).x + 1.0) or (job == "drive_right" and d.position.x < spot(b).x - 1.0):
+				continue   # a down block takes a man on that side, never one across the formation
 			var distance: float = d.position.distance_squared_to(landmark)
 			if distance < best:
 				best = distance
@@ -409,7 +557,42 @@ func call_defense(id: String) -> bool:
 	if phase != Phase.PRESNAP or is_chaos() or not DefensivePlaybook.CALLS.has(id):
 		return false
 	defensive_call = id
+	custom_defense = {}
 	return true
+
+## A defense from a custom playbook (validated by Playbook.sanitize_play).
+func call_custom_defense(def) -> bool:
+	var call := Playbook.sanitize_play(def, "defense")
+	if phase != Phase.PRESNAP or is_chaos() or call.is_empty():
+		return false
+	custom_defense = call
+	if call.has("spots"):
+		_apply_spots(1 - offense_team, call.spots)
+	emit_custom_call("d")
+	return true
+
+## Custom calls reach clients once, as a reliable "custom_call" event (main relays world events),
+## not in snapshots (they sit at their byte budget; protocol.gd marks a custom call with "*").
+## "o" carries the routes in effect, so a Flip play re-sends it.
+func emit_custom_call(side: String) -> void:
+	if side == "d":
+		event.emit("custom_call", {"d": custom_defense})
+		return
+	var o := custom_play.duplicate()
+	o["routes"] = {}
+	for id in route_of:
+		o["routes"][slot_of(get_athlete(id))] = route_of[id]
+	event.emit("custom_call", {"o": o})
+
+## The active defense: a custom call, else the built-in id ("" = none).
+func defense_call():
+	return custom_defense if not custom_defense.is_empty() else defensive_call
+
+## Display name of the active defensive call.
+func defense_name() -> String:
+	if not custom_defense.is_empty():
+		return custom_defense.name
+	return DefensivePlaybook.CALLS[defensive_call].name if DefensivePlaybook.CALLS.has(defensive_call) else ""
 
 func protection_target(blocker: Athlete) -> Athlete:
 	var best: Athlete = null
@@ -417,15 +600,26 @@ func protection_target(blocker: Athlete) -> Athlete:
 	for d in athletes:
 		if d.team == offense_team or d.is_grounded():
 			continue
-		var dist: float = d.position.distance_to(blocker.position)
+		var dist: float = d.position.distance_to(spot(blocker))
 		if dist < best_d:
 			best_d = dist
 			best = d
 	return best
 
-func man_assignments() -> Dictionary:
+## Defender id -> receiver id. A custom call (`call` or the active one) names each man
+## defender's receiver; built-in calls give each receiver the nearest free CB/S/LB.
+func man_assignments(call = null) -> Dictionary:
+	call = defense_call() if call == null else call
 	var assignments := {}
 	var taken := {}
+	if call is Dictionary:
+		for d in athletes:
+			var job: Dictionary = _custom_job(d, call) if d.team != offense_team else {}
+			var r: Athlete = athlete_at_slot(offense_team, job.get("man", -1)) if job.get("kind") == "man" else null
+			if r != null and not taken.has(r.id):
+				assignments[d.id] = r.id
+				taken[r.id] = true
+		return assignments
 	for r in receivers_in_order():
 		var best = null
 		var best_d := INF
@@ -436,7 +630,7 @@ func man_assignments() -> Dictionary:
 				continue
 			if d.role == Athlete.Role.LB and r.role != Athlete.Role.RB:
 				continue   # LBs only take backs; they spy the QB otherwise
-			var dist: float = d.position.distance_to(r.position)
+			var dist: float = spot(d).distance_to(spot(r))   # their spots: the same once lined up
 			if dist < best_d:
 				best_d = dist
 				best = d
@@ -445,43 +639,62 @@ func man_assignments() -> Dictionary:
 			taken[best.id] = true
 	return assignments
 
+func _custom_job(a: Athlete, call: Dictionary) -> Dictionary:
+	var slot := slot_of(a)
+	return call.assign.get(slot, Playbook.default_assign(slot))
+
 ## Shared coverage landmarks in offense-frame yards. Man defenders use the AI's
-## receiver matching. Line rushers keep their normal pursuit behavior.
-func defense_assignment(a: Athlete) -> Dictionary:
-	if a.team == offense_team or defensive_call.is_empty():
+## receiver matching. Line rushers keep their normal pursuit behavior. `call` defaults to
+## the active call; play diagrams pass another one.
+func defense_assignment(a: Athlete, call = null) -> Dictionary:
+	call = defense_call() if call == null else call
+	if a.team == offense_team or (call is String and call.is_empty()):
 		return {}
-	var call: Dictionary = DefensivePlaybook.CALLS[defensive_call]
 	var cx := field.width * 0.5
-	if a.role == Athlete.Role.DL or (call.family == DefensivePlaybook.Family.BLITZ and a.role == Athlete.Role.LB):
-		return {"kind": "rush", "target": Vector2(cx, los_y - 5.0)}
-	if call.family == DefensivePlaybook.Family.MAN and a.role != Athlete.Role.S:
+	if call is Dictionary:
+		var job := _custom_job(a, call)
+		match job.kind:
+			"zone":
+				var spot := Vector2(clampf(cx + job.spot.x, 1.0, field.width - 1.0), minf(los_y + job.spot.y, field.length + field.endzone_depth * 0.5))
+				return {"kind": "zone", "target": spot, "deep": job.spot.y >= Playbook.DEEP_DEPTH}
+			"spy":
+				return {"kind": "spy", "target": Vector2(cx, los_y + T.AI_SPY_DEPTH)}
+			"rush":
+				return {"kind": "rush", "target": Vector2(cx, los_y - 5.0)}
 		return {"kind": "man"}
-	var deep := a.role == Athlete.Role.S or (defensive_call == "deep_zone" and a.role == Athlete.Role.CB)
+	var info: Dictionary = DefensivePlaybook.CALLS[call]
+	if a.role == Athlete.Role.DL or (info.family == DefensivePlaybook.Family.BLITZ and a.role == Athlete.Role.LB):
+		return {"kind": "rush", "target": Vector2(cx, los_y - 5.0)}
+	if info.family == DefensivePlaybook.Family.MAN and a.role != Athlete.Role.S:
+		return {"kind": "man"}
+	var deep: bool = a.role == Athlete.Role.S or (call == "deep_zone" and a.role == Athlete.Role.CB)
 	var deep_middle := false
-	if defensive_call == "cover_3":
+	if call == "cover_3":
 		var safety := find_role(a.team, Athlete.Role.S)
 		deep_middle = a == safety if safety != null else a.role == Athlete.Role.LB
 		deep = deep_middle or a.role == Athlete.Role.CB
-	elif defensive_call == "cover_2" and athletes.size() < 14:
+	elif call == "cover_2" and athletes.size() < 14:
 		deep = a.role == Athlete.Role.S or (a.role == Athlete.Role.CB and
 			(a.home_x > cx or find_role(a.team, Athlete.Role.S) == null))
 	var depth := T.DEFENSE_DEEP_DEPTH if deep else T.DEFENSE_UNDER_DEPTH
-	if call.shell == DefensivePlaybook.Shell.GOAL_LINE:
+	if info.shell == DefensivePlaybook.Shell.GOAL_LINE:
 		depth = T.DEFENSE_GOAL_DEPTH
-	elif call.shell == DefensivePlaybook.Shell.PREVENT:
+	elif info.shell == DefensivePlaybook.Shell.PREVENT:
 		depth = T.DEFENSE_PREVENT_DEPTH if deep else T.DEFENSE_DEEP_DEPTH
 	var x := cx if deep_middle else lerpf(cx, a.home_x, 0.72)
 	var y := minf(los_y + depth, field.length + field.endzone_depth * 0.5)
 	return {"kind": "zone", "target": Vector2(x, y), "deep": deep}
 
+## Repeat last: the team's previous call, built-in (a name/id) or custom (a play dict).
 func recall_call(team: int) -> bool:
 	if phase != Phase.PRESNAP:
 		return false
-	if team == offense_team:
-		return call_play(last_offensive_calls[team])
-	return call_defense(last_defensive_calls[team])
+	var last = last_offensive_calls[team] if team == offense_team else last_defensive_calls[team]
+	if last is Dictionary:
+		return call_custom_play(last) if team == offense_team else call_custom_defense(last)
+	return call_play(last) if team == offense_team else call_defense(last)
 
-## Mirror the play across the formation.
+## Mirror the play across the formation. Drawn (custom) routes are mirrored point by point.
 func flip_play() -> bool:
 	if phase != Phase.PRESNAP:
 		return false
@@ -495,14 +708,27 @@ func flip_play() -> bool:
 	var right: int = receivers[1].id
 	if not route_of.has(left) or not route_of.has(right):
 		return false
-	var route: String = route_of[left]
-	route_of[left] = route_of[right]
-	route_of[right] = route
+	var route = route_of[left]
+	route_of[left] = _mirror(route_of[right])
+	route_of[right] = _mirror(route)
+	for r in receivers.slice(2):
+		if route_of.has(r.id):
+			route_of[r.id] = _mirror(route_of[r.id])
+	if not custom_play.is_empty():
+		emit_custom_call("o")
 	return true
 
+static func _mirror(route):
+	if route is String:
+		return route
+	var out := PackedVector2Array()
+	for p in route:
+		out.append(Vector2(-p.x, p.y))
+	return out
+
 func _record_calls() -> void:
-	last_offensive_calls[offense_team] = play_name
-	last_defensive_calls[1 - offense_team] = defensive_call
+	last_offensive_calls[offense_team] = custom_play if not custom_play.is_empty() else play_name
+	last_defensive_calls[1 - offense_team] = defense_call()
 
 func set_route(id: int, route: String) -> bool:
 	var a := get_athlete(id)
@@ -516,7 +742,8 @@ func set_route(id: int, route: String) -> bool:
 ## A set defender who may stand up and roam: pre-snap, non-DL, still locked.
 ## The offense never can: it stays set until the snap (#142).
 func can_break_stance(a: Athlete) -> bool:
-	return a != null and phase == Phase.PRESNAP and a.team != offense_team and a.role != Athlete.Role.DL and a.set_lock
+	return a != null and phase == Phase.PRESNAP and a.team != offense_team and a.role != Athlete.Role.DL and a.set_lock \
+		and def_huddle != Huddle.IN   # not in the huddle; once it breaks he may roam instead of jogging out
 
 ## Defense pre-snap: stand up out of stance and roam (one-way per play). The
 ## client asks for it only on a Space double-tap (DoubleTap); the action is one press.
@@ -525,6 +752,9 @@ func break_stance(id: int) -> bool:
 	if not can_break_stance(a):
 		return false
 	a.set_lock = false
+	if lineup.has(id):   # still jogging out of the huddle: he roams from here instead
+		lineup.erase(id)
+		a.velocity = Vector2.ZERO
 	event.emit("break_stance", {"id": id})
 	return true
 
@@ -586,6 +816,8 @@ func start_live_with(id: int) -> void:
 func snap() -> bool:
 	if phase != Phase.PRESNAP:
 		return false
+	if huddle != Huddle.NONE or def_huddle != Huddle.NONE:
+		Huddle.line_up_now(self)   # a snap from the huddle lines everyone up first
 	if kick_play == "kickoff":
 		var k := kicker()
 		return k != null and kick(k.id, Vector2(field.width / 2.0, field.length), T.KICKOFF_DEFAULT_POWER)
@@ -608,6 +840,8 @@ func snap() -> bool:
 	ball.state = Ball.State.IN_FLIGHT
 	ball.holder_id = -1
 	_snap_t = 0.0
+	_snap_dur = T.SNAP_TIME
+	_pitch_by = -1
 	_snap_from = ball.position
 	_snap_to_id = qb.id
 	_prepare_assignments()
@@ -619,16 +853,24 @@ func snap() -> bool:
 func _prepare_assignments() -> void:
 	route_paths = {}
 	run_blocks = {}
+	if not custom_play.is_empty():
+		run_blocks = run_block_assignments()
+		for a in athletes:
+			if a.team == offense_team and block_of(a).begins_with("pull"):
+				route_paths[a.id] = pull_path(a)
 	if is_run_play():
 		var back := find_role(offense_team, Athlete.Role.RB)
 		if back:
 			route_paths[back.id] = run_path()
-			run_blocks = run_block_assignments()
+			if custom_play.is_empty():
+				run_blocks = run_block_assignments()
 		return
 	for id in route_of:
 		var a := get_athlete(id)
 		route_paths[id] = Routes.path_for(route_of[id], a.position, field.width)
 
+## The back the QB can give the ball to now: within HANDOFF_REACH, or on a pitch call within
+## PITCH_REACH and level with or behind the QB (a pitch is a backward toss, never a forward pass).
 func handoff_receiver(id: int) -> Athlete:
 	if phase != Phase.LIVE or is_chaos() or handoff_cooldown > 0.0 or forward_pass_thrown or not ball.is_held_by(id):
 		return null
@@ -636,7 +878,10 @@ func handoff_receiver(id: int) -> Athlete:
 	if qb == null or qb.team != offense_team or qb.role != Athlete.Role.QB or not qb.can_act() or qb.is_jumping() or qb.position.y > los_y:
 		return null
 	var back := find_role(offense_team, Athlete.Role.RB)
-	if back == null or not back.can_act() or back.position.y > los_y or back.position.distance_to(qb.position) > T.HANDOFF_REACH:
+	var reach := T.PITCH_REACH if is_pitch() else T.HANDOFF_REACH
+	if back == null or not back.can_act() or back.position.y > los_y or back.position.distance_to(qb.position) > reach:
+		return null
+	if is_pitch() and back.position.y > qb.position.y + 0.5:
 		return null
 	return back
 
@@ -644,9 +889,21 @@ func handoff(id: int) -> bool:
 	var back := handoff_receiver(id)
 	if back == null:
 		return false
+	handoff_cooldown = T.HANDOFF_COOLDOWN
+	if is_pitch():
+		# The toss flies like the snap (_step_snap) and lands in the back's hands; the
+		# "handoff" event fires on the catch so stats credit the carry from there.
+		ball.state = Ball.State.IN_FLIGHT
+		ball.holder_id = -1
+		_snap_t = 0.0
+		_snap_dur = T.PITCH_TIME
+		_pitch_by = id
+		_snap_from = ball.position
+		_snap_to_id = back.id
+		event.emit("pitch", {"by": id, "to": back.id})
+		return true
 	ball.hold(back.id)
 	_sync_ball()
-	handoff_cooldown = T.HANDOFF_COOLDOWN
 	event.emit("handoff", {"by": id, "to": back.id})
 	return true
 
@@ -792,6 +1049,8 @@ func step(inputs: Dictionary, dt: float) -> void:
 	if phase != Phase.DEAD:
 		_resolve_collisions()
 	if phase == Phase.PRESNAP:
+		if huddle == Huddle.BREAK or def_huddle == Huddle.BREAK:
+			Huddle.step(self, dt)   # breaking the huddle: jog to the line
 		for a in athletes:
 			enforce_neutral_zone(a)
 	_step_snap(dt)
@@ -1392,7 +1651,8 @@ func enforce_neutral_zone(a: Athlete) -> bool:
 		return pushing
 	return false
 
-## True while the snap is travelling from the center to the QB (the ball is IN_FLIGHT then too).
+## True while the snap (or a pitch, which flies the same way) is travelling to its catcher
+## (the ball is IN_FLIGHT then too).
 func snap_in_flight() -> bool:
 	return _snap_to_id >= 0
 
@@ -1402,14 +1662,21 @@ func _step_snap(dt: float) -> void:
 	_snap_t += dt
 	var qb := get_athlete(_snap_to_id)
 	var to := Vector3(qb.position.x, qb.position.y, T.BALL_CARRY_HEIGHT)
-	var k := clampf(_snap_t / T.SNAP_TIME, 0.0, 1.0)
+	var k := clampf(_snap_t / maxf(_snap_dur, 0.01), 0.0, 1.0)
 	ball.position = _snap_from.lerp(to, k)
 	if k >= 1.0:
 		ball.hold(_snap_to_id)
 		_snap_to_id = -1
-		event.emit("snap_received", {"qb": qb.id})
+		if _pitch_by >= 0:
+			event.emit("handoff", {"by": _pitch_by, "to": qb.id, "pitch": true})
+			_pitch_by = -1
+		else:
+			event.emit("snap_received", {"qb": qb.id})
 
 func _sync_ball() -> void:
+	if huddle != Huddle.NONE and phase == Phase.PRESNAP and ball.state == Ball.State.HELD:
+		ball.position = Vector3(field.width * 0.5, los_y, 0.15)   # waits on the spot while they huddle
+		return
 	if ball.state == Ball.State.HELD:
 		var h := get_athlete(ball.holder_id)
 		if h:
