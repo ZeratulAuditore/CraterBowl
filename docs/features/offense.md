@@ -105,11 +105,12 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
 - **G** (gamepad R3) hands off. Requires: live play, you are the QB holding the ball at or behind the LOS, no forward
   pass yet, and the RB is standing within `HANDOFF_REACH` (1.6 yd) and behind the LOS. `HANDOFF_COOLDOWN` is 0.8 s.
   The handoff itself works on any call, not only run plays.
-- On a custom run drawn as a **pitch**, G tosses it instead: up to `PITCH_REACH` (7 yd), never forward
-  ([playbooks.md](playbooks.md#what-custom-jobs-do-on-the-field)).
-- **H** pitches on any call (#556; keyboard only, the pad's R3 pitches on a pitch call). Same QB conditions as the
-  handoff. It goes to the RB if he is within `PITCH_REACH` (7 yd), behind the LOS and level with or behind the
-  QB, else to the nearest WR who is. The toss flies for `PITCH_TIME` (0.3 s) at where the runner will be when it
+- On a custom run drawn as a **pitch** or an **option**, G tosses it instead: up to `PITCH_REACH` (10 yd), never
+  forward ([playbooks.md](playbooks.md#what-custom-jobs-do-on-the-field)).
+- **H** pitches on any call (#556; keyboard only, the pad's R3 pitches on a pitch or option call). The QB must hold the
+  ball live before a forward pass, but unlike a handoff he may be past the line (#555: the option). It goes to the
+  run's carrier (the RB, or a custom play's WR) if he is within `PITCH_REACH` (10 yd) and level with or behind the
+  QB, else to the nearest back or WR who is. The toss flies for `PITCH_TIME` (0.3 s) at where the runner will be when it
   lands, so it leads a running back in a straight line. Like a pitch call, it can't be intercepted and counts as
   the carry's handoff for stats. Listed on Pause → Controls.
 - **What you see** (#556, `src/game/art/ball_exchange.gd`, view-only): on a handoff, for 0.3 s the QB's and
@@ -164,5 +165,4 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
 ## Open issues
 - #9 C07 Catch rules: reach input (#247) and jump catches (#361)
 - #10 C09 Offense depth: formations, audibles, hot routes, pre-snap motion
-- #555 Playbook editor: handoff side, end arounds to a WR, pre-snap motion and a snap cue
 - #11 C10 Throw readability: landing marker, aim-zoom (aim-zoom shipped as #109)
