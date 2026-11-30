@@ -238,7 +238,39 @@ func test_throws_are_recorded_and_follow_the_replay_clock() -> void:
 	f.close()
 	assert_true(r2.load_file(path))
 	assert_eq(r2.sample()["moves"], {}, "a v5 file has no throws")
+	assert_eq(r2.sample()["jump"][0], 0.0, "and no jump")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+## #380: frames record the jump's time left. sample() hands it to the replay views, smooth between
+## frames. The other flags are unaffected, including a stumble's.
+func test_capture_records_the_jump() -> void:
+	var s := _rec()
+	var w: World = s[0]
+	var r: Replay = s[2]
+	var wr := w.find_role(w.offense_team, 2)
+	w.phase = World.Phase.LIVE
+	assert_true(w.jump(wr.id), "the receiver jumps")
+	for i in 18:   # to the peak
+		w.step({}, DT)
+		r.capture(w)
+	var flags := _flags(r, wr.id)
+	assert_near(Replay.jump_left_of(flags), wr.jump_t, 0.5 / 60.0 + 0.001, "time left at the peak")
+	assert_eq(flags & ((1 << Replay.F_JUMP_SHIFT) - 1), 0, "the jump bits leave the others alone")
+	assert_eq(Replay.jump_left_of(_flags(r, w.find_role(1, 5).id)), 0.0, "a standing athlete records no jump")
+	var at: int = r.frames.size() - 3
+	var seen := []
+	for t in [at, at + 0.5, at + 1]:
+		r.time = t
+		seen.append(r.sample()["jump"][wr.id])
+	assert_true(seen[0] > seen[2] and seen[2] > 0.0, "in the air across both frames")
+	assert_near(seen[1], (seen[0] + seen[2]) / 2.0, 0.0005, "smooth between frames")
+	for i in 30:
+		w.step({}, DT)
+		r.capture(w)
+	r.time = float(r.frames.size() - 1)
+	assert_eq(r.sample()["jump"][wr.id], 0.0, "landed")
+	var all := Replay.stumble_bits(3, 1.0) | Replay.F_JUMP_MAX << Replay.F_JUMP_SHIFT | 15 << 13 | 31
+	assert_eq(int(PackedFloat32Array([float(all)])[0]), all, "every flag bit survives the frame's float32")
 
 func test_plays_bracketed() -> void:
 	var s := _rec()

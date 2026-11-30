@@ -28,6 +28,10 @@ const F_FAIR_CATCH := 16         # the returner signalling a fair catch (raised 
 const F_STUMBLE_SHIFT := 5
 const F_STUMBLE_TICK_SHIFT := 7
 const F_STUMBLE_TICK_MAX := 63
+## Jump (#380), since v7: bits 17-22, its ticks left (bits 13-16 are kept for Line Play, #522).
+## Bit 22 is the highest used; a float32 holds whole numbers exactly up to bit 23.
+const F_JUMP_SHIFT := 17
+const F_JUMP_MAX := 63
 const END_EVENTS := ["tackle", "out_of_bounds", "touchdown", "incomplete", "explode"]
 const BIG_PLAY_YARDS := 20.0     # gains (or losses) this long are highlights
 const SLOWMO_TAIL := int(2.0 * FPS)  # frames (2 s) of slow motion at the end of a highlight clip
@@ -140,6 +144,8 @@ func capture(world, view_bits := PackedByteArray()) -> void:
 			| (F_FAIR_CATCH if a.id == fair else 0) | (view_bits[i] if i < view_bits.size() else 0)
 		if a.stumble_t > 0.0:
 			bits |= stumble_bits(a.stumble_tier, a.stumble_t)
+		if a.jump_t > 0.0:
+			bits |= clampi(roundi(a.jump_t * Tick.HZ), 1, F_JUMP_MAX) << F_JUMP_SHIFT
 		f.append_array([a.position.x, a.position.y, float(bits)])
 	frames.append(f)
 	if _open >= 0:
@@ -163,6 +169,10 @@ static func stumble_tier_of(flags: int) -> int:
 ## Seconds left of the stumble recorded in replay `flags` (0 when none).
 static func stumble_left_of(flags: int) -> float:
 	return float((flags >> F_STUMBLE_TICK_SHIFT) & F_STUMBLE_TICK_MAX) / Tick.HZ if stumble_tier_of(flags) != 0 else 0.0
+
+## Seconds left of the jump recorded in replay `flags` (0 on the ground and in older files).
+static func jump_left_of(flags: int) -> float:
+	return float((flags >> F_JUMP_SHIFT) & F_JUMP_MAX) / Tick.HZ
 
 ## [tier, s left] (tests and tools; the view reads the two above, no array per frame).
 static func stumble_of(flags: int) -> Array:
@@ -282,7 +292,8 @@ func athlete_count() -> int:
 	return 0 if frames.is_empty() else (frames[0].size() - HEADER) / PER_ATHLETE
 
 ## {"ball": Vector3, "pos": Array[Vector2], "flags": Array[int], "phase": int,
-## "moves": active_moves()} at the current time.
+## "jump": Array[float] (s left in the air, 0 = on the ground), "moves": active_moves()} at the
+## current time.
 func sample() -> Dictionary:
 	if frames.is_empty():
 		return {}
@@ -293,12 +304,16 @@ func sample() -> Dictionary:
 	var b: PackedFloat32Array = frames[j]
 	var pos := []
 	var flags := []
+	var jump := []
 	for n in athlete_count():
 		var o := HEADER + n * PER_ATHLETE
 		pos.append(Vector2(lerpf(a[o], b[o], k), lerpf(a[o + 1], b[o + 1], k)))
 		flags.append(int(a[o + 2]))
+		var left := jump_left_of(int(a[o + 2]))
+		var next := jump_left_of(int(b[o + 2]))
+		jump.append(lerpf(left, next, k) if left > 0.0 and next > 0.0 else left)   # smooth in the air
 	return {"ball": Vector3(lerpf(a[1], b[1], k), lerpf(a[2], b[2], k), lerpf(a[3], b[3], k)), "pos": pos, "flags": flags, "phase": int(a[0]) & PHASE_MASK,
-		"moves": active_moves()}
+		"jump": jump, "moves": active_moves()}
 
 ## athlete id -> {"name", "t": s of recorded time since it started, "dir"}: each athlete's latest
 ## move within MOVE_WINDOW. Keyed to the playback time, so pause, slow motion and seeks all work.
@@ -356,7 +371,7 @@ func save(path: String) -> bool:
 	var f := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
 	if f == null:
 		return false
-	f.store_var({"version": 6, "meta": meta, "plays": plays, "moves": moves, "frames": frames})
+	f.store_var({"version": 7, "meta": meta, "plays": plays, "moves": moves, "frames": frames})
 	return true
 
 func load_file(path: String) -> bool:

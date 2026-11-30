@@ -142,6 +142,7 @@ var _catch_wanted := false        # last decision: a pass is coming down near th
 ## positions; the live athlete's state (a block still engaged at the whistle, lying on the
 ## turf, a celebration) is not what's on screen, so it must not pick clips or arm poses.
 var replay_flags := -1
+var replay_jump := 0.0   # the replayed jump's time left (s, #380)
 var _skel: Skeleton3D
 var _ball_xf := Transform3D()   # palm socket (world), cached at each skeleton update
 var _ball_xf_ok := false
@@ -583,7 +584,8 @@ func _role_name() -> String:
 ## Mirror the sim position/facing. Animation runs in _process.
 func sync() -> void:
 	if replay_flags >= 0:
-		_release_t = 0.0   # a replayed throw ends with the replay
+		_release_t = 0.0   # a replayed throw or jump ends with the replay
+		jump_pose.reset()
 	replay_flags = -1
 	block_shield.visible = athlete.blocking
 	# Not moving: keep the last wanted facing. Reading back the drawn rotation (itself
@@ -665,7 +667,10 @@ func _process(delta: float) -> void:
 		spin_vis_t = T.SPIN_TIME
 		spin_vis_side = athlete.spin_dir
 	spin_vis_t = maxf(0.0, spin_vis_t - delta)
-	jump_pose.update(athlete if live else null, delta)   # replays: no jump in the recording yet (#380)
+	if live:
+		jump_pose.update(athlete, delta)
+	else:
+		jump_pose.show_replay(replay_jump, spd, delta)
 	if live:   # a replay sets it from the recording (place_replay)
 		_release_t = maxf(0.0, _release_t - delta)
 	var fc: bool = (live and world != null and world.get("fair_catch_id") == athlete.id and int(world.phase) == 1) \
@@ -698,7 +703,7 @@ func _process(delta: float) -> void:
 			pose.push_weight = 0.0
 		if not is_falling():   # tackle_fall.gd owns the hug while he goes down
 			# In the air with the ball, both hands secure it: the Jump loop held the free arm out (#425).
-			var hug := 1.0 if live and ball_node != null and jump_pose.vis_t > 0.0 else 0.0
+			var hug := 1.0 if ball_node != null and jump_pose.vis_t > 0.0 else 0.0
 			pose.secure = lerpf(pose.secure, hug, 1.0 - exp(-CARRY_K * delta))
 			if pose.secure < 0.01 and hug == 0.0:
 				pose.secure = 0.0
@@ -812,7 +817,7 @@ func _lie_prone(recover_left: float, spd: float) -> void:
 	else:
 		_play(GETUP_CLIP, 0.3)
 
-## A replayed view: the recorded dive / lying / fair-catch flags or throw, else running by its recorded
+## A replayed view: the recorded dive / lying / fair-catch flags, jump or throw, else running by its recorded
 ## motion, pushing while the recording has it engaged in a block (#374, #198).
 func _choose_replay_anim(spd: float) -> void:
 	if replay_flags & Replay.F_DIVING:
@@ -824,6 +829,8 @@ func _choose_replay_anim(spd: float) -> void:
 			_lie_prone(T.DIVE_RECOVER - _down_t, spd)
 		else:
 			_play("u2/Slide", 0.12)
+	elif jump_pose.play(self):
+		pass   # the recorded jump (#380)
 	elif _release_t > 0.0:
 		_play_throw()   # on the replay's clock: held while paused, slowed in slow motion (#558)
 	elif fair_catch_shown and spd < 1.5:
@@ -879,8 +886,8 @@ func _locomotion(spd: float, presnap: bool, backward := false) -> void:
 		_play("Sprint", BLEND, clampf(spd / 6.8, 0.8, 1.7))
 
 ## The first replay frame takes over from the live body even on a short rewind.
-## move: this athlete's entry in Replay.active_moves(), if any.
-func place_replay(p: Vector3, flags: int, move := {}) -> void:
+## move: this athlete's entry in Replay.active_moves(), if any. jump: s left in the air.
+func place_replay(p: Vector3, flags: int, move := {}, jump := 0.0) -> void:
 	if replay_flags < 0:
 		if is_falling():
 			fall.stop()
@@ -891,6 +898,7 @@ func place_replay(p: Vector3, flags: int, move := {}) -> void:
 		_last_pos = p
 		_vel = Vector3.ZERO
 	replay_flags = flags
+	replay_jump = jump
 	_release_t = 0.0
 	if move.get("name") == "throw":
 		_start_throw(move["t"], move["dir"])
