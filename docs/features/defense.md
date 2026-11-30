@@ -50,6 +50,8 @@ can't move at all before the snap. Tackling is in
   squarely with the ball can intercept by winning the closest-contact margin. See [catching](offense.md#catching).
 
 ### Pre-snap stance and roam
+- The defense first huddles past the ball while its call is picked; a defender roams only once his team's huddle
+  has broken (its call, the offense breaking, or a bot defense after 1.2 s). See [playbooks.md](playbooks.md#the-huddle-and-the-play-call-menu-in-a-match).
 - Everyone lines up set (`set_lock`), both teams. A locked athlete can turn to face but not move.
 - **Offense:** every offensive athlete, human or bot, stays set until the snap (or the kickoff kick). Space on
   offense snaps on one press, as before (#142).

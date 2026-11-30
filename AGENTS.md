@@ -192,7 +192,7 @@ offense huddles; the menu owns the mouse while it is up. Feature doc: `docs/feat
   clients once as a `custom_call` event; snapshots only carry `"*"` (they sit at their 1400-byte budget).
 - A new job (route, block, coverage) needs the sanitizer, `World`/`AI` behavior, `PlayDiagram.geometry`,
   route art, an editor control and a `tests/test_playbook.gd` case.
-- The huddle (`src/sim/huddle.gd`) is on only when `Match.huddles` (real matches): a snap from it lines up first.
+- Huddles (`src/sim/huddle.gd`, both teams) are on only when `Match.huddles` (real matches): a snap lines up first.
   A test that moves offensive players pre-snap should call a play and let them reach the line, or read `World.spot()`.
 
 ### Documenting your work (updating docs/)

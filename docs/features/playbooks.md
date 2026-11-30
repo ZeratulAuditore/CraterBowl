@@ -48,16 +48,20 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
   and hides the pickers.
 
 ### The huddle and the play-call menu (in a match)
-- **The offense huddles before every scrimmage down** (not kickoffs, kicks or Chaosball): after the whistle it
-  gathers in a ring `HUDDLE_DEPTH` (7 yd) behind the ball, which waits on its spot, while the play is picked. Your
-  team's route art already shows the call from the line. **Picking a play breaks the huddle** (a card, Repeat last
-  or a kick call): everyone jogs to his spot at `HUDDLE_JOG_SPEED` (8 yd/s; a 7v7 wideout takes about 2.4 s).
-  The QB's formation pick keeps them in the huddle and moves their spots. **Space snaps at any time**: from the
-  huddle or mid-jog the offense is placed on the line first, so the snapped play is the same as one from a set
-  line (`tests/test_huddle.gd`). A bot offense huddles `AI_HUDDLE_TIME` (1.2 s), then calls and breaks.
-- **The mouse belongs to the menu while it is up**: it isn't captured, moving it doesn't aim the QB's pre-snap
-  view or turn the camera, and a click on the field never starts a throw. **Q** closes the menu to look and aim
-  (middle-drag still orbits and the wheel still zooms). The snap closes it, as before.
+- **Both teams huddle before every scrimmage down** (not kickoffs, kicks or Chaosball): after the whistle each
+  gathers in a ring `HUDDLE_DEPTH` (7 yd) off the ball on its own side, the ball waiting on its spot, while the
+  calls are picked. Your team's route art already shows the call from the line. **Picking a call breaks your
+  team's huddle**: everyone jogs to his spot at `HUDDLE_JOG_SPEED` (8 yd/s; a 7v7 wideout takes about 2.4 s).
+  - Offense: a card, Repeat last or a kick call. The QB's formation pick keeps them in and moves their spots.
+  - Defense: a defensive call; or the offense breaking (they line up as the offense comes out); or, for a bot
+    defense, `AI_HUDDLE_TIME` (1.2 s). A bot offense also huddles 1.2 s, then calls and breaks.
+  - A defender can't roam (Space ×2) in the huddle; once his team breaks he may roam from where he is instead of
+    jogging out.
+  - **Space snaps at any time**: from a huddle or mid-jog everyone is placed on the line first, so the snapped
+    play is the same as one from a set line (`tests/test_huddle.gd`).
+- **Picking a call closes the menu**; **Q** brings it back to audible (Flip play keeps it open). While it is up
+  **the mouse belongs to the menu**: it isn't captured, moving it doesn't aim the QB's pre-snap view or turn the
+  camera, and a click on the field never starts a throw (middle-drag still orbits and the wheel still zooms).
 - The menu (top right; **Q** toggles it): title, your playbook's name, then
   - **Offense:** the formation picker and **ALL / PASS / RUN** tabs.
   - **Defense:** **ALL / MAN / ZONE / BLITZ** tabs (a custom call with a rusher off the line counts as blitz,

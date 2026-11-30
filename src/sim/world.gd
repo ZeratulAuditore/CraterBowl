@@ -57,9 +57,10 @@ var custom_play := {}      # active custom offense play (Playbook), {} = the bui
 var custom_defense := {}   # active custom defense (Playbook), {} = the built-in defensive_call
 var wire_calls := {}       # client only: the host's custom calls ({"o", "d"}) from "custom_call" events
 var huddle := 0           # Huddle.NONE / IN / BREAK: the offense huddling before the call (src/sim/huddle.gd)
+var def_huddle := 0       # the same for the defense
 var lineup := {}          # in the huddle: athlete id -> [spot on the line, facing] (host only)
 var huddle_formation := 0 # client only: the formation the huddling offense will line up in (snapshot)
-var huddle_t := 0.0       # s since the huddle broke
+var huddle_t := {}        # team -> s since its huddle broke
 var last_offensive_calls := ["", ""]
 var last_defensive_calls := ["", ""]
 var route_of := {}      # athlete_id -> route name (eligible offense receivers)
@@ -142,7 +143,7 @@ const FORMATION_DEPTH := {
 ## lines up at the field center with the ball.
 func setup_formation(los: float) -> void:
 	los_y = los
-	if huddle != Huddle.NONE:
+	if huddle != Huddle.NONE or def_huddle != Huddle.NONE:
 		Huddle.line_up_now(self)   # an open huddle hands back each facing: none leaks into this down
 	lineup = {}
 	play_time = 0.0
@@ -396,7 +397,8 @@ func _apply_spots(team: int, spots: Dictionary) -> void:
 func spot(a: Athlete) -> Vector2:
 	if lineup.has(a.id):
 		return lineup[a.id][0]
-	return alignment(a) if huddle == Huddle.IN and a.team == offense_team else a.position
+	var huddled: bool = huddle == Huddle.IN if a.team == offense_team else def_huddle == Huddle.IN
+	return alignment(a) if huddled else a.position
 
 ## Move `a` to `p`, or, while the offense is in the huddle, move his spot on the line.
 func set_spot(a: Athlete, p: Vector2) -> void:
@@ -408,8 +410,13 @@ func set_spot(a: Athlete, p: Vector2) -> void:
 func gather_huddle() -> void:
 	Huddle.gather(self)
 
+## The offense breaks; the defense breaks with it (they line up as the offense comes out).
 func break_huddle() -> void:
-	Huddle.break_up(self)
+	Huddle.break_up(self, offense_team)
+	Huddle.break_up(self, 1 - offense_team)
+
+func break_defense_huddle() -> void:
+	Huddle.break_up(self, 1 - offense_team)
 
 ## The x where offensive athlete `a` lines up in `formation` (Twins Right moves the wideouts).
 func formation_x(a: Athlete, formation: int) -> float:
@@ -623,7 +630,7 @@ func man_assignments(call = null) -> Dictionary:
 				continue
 			if d.role == Athlete.Role.LB and r.role != Athlete.Role.RB:
 				continue   # LBs only take backs; they spy the QB otherwise
-			var dist: float = d.position.distance_to(r.position)
+			var dist: float = spot(d).distance_to(spot(r))   # their spots: the same once lined up
 			if dist < best_d:
 				best_d = dist
 				best = d
@@ -735,7 +742,8 @@ func set_route(id: int, route: String) -> bool:
 ## A set defender who may stand up and roam: pre-snap, non-DL, still locked.
 ## The offense never can: it stays set until the snap (#142).
 func can_break_stance(a: Athlete) -> bool:
-	return a != null and phase == Phase.PRESNAP and a.team != offense_team and a.role != Athlete.Role.DL and a.set_lock
+	return a != null and phase == Phase.PRESNAP and a.team != offense_team and a.role != Athlete.Role.DL and a.set_lock \
+		and def_huddle != Huddle.IN   # not in the huddle; once it breaks he may roam instead of jogging out
 
 ## Defense pre-snap: stand up out of stance and roam (one-way per play). The
 ## client asks for it only on a Space double-tap (DoubleTap); the action is one press.
@@ -744,6 +752,9 @@ func break_stance(id: int) -> bool:
 	if not can_break_stance(a):
 		return false
 	a.set_lock = false
+	if lineup.has(id):   # still jogging out of the huddle: he roams from here instead
+		lineup.erase(id)
+		a.velocity = Vector2.ZERO
 	event.emit("break_stance", {"id": id})
 	return true
 
@@ -805,7 +816,7 @@ func start_live_with(id: int) -> void:
 func snap() -> bool:
 	if phase != Phase.PRESNAP:
 		return false
-	if huddle != Huddle.NONE:
+	if huddle != Huddle.NONE or def_huddle != Huddle.NONE:
 		Huddle.line_up_now(self)   # a snap from the huddle lines everyone up first
 	if kick_play == "kickoff":
 		var k := kicker()
@@ -1038,7 +1049,7 @@ func step(inputs: Dictionary, dt: float) -> void:
 	if phase != Phase.DEAD:
 		_resolve_collisions()
 	if phase == Phase.PRESNAP:
-		if huddle == Huddle.BREAK:
+		if huddle == Huddle.BREAK or def_huddle == Huddle.BREAK:
 			Huddle.step(self, dt)   # breaking the huddle: jog to the line
 		for a in athletes:
 			enforce_neutral_zone(a)

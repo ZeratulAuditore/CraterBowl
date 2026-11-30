@@ -11,8 +11,9 @@ defenders. Line play is in [line-play.md](line-play.md); scoring, tries and turn
 ## How it plays
 
 ### Play calling (pre-snap)
-- The offense huddles behind the ball while the play is picked; picking one breaks the huddle and they jog to the
-  line, and Space snaps from anywhere (the huddle lines up first). See [playbooks.md](playbooks.md#the-huddle-and-the-play-call-menu-in-a-match).
+- Both teams huddle while their calls are picked; picking a play breaks the offense's huddle (the menu closes, Q
+  reopens it) and they jog to the line. Space snaps from anywhere (the huddle lines up first). See
+  [playbooks.md](playbooks.md#the-huddle-and-the-play-call-menu-in-a-match).
 - The play-call menu opens at the start of every play (top right). **Q** toggles it; while it is up the mouse is
   free (no aim or camera turn), so you click a call. It shows the formation, **ALL / PASS / RUN** tabs and a card with a diagram for every play; the
   menu, custom playbooks and their drawn routes, blocks, pulls and pitches are in [playbooks.md](playbooks.md).

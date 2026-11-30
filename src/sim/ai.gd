@@ -48,6 +48,9 @@ func presnap_tick(world, human_ids: Array, dt: float, down: int = 1, distance: f
 		_calls += 1
 		_presnap_called = true
 		world.break_huddle()   # the call is in: to the line
+	if world.def_huddle == World.Huddle.IN and _presnap_t >= T.AI_HUDDLE_TIME and not human_ids.any(
+			func(id): return world.get_athlete(id) != null and world.get_athlete(id).team != world.offense_team):
+		world.break_defense_huddle()   # a bot defense has its call (Match suggests it): to the line
 	if not humans_on_offense and not snaps_on_clock and _presnap_t >= snap_delay:
 		world.snap()
 

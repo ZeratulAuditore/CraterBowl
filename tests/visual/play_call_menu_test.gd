@@ -100,6 +100,7 @@ func _settle(game) -> void:
 		if game.world.huddle != game.world.Huddle.BREAK:
 			break
 		game.world.step({}, 1.0 / 60.0)
+	game.play_picker_open = true   # Q: a pick closes the menu; reopen it to show the call
 	var cx: float = game.world.field.width / 2.0   # frame the line the same way every time (no process)
 	game.camera.global_position = Vector3(cx, 24, -(game.world.los_y - 14.0))
 	game.camera.look_at(Vector3(cx, 0, -(game.world.los_y + 13.0)))

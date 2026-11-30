@@ -25,6 +25,7 @@ const PASS_THROWN_FLAG := 1   # pass flags, separate from athlete flags
 const CROSSED_LOS_FLAG := 2
 const HUDDLE_FLAG := 8         # the offense is in its huddle (src/sim/huddle.gd); 4 stays unassigned
 const HUDDLE_TWINS_FLAG := 16  # ... and will line up in Twins Right (positions in the ring can't say)
+const DEF_HUDDLE_FLAG := 32    # the defense is in its huddle
 const STUMBLE_TIER_SHIFT := 6  # flags bits 6-7: Athlete.Stumble tier (#389)
 const TEAM_STUMBLE_SHIFT := 8  # team int bits 8-13: stumble ticks left (exact, so prediction matches;
 const TEAM_STUMBLE_MASK := 63  # the flags have no room left). Clients never read the team.
@@ -52,7 +53,8 @@ static func encode_snapshot(m, tick: int, acks: Dictionary = {}) -> Dictionary:
 	var b = w.ball
 	var pass_flags := (PASS_THROWN_FLAG if w.forward_pass_thrown else 0) | (CROSSED_LOS_FLAG if w.ball_crossed_los else 0) \
 		| (HUDDLE_FLAG if w.huddle == w.Huddle.IN else 0) \
-		| (HUDDLE_TWINS_FLAG if w.huddle == w.Huddle.IN and w.offensive_formation() == w.Formation.TWINS_RIGHT else 0)
+		| (HUDDLE_TWINS_FLAG if w.huddle == w.Huddle.IN and w.offensive_formation() == w.Formation.TWINS_RIGHT else 0) \
+		| (DEF_HUDDLE_FLAG if w.def_huddle == w.Huddle.IN else 0)
 	var snap := {
 		"k": "snap", "t": tick, "ph": w.phase, "off": w.offense_team, "los": w.los_y, "pf": pass_flags, "pt": w.last_possession,
 		"a": a, "r": r, "moves": moves,
@@ -101,7 +103,7 @@ static func valid_snapshot(s: Dictionary, athletes: int) -> bool:
 	var pass_flags = s.get("pf")
 	if not _finite_number(s.get("los")) or not (pass_flags is int):
 		return false
-	if pass_flags & ~(PASS_THROWN_FLAG | CROSSED_LOS_FLAG | HUDDLE_FLAG | HUDDLE_TWINS_FLAG):
+	if pass_flags & ~(PASS_THROWN_FLAG | CROSSED_LOS_FLAG | HUDDLE_FLAG | HUDDLE_TWINS_FLAG | DEF_HUDDLE_FLAG):
 		return false
 	if not _float_fields(s.get("a"), athletes * 7) or not _float_fields(s.get("b"), 8):
 		return false
@@ -171,6 +173,7 @@ static func apply_snapshot(m, s: Dictionary) -> void:
 	w.ball_crossed_los = (pass_flags & CROSSED_LOS_FLAG) != 0
 	w.huddle = w.Huddle.IN if pass_flags & HUDDLE_FLAG else w.Huddle.NONE
 	w.huddle_formation = w.Formation.TWINS_RIGHT if pass_flags & HUDDLE_TWINS_FLAG else w.Formation.BALANCED
+	w.def_huddle = w.Huddle.IN if pass_flags & DEF_HUDDLE_FLAG else w.Huddle.NONE
 	w.last_possession = s.get("pt", w.offense_team)
 	var a: PackedFloat32Array = s["a"]
 	var r: PackedInt32Array = s["r"]
@@ -403,18 +406,18 @@ static func apply_action(m, athlete_id: int, action) -> bool:
 		"formation":
 			return w.choose_formation(ath, act["f"])
 		"recall_call":
-			return w.recall_call(ath.team) and (ath.team != w.offense_team or _break(w))
+			return w.recall_call(ath.team) and (_break(w) if ath.team == w.offense_team else _break_defense(w))
 		"flip_play":
 			return ath.team == w.offense_team and w.flip_play()
 		"defense":
-			return ath.team != w.offense_team and w.call_defense(act["p"])
+			return ath.team != w.offense_team and w.call_defense(act["p"]) and _break_defense(w)
 		"route":
 			return w.phase == w.Phase.PRESNAP and w.set_route(athlete_id, act["r"])
 		"cplay":   # "h": the playbook's automatic first call (playbook_caller.gd) keeps the huddle
 			return ath.team == w.offense_team and w.kick_play != "kickoff" and w.call_custom_play(act["d"]) \
 				and (act["h"] or _break(w))
 		"cdefense":
-			return ath.team != w.offense_team and w.call_custom_defense(act["d"])
+			return ath.team != w.offense_team and w.call_custom_defense(act["d"]) and (act["h"] or _break_defense(w))
 	return false
 
 ## A play call by a player breaks the offense's huddle (src/sim/huddle.gd). Always true.
@@ -467,3 +470,8 @@ static func host_version_refusal(theirs, ours: int = local_version()) -> String:
 	if theirs < ours:
 		return "This server runs an older Crater Bowl (server is v%d, you have v%d)" % [theirs, ours]
 	return "Update Crater Bowl to play online (server is v%d, you have v%d)" % [theirs, ours]
+
+## A defensive call by a player breaks the defense's huddle. Always true.
+static func _break_defense(w) -> bool:
+	w.break_defense_huddle()
+	return true

@@ -51,7 +51,7 @@ func _draw_routes() -> void:
 	# change. Offense art = routes + protection lines, defense art = assignments; both depend
 	# on every athlete's position, the calls, the LOS and which side you're on.
 	var key_src := [my_id, me.team, world.offense_team, field.width, world.los_y, world.play_name, is_run, world.route_of,
-		world.defensive_call, world.custom_play, world.custom_defense, world.run_flipped, world.huddle, world.lineup, world.offensive_formation()]
+		world.defensive_call, world.custom_play, world.custom_defense, world.run_flipped, world.huddle, world.def_huddle, world.lineup, world.offensive_formation()]
 	for a in world.athletes:
 		key_src.append(a.position)
 	var key := hash(key_src)
@@ -115,14 +115,14 @@ func _draw_defense_routes(team: int) -> void:
 		if assignment.kind == "man":
 			if matchups.has(athlete.id):
 				var receiver = world.get_athlete(matchups[athlete.id])
-				_route_ribbon([athlete.position, receiver.position], Color(1.0, 0.82, 0.38), 0.50 if mine else 0.26)
+				_route_ribbon([world.spot(athlete), world.spot(receiver)], Color(1.0, 0.82, 0.38), 0.50 if mine else 0.26)
 			continue
 		var target: Vector2 = assignment.target
 		var color := Color(1.0, 0.30, 0.26)
 		if assignment.kind == "zone" or assignment.kind == "spy":
 			color = Color(0.78, 0.55, 1.0) if assignment.kind == "spy" else (Color(0.50, 0.68, 1.0) if assignment.deep else Color(0.24, 0.94, 0.81))
 			_disc(target, 2.0 if mine else 1.5, Color(color, 0.35), 0.055, 0.65)
-		_route_ribbon([athlete.position, target], color, 0.50 if mine else 0.26)
+		_route_ribbon([world.spot(athlete), target], color, 0.50 if mine else 0.26)
 	mesh.surface_end()
 
 func _route_ribbon(pts: Array, c: Color, wdt: float) -> void:

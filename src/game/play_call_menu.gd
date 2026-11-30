@@ -4,6 +4,7 @@ extends PanelContainer
 ## (src/ui/play_diagram.gd), plus Repeat last / Flip play. The plays come from your custom
 ## playbook for the side you're on (components/playbook_caller.gd), else the default ones.
 ## Custom plays show under their own formation; default plays fit every formation.
+## Picking a call closes the menu (Q reopens it to audible); Flip play keeps it open.
 ## Built once with a fixed pool of cards (#169: no node churn mid-match). Card i is entry i of
 ## the full list (tests press cards by index); tabs and pages only hide cards. Pinned top-right
 ## over the sky, five cards across and two rows a page, so it stays off the field.
@@ -135,7 +136,10 @@ func _add_card() -> void:
 	b.clip_text = true
 	b.pressed.connect(func():
 		if _main != null and b.has_meta("action"):
-			_main.do_action(b.get_meta("action")))
+			var act: Dictionary = b.get_meta("action")
+			_main.do_action(act)
+			if act["a"] != "flip_play":
+				_main.play_picker_open = false)   # the call is in: the menu goes (Q brings it back to audible)
 	var d := PlayDiagram.new()
 	d.name = "Diagram"
 	d.position = Vector2(5, 5)

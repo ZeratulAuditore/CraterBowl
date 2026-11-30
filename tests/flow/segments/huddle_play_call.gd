@@ -37,18 +37,22 @@ func steps() -> Array:
 			check(slants != null, "the Slants card is on the page")
 			if slants:
 				slants.pressed.emit()
-			check(w.play_name == "Slants" and w.huddle == w.Huddle.BREAK, "picking a card calls it and breaks the huddle")],
+			check(w.play_name == "Slants" and w.huddle == w.Huddle.BREAK and w.def_huddle == w.Huddle.BREAK,
+				"picking a card calls it and breaks both huddles")
+			check(not main.play_picker_open, "the menu goes away once the play is picked")],
 		[4, func():
 			var wr = main.world.receivers_in_order()[0]
-			check(wr.velocity.length() > 1.0, "they jog to the line")],
+			check(wr.velocity.length() > 1.0, "they jog to the line")
+			check(not main.pres.overlay.picker.visible, "the menu stays gone")],
 		[200, func():   # the farthest wideout needs ~2.4 s
 			var w = main.world
-			check(w.huddle == w.Huddle.NONE, "everyone is set")
-			var off: Array = w.athletes.filter(func(a): return a.team == w.offense_team)
-			check(off.all(func(a): return a.position.distance_to(w.alignment(a)) < 0.05), "each on his spot on the line")
+			check(w.huddle == w.Huddle.NONE and w.def_huddle == w.Huddle.NONE, "everyone is set, both sides")
+			check(w.athletes.all(func(a): return a.position.distance_to(w.alignment(a)) < 0.05), "each on his spot on the line")
 			check(main.route_mesh.get_surface_count() > 0, "the routes show from the line")
 			flow._key(KEY_Q)
-			check(not main.picking_play(), "Q closes the menu")
+			check(main.play_picker_open, "Q brings the menu back to audible")
+			flow._key(KEY_Q)
+			check(not main.play_picker_open, "and Q closes it")
 			main.reset_aim()
 			flow._mouse(Vector2(40, 0))
 			check(main.aim_yaw > 0.0, "with the menu closed the mouse aims again")

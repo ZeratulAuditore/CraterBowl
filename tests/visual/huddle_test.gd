@@ -26,6 +26,7 @@ func _run() -> void:
 	var middle := Vector2(w.field.width * 0.5, w.los_y - game.T.HUDDLE_DEPTH)
 	var off: Array = w.athletes.filter(func(a): return a.team == w.offense_team)
 	check(w.huddle == w.Huddle.IN and off.all(func(a): return a.position.distance_to(middle) < 2.5), "the offense is in its huddle")
+	check(w.def_huddle == w.Huddle.IN, "and so is the defense, past the ball")
 	check(overlay.picker.visible and game.picking_play(), "the play-call menu is up and owns the mouse")
 	check(game.route_mesh.get_surface_count() > 0, "the call's routes are drawn from the line")
 	await capture("huddle-play-call")
@@ -44,7 +45,8 @@ func _run() -> void:
 		ev.global_position = at
 		root.push_input(ev)
 	await process_frame
-	check(w.play_name == "Flood" and w.huddle == w.Huddle.BREAK, "a click calls Flood and breaks the huddle")
+	check(w.play_name == "Flood" and w.huddle == w.Huddle.BREAK and w.def_huddle == w.Huddle.BREAK, "a click calls Flood and breaks both huddles")
+	check(not game.play_picker_open, "the menu goes away once the play is picked")
 	for i in 45:
 		w.step({}, DT)
 	await _settle(game)
@@ -52,7 +54,7 @@ func _run() -> void:
 	await capture("huddle-break")
 
 	for i in 240:
-		if w.huddle == w.Huddle.NONE:
+		if w.huddle == w.Huddle.NONE and w.def_huddle == w.Huddle.NONE:
 			break
 		w.step({}, DT)
 	await _settle(game)

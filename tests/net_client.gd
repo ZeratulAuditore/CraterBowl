@@ -366,6 +366,9 @@ func _test_remote_handoff() -> void:
 
 func _press_play_card(name: String) -> bool:
 	var overlay = main.pres.overlay
+	if not overlay.picker.visible and main.world.phase == 0 and not main.play_picker_open:
+		_key(KEY_Q)   # a call closes the menu: reopen it to audible (shows next frame)
+		return false
 	if overlay.picker.visible:
 		for button in overlay.picker_grid.get_children():
 			if button.visible and button.text == name:

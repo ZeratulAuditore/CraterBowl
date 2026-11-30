@@ -141,10 +141,12 @@ func _initialize() -> void:
 			var index := (ids.find(old) + 1) % ids.size()
 			overlay.picker_grid.get_child(index).pressed.emit()
 			check(main.world.defensive_call != old, "clicking a defensive play calls it")
+			check(not main.play_picker_open and main.world.def_huddle == main.world.Huddle.BREAK,
+				"the call closes the menu and breaks the defense's huddle")
 			_key(KEY_Q)
-			check(not main.play_picker_open, "Q toggles the picker")
+			check(main.play_picker_open, "Q reopens the picker")
 			_key(KEY_Q)
-			check(main.play_picker_open, "Q reopens the picker")],
+			check(not main.play_picker_open, "Q toggles the picker")],
 		# On defense the follow camera turns around to face the offense/ball, and WASD turns with it.
 		[4240, func():
 			var me_z: float = main.player.global_position.z
@@ -181,7 +183,8 @@ func _initialize() -> void:
 		[4626, func(): check(main.player.athlete.is_spinning() and main.player.athlete.move_charge < 1.0, "E (spin right) consumes one spin charge")],
 		# #183 (window 4640-4649): a set defender sees "SPACE ×2 TO ROAM" (the bound key) in the
 		# pill and the text HUD until the first double-tap roam; later plays read plain SET.
-		[4640, func(): check(not main.roamed_once, "no roam yet this session"); main.series.start(1, 25.0); main.set_controlled(main.my_id)],
+		# The defense calls its play first: no roaming out of the huddle (src/sim/huddle.gd).
+		[4640, func(): check(not main.roamed_once, "no roam yet this session"); main.series.start(1, 25.0); main.set_controlled(main.my_id); main.do_action({"a": "defense", "p": "cover_2"})],
 		[4644, func():
 			var me = main.world.get_athlete(main.my_id)
 			var hint := "PRE-SNAP: SET  ·  SPACE ×2 TO ROAM"
@@ -203,7 +206,7 @@ func _initialize() -> void:
 			check(main.pres.overlay.status_l.text == "" and not main.pres.overlay.status_pill.visible, "later play: no hint in the pill (%s)" % main.pres.overlay.status_l.text)
 			check(main.hud.text.find("PRE-SNAP: SET") >= 0 and main.hud.text.find("TO ROAM") < 0, "later play: plain PRE-SNAP: SET")],
 		# Defense Space double-tap unlocks a stance without snapping; one press does nothing (#142).
-		[4650, func(): main.series.start(1, 25.0)],
+		[4650, func(): main.series.start(1, 25.0); main.do_action({"a": "defense", "p": "cover_2"})],   # called: out of the huddle
 		[4651, func():
 			var me = main.world.get_athlete(main.my_id)
 			check(me.set_lock and main.pres.barrier.visible, "defender starts in stance")
@@ -822,7 +825,10 @@ func _check_audible() -> void:
 	var slants: Button = overlay.picker_grid.get_children().filter(func(b): return b.text == "Slants")[0]
 	var flood: Button = overlay.picker_grid.get_children().filter(func(b): return b.text == "Flood")[0]
 	slants.pressed.emit()
+	check(not main.play_picker_open, "picking a play closes the menu")
+	_key(KEY_Q)   # reopen it to audible
 	flood.pressed.emit()
+	_key(KEY_Q)
 	overlay._refresh_picker(main, false)
 	main._render()
 	check(main.world.play_name == "Flood" and flood.button_pressed and not slants.button_pressed, "the second picker call selects Flood")
