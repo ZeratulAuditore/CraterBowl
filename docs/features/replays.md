@@ -69,6 +69,8 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - 16 signalling a fair catch: the raised arm and the FAIR CATCH label (#198)
   - bits 5-6 the stumble tier and bits 7-12 its ticks left (`Replay.stumble_bits` / `stumble_of`): the stumble lean (#389).
     The view rebuilds the moment from any frame, so seeks, pauses and slow motion show it right without events.
+  - bits 13-16 the Line Play clip (`line_pose.gd` `Kind`: grab, chop, hurdle, flip, pancake, shed, and the losing
+    side of each; `Replay.line_kind_of`), so a replay shows the same result clips as live (#522; `line-play.md`).
 - Plays: a snap opens a play, and tackle, out of bounds, touchdown, incomplete or explosion closes it. Each play stores:
   - the line of scrimmage, the offense and the QB at the snap
   - pass or run (a throw makes it a pass)
@@ -76,9 +78,10 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - yards (end spot minus LOS, clamped to the goal lines; the offense always attacks +y)
   - a summary, a highlight flag, and the clock/down context
   Label: `Play 7 (Q2 1:12, 3rd & 4 at OWN 30): TOUCHDOWN: pass for 31 yd`.
-- File: zstd-compressed Godot `store_var` of `{version: 4, meta: {size, mode}, plays, frames}`. Loading never decodes objects.
-  Version 3 only adds flag bits 4, 8 and 16 in the same float, and version 4 the stumble bits; the frame layout is
-  unchanged. Older files load with those bits off (no push, reach, signal or stumble). Version-1 files still load; their plays have no tags, so they have no highlights.
+- File: zstd-compressed Godot `store_var` of `{version: 5, meta: {size, mode}, plays, frames}`. Loading never decodes objects.
+  Version 3 only adds flag bits 4, 8 and 16 in the same float, version 4 the stumble bits and version 5 the Line Play
+  clip bits; the frame layout is unchanged. Older files load with those bits off (no push, reach, signal, stumble or
+  line clip). Version-1 files still load; their plays have no tags, so they have no highlights.
 
 ## Design decisions
 - Playback is view-only: views read interpolated replay frames, and the sim is never rewound, so replay can't desync a match.
@@ -88,7 +91,7 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   fall in a replayed view. Playback uses the recorded animation flags (#376).
 - Plays are classified by the recorder from sim events, so the sim needs no replay-specific code and saved files carry their highlights.
   Joining clients use the host's snap and ruling events to bracket their locally interpolated frames.
-- The push and catch bits are view rules evaluated on the sim (`player.gd` `replay_bits`). Push: engaged and slower than
+- The push, catch and line-clip bits are view rules evaluated on the sim (`player.gd` `replay_bits`, `line_pose.gd` `kind_of`). Push: engaged and slower than
   `PUSH_MAX_SPEED`, by the athlete's sim speed, so the replay's playback rate (half speed, slow-mo) can't turn it on or off.
   Catch: the live view's catch window (`watches_ball`, near where the ball comes down, the last `CATCH_LEAD` s of flight)
   without its camera gate. `main.gd` computes them on frame ticks only (`replay.frame_due()`) and passes them to

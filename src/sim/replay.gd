@@ -17,6 +17,10 @@ const F_FAIR_CATCH := 16         # the returner signalling a fair catch (raised 
 const F_STUMBLE_SHIFT := 5
 const F_STUMBLE_TICK_SHIFT := 7
 const F_STUMBLE_TICK_MAX := 63
+## Line Play clip (#522), since v5: bits 13-16 the view's line_pose.gd Kind (grab, chop, hurdle,
+## flip, pancake, shed...), set by the caller like F_PUSH, so a replay shows the same clip as live.
+const F_LINE_SHIFT := 13
+const F_LINE_MASK := 15
 const END_EVENTS := ["tackle", "out_of_bounds", "touchdown", "incomplete", "explode"]
 const BIG_PLAY_YARDS := 20.0     # gains (or losses) this long are highlights
 const SLOWMO_TAIL := int(2.0 * FPS)  # frames (2 s) of slow motion at the end of a highlight clip
@@ -101,10 +105,10 @@ func _finish(i: int, n: String, d: Dictionary) -> void:
 	p["highlight"] = not tags.is_empty() or absf(yards) >= BIG_PLAY_YARDS
 	p["label"] = "Play %d%s: %s" % [i + 1, (" (%s)" % p["context"]) if p["context"] != "" else "", p["summary"]]
 
-## `view_bits[i]` holds athlete i's F_PUSH / F_CATCH bits. Push and catch windows are view
+## `view_bits[i]` holds athlete i's F_PUSH / F_CATCH / F_LINE bits. Push and catch windows are view
 ## logic (player.gd replay_bits), so the game passes them in; empty = none. frame_due() says
 ## whether this call records a frame, so the game only computes them then.
-func capture(world, view_bits := PackedByteArray()) -> void:
+func capture(world, view_bits := PackedInt32Array()) -> void:
 	_tick += 1
 	if _tick % FRAME_EVERY != 0:
 		return
@@ -138,6 +142,10 @@ static func stumble_left_of(flags: int) -> float:
 ## [tier, s left] (tests and tools; the view reads the two above, no array per frame).
 static func stumble_of(flags: int) -> Array:
 	return [stumble_tier_of(flags), stumble_left_of(flags)]
+
+## The line_pose.gd Kind recorded in replay `flags` (0 when none).
+static func line_kind_of(flags: int) -> int:
+	return (flags >> F_LINE_SHIFT) & F_LINE_MASK
 
 ## The next capture() call records a frame.
 func frame_due() -> bool:
@@ -274,7 +282,7 @@ func save(path: String) -> bool:
 	var f := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
 	if f == null:
 		return false
-	f.store_var({"version": 4, "meta": meta, "plays": plays, "frames": frames})
+	f.store_var({"version": 5, "meta": meta, "plays": plays, "frames": frames})
 	return true
 
 func load_file(path: String) -> bool:
