@@ -13,11 +13,11 @@ var land_t := 0.0   # s left of the landing pose
 
 ## Run our own clock so the arc is smooth between 60 Hz sim steps: snap to the sim on takeoff
 ## (or drift past 0.1 s) and drop it the moment the sim says we're down (landed or knocked over).
-## Menu/POTG stub athletes have no jump state; null (a replay view) shows no jump.
+## Menu/POTG stub athletes have no jump state.
 func update(athlete, delta: float) -> void:
-	var sim: float = athlete.jump_t if athlete != null and athlete.has_method("is_jumping") else 0.0
+	var sim: float = athlete.jump_t if athlete.has_method("is_jumping") else 0.0
 	if sim <= 0.0:
-		if vis_t > 0.0 and (athlete == null or athlete.velocity.length() < LAND_SQUAT_MAX_SPEED):
+		if vis_t > 0.0 and athlete.velocity.length() < LAND_SQUAT_MAX_SPEED:
 			land_t = LAND_POSE_TIME
 		vis_t = 0.0
 	elif vis_t <= 0.0 or absf(vis_t - sim) > 0.1:
@@ -25,6 +25,17 @@ func update(athlete, delta: float) -> void:
 	else:
 		vis_t = maxf(0.001, vis_t - delta)
 	land_t = maxf(0.0, land_t - delta)
+
+## A replayed view (#380): the recorded jump time and landing (Replay.sample) as they are, with no
+## clock here, so slow motion, a pause, frame steps and seeks all stay on the arc.
+func show_replay(left: float, landed: Vector2) -> void:
+	vis_t = left
+	land_t = maxf(0.0, LAND_POSE_TIME - landed.x) if landed.y < LAND_SQUAT_MAX_SPEED else 0.0
+
+## Leaving a replay: its jump must not land in live play.
+func reset() -> void:
+	vis_t = 0.0
+	land_t = 0.0
 
 ## Feet height in yards (same parabola as Athlete.jump_height).
 func lift() -> float:

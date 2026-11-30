@@ -7,6 +7,7 @@ const Replay := preload("res://src/sim/replay.gd")
 const AI := preload("res://src/sim/ai.gd")
 const PlayerNode := preload("res://src/game/player.gd")
 const Ball := preload("res://src/sim/ball.gd")
+const T := preload("res://src/sim/tuning.gd")
 const DT := 1.0 / 60.0
 
 func _rec() -> Array:
@@ -239,7 +240,112 @@ func test_throws_are_recorded_and_follow_the_replay_clock() -> void:
 	assert_true(r2.load_file(path))
 	r2.time = 9.0   # mid-throw in the v6 file
 	assert_eq(r2.sample()["moves"], {}, "a v5 file has no throws")
+	assert_eq(r2.sample()["jump"][0], 0.0, "and no jump")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+## #380: frames record the jump's time left. sample() hands it to the replay views, smooth between
+## frames. The other flags are unaffected, including a stumble's.
+func test_capture_records_the_jump() -> void:
+	var s := _rec()
+	var w: World = s[0]
+	var r: Replay = s[2]
+	var wr := w.find_role(w.offense_team, 2)
+	w.phase = World.Phase.LIVE
+	assert_true(w.jump(wr.id), "the receiver jumps")
+	for i in 18:   # to the peak
+		w.step({}, DT)
+		r.capture(w)
+	var flags := _flags(r, wr.id)
+	assert_near(Replay.jump_left_of(flags), wr.jump_t, 0.5 / 60.0 + 0.001, "time left at the peak")
+	assert_eq(flags & ((1 << Replay.F_JUMP_SHIFT) - 1), 0, "the jump bits leave the others alone")
+	assert_eq(Replay.jump_left_of(_flags(r, w.find_role(1, 5).id)), 0.0, "a standing athlete records no jump")
+	var at: int = r.frames.size() - 3
+	var seen := []
+	for t in [at, at + 0.5, at + 1]:
+		r.time = t
+		seen.append(r.sample()["jump"][wr.id])
+	assert_true(seen[0] > seen[2] and seen[2] > 0.0, "in the air across both frames")
+	assert_near(seen[1], (seen[0] + seen[2]) / 2.0, 0.0005, "smooth between frames")
+	for i in 30:
+		w.step({}, DT)
+		r.capture(w)
+	r.time = float(r.frames.size() - 1)
+	assert_eq(r.sample()["jump"][wr.id], 0.0, "landed")
+	assert_eq(r.sample()["landed"][wr.id].x, INF, "a while ago")
+	var down := 0   # the first frame back on the ground
+	for f in range(1, r.frames.size()):
+		if Replay.jump_left_of(_flags(r, wr.id, f - 1)) > 0.0 and Replay.jump_left_of(_flags(r, wr.id, f)) == 0.0:
+			down = f
+	r.time = down + 3.0
+	assert_near(r.sample()["landed"][wr.id].x, 3.0 / Replay.FPS, 0.001, "time since the landing, on the replay clock")
+	r.time = down - 1.0
+	assert_eq(r.sample()["landed"][wr.id].x, INF, "not landed while in the air, whatever was shown before")
+	var o: int = Replay.HEADER + wr.id * Replay.PER_ATHLETE
+	var fr: PackedFloat32Array = r.frames[down]
+	fr[o + 1] += 6.0 / Replay.FPS
+	r.frames[down] = fr
+	r.time = down + 1.0
+	r.speed = 0.25
+	assert_near(r.sample()["landed"][wr.id].y, 6.0 + wr.speed(), 0.5, "the recorded speed, whatever the playback speed")
+	assert_true(roundi(T.JUMP_TIME * 60.0) <= Replay.F_JUMP_MAX, "a whole jump fits its bits")
+	var all := Replay.stumble_bits(3, 1.0) | Replay.F_JUMP_MAX << Replay.F_JUMP_SHIFT | 15 << 13 | 31
+	assert_eq(int(PackedFloat32Array([float(all)])[0]), all, "every flag bit survives the frame's float32")
+
+## #562: speeds, and how long he has been diving or down, come from the frames. Neither the
+## playback speed nor a pause or seek changes them.
+func test_sample_reads_speed_and_time_down_from_the_frames() -> void:
+	var s := _rec()
+	var w: World = s[0]
+	var r: Replay = s[2]
+	var a = w.athletes[2]
+	var b = w.athletes[3]
+	for t in 60:
+		a.position = Vector2(10.0, 20.0 + 9.0 * t / 60.0)
+		if t >= 58:
+			b.position += Vector2(20.0, 0.0)   # moved to a new spot
+		a.dive_t = 0.1 if t >= 20 and t < 30 else 0.0
+		a.recover_t = 0.5 if t >= 30 else 0.0
+		b.recover_t = 0.5 if t >= 40 else 0.0   # knocked down, no dive
+		r.capture(w)
+	r.speed = 0.25
+	r.time = 4.5
+	assert_near(r.sample()["vel"][a.id].y, 9.0, 0.01, "the recorded speed, at any playback speed")
+	assert_eq(r.sample()["down"][a.id], Vector2.ZERO, "on his feet")
+	r.time = 29.0
+	assert_near(r.sample()["vel"][a.id].y, 9.0, 0.01, "and on the last frame")
+	assert_eq(r.sample()["vel"][b.id], Vector2.ZERO, "a move to a new spot isn't a run")
+	r.time = 12.0
+	var dive: Vector2 = r.sample()["down"][a.id]
+	assert_near(dive.x, 2.0 / Replay.FPS, 0.001, "diving since frame 10")
+	assert_eq(dive.y, 1.0)
+	r.time = 28.0   # straight from the dive to late on the turf
+	var down: Vector2 = r.sample()["down"][a.id]
+	assert_near(down.x, 13.0 / Replay.FPS, 0.001, "time down since frame 15, with nothing played in between")
+	assert_eq(down.y, 1.0, "after a dive")
+	assert_eq(r.sample()["down"][b.id].y, 0.0, "a knockdown isn't a dive")
+
+func test_view_rate_follows_the_replay_clock() -> void:
+	var r := Replay.new()
+	for i in 60:
+		r.frames.append(PackedFloat32Array([1, 0, 0, 0]))
+	r.play_range(0, 59, 0.5)
+	r.view_rate(0.02)
+	r.advance(0.02)
+	assert_near(r.view_rate(0.02), 0.5, 0.001, "the playback speed")
+	r.slowmo_from = 0.0
+	assert_near(r.view_rate(0.02), 0.5 * Replay.SLOWMO_SPEED, 0.001, "and slow motion")
+	r.paused = true
+	assert_eq(r.view_rate(0.02), 0.0, "paused: nothing runs")
+	r.time = 10.0
+	assert_eq(r.view_rate(0.02), 0.0, "a longer seek doesn't run the clips")
+	r.step_frames(1)
+	assert_near(r.view_rate(0.02), 1.0 / Replay.FPS / 0.02, 0.001, "a frame step runs them by one frame")
+	assert_eq(r.view_rate(0.02), 0.0, "once")
+	r.step_frames(-1)
+	assert_near(r.view_rate(0.02), -1.0 / Replay.FPS / 0.02, 0.001, "and back")
+	r.paused = false
+	r.time = 59.0
+	assert_eq(r.view_rate(0.02), 0.0, "stopped at the end")
 
 func test_plays_bracketed() -> void:
 	var s := _rec()

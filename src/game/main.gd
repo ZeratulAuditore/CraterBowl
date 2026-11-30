@@ -1879,7 +1879,7 @@ func _render_replay() -> void:
 	var pos: Array = smp["pos"]
 	var flags: Array = smp["flags"]
 	for i in mini(pos.size(), views.size()):
-		views[i].place_replay(Vector3(pos[i].x, 0, -pos[i].y), flags[i], smp["moves"].get(i, {}))
+		views[i].place_replay(Vector3(pos[i].x, 0, -pos[i].y), flags[i], smp, i)
 	var b: Vector3 = smp["ball"]
 	_place_ball(Vector3(b.x, b.z, -b.y))
 
@@ -1912,8 +1912,11 @@ func _place_ball(p: Vector3) -> void:
 ## to the (interpolated) carrier's hand.
 func _render_frame() -> void:
 	var f := Engine.get_physics_interpolation_fraction()
+	var rate := replay.view_rate(get_process_delta_time()) if replay_active else 1.0
 	for v in views:
 		v.interpolate(f)
+		v.replay_rate = rate
+		v.replay_held = replay_active and (replay.paused or replay.ended())
 	ball_view.position = _ball_prev.lerp(_ball_cur, f)
 	_update_aim()
 	_update_arc()
