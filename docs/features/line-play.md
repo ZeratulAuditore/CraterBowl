@@ -93,7 +93,7 @@ timed hold with a contact read and a leverage bar; this page says which parts ha
 - `src/sim/player_motion.gd` — Grab speed and frozen facing. `src/sim/athlete.gd` — `blocking`, engagement fields.
 - `src/sim/ai.gd` — `_protect`, `_approach_block`, `_pursue`, `_qb_pocket`, `_respect_blocking_zone` (#253).
 - `src/game/main.gd` — Grab (right mouse / LT) and Low (C / LB) input, `World.HUMAN` flag on local and peer inputs, protection/run-block art.
-- Tests: `tests/test_blocking.gd`, `tests/test_live_controls.gd` (Grab, spin shed, `low` input), `tests/test_controls.gd` (keys, pad map), `tests/test_run_game.gd`
+- Tests: `tests/test_blocking.gd`, `tests/test_live_controls.gd` (Grab, spin shed), `tests/test_low_input.gd` (`low` on the wire), `tests/test_controls.gd` (keys, pad map), `tests/test_run_game.gd`
   (run-block targets), `tests/test_training.gd` (blocking station), `tests/visual/peer_human_block_test.gd`
   (host flags a joined peer's lineman as human), `tests/test_penalties.gd` (bot linemen stay inside the blocking zone).
 
