@@ -158,7 +158,7 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
   `is_pitch`, `alignment`, `spot`, `set_spot`, `_apply_spots`, `current_formation`, custom-aware
   `run_block_assignments`, `man_assignments`, `defense_assignment`, `flip_play`, `recall_call`, `handoff` (pitch),
   `emit_custom_call`, the huddle hooks in `setup_formation`, `snap`, `step` and `_sync_ball`.
-- `src/sim/ai.gd` — pulls (`_pull`), the pitch back, spies (`_spy`), custom DL jobs, the bots' huddle.
+- `src/sim/ai.gd` — pulls (`_pull`), the pitch back, spies (`ai_steer.gd` `spy`), custom DL jobs, the bots' huddle.
   `src/sim/routes.gd` — routes and run paths as names or points.
 - `src/net/protocol.gd` — `cplay`/`cdefense` actions (`"h"` keeps the huddle), calls break the huddle, the `"*"`
   marker, `receive_custom_call`, the huddle bits in `pf`.
