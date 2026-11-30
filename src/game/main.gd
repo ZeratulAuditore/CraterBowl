@@ -1030,7 +1030,7 @@ func _queue_up(args: Dictionary) -> void:
 	var advertise := str(args.get("advertise", _local_ipv4()))
 	mm_client.host_match.connect(func(m):
 		_end_warmup(args)
-		ranked_match = m.get("mode", "") == "competitive"
+		ranked_match = Matchmaker.is_ranked(str(m.get("mode", "")))   # coop vs bots never ranks (#263)
 		pending_teams = m.get("teams", {}) if m.get("teams") is Dictionary else {}
 		pending_seats = m.get("seats", {}) if m.get("seats") is Dictionary else {}
 		var port := int(args.get("host-port", 25000 + randi() % 5000))
