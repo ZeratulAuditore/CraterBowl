@@ -118,6 +118,14 @@ const BLOCK_DRIVE := 0.7       # fraction of defender displacement taken from bl
 const BLOCK_HOLD := 1.5
 const BLOCK_IMMUNITY := 0.75
 const BLOCKER_BEATEN := 1.5   # after a shed, the blocker cannot re-engage for this long
+# Line Play 2.0 contact read (#518, docs/design/line-play-v2.md): src/sim/line_play.gd
+const READ_SIDE_DEADZONE := 0.35   # move dir across the blocker->rusher axis below this reads MIDDLE
+const READ_WIN_LEVERAGE := 0.4     # a blocker who wins the read grabs with the leverage bar this far his way
+const FLIP_DOWN := 1.5             # s down: a jumping rusher caught by a MID grab
+const CHOP_DOWN := 1.0             # s down: a MID rusher chopped by a LOW blocker
+const CHOP_MISS_DOWN := 0.75       # s down: a LOW blocker hurdled by a HIGH rusher
+const SHED_BURST := 1.25           # speed multiplier for a rusher who beats a block (slip, hurdle, shed)
+const SHED_BURST_TIME := 0.5       # s of SHED_BURST
 
 # Blocking zone (#253): offensive C/OL may not be more than this far past the LOS when a pass is thrown
 const BLOCK_ZONE_DEPTH := 5.0            # yd past the LOS; exactly 5 is legal
