@@ -237,6 +237,7 @@ func test_throws_are_recorded_and_follow_the_replay_clock() -> void:
 	f.store_var({"version": 5, "meta": {}, "plays": [], "frames": r.frames})
 	f.close()
 	assert_true(r2.load_file(path))
+	r2.time = 9.0   # mid-throw in the v6 file
 	assert_eq(r2.sample()["moves"], {}, "a v5 file has no throws")
 	assert_eq(r2.sample()["jump"][0], 0.0, "and no jump")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
