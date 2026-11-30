@@ -26,11 +26,7 @@ func _world() -> World:
 			w.add_two_way(t, p[0], cx + p[1], p[2], cx + p[3])
 	return w
 
-var replay: Replay   # records every kick (#565)
-
 func _listen(w) -> void:
-	replay = Replay.new()
-	replay.attach(w)
 	events.clear()
 	ev_data = {}
 	w.event.connect(func(n, d): events.append(n); ev_data[n] = d)
@@ -52,11 +48,15 @@ func _park_all_but(w, keep: Array) -> void:
 			a.position = Vector2(-1.5 if a.team == 0 else w.field.width + 1.5, a.position.y)
 
 ## Team 0 punts on 4th down from `los`; returns the match with the punt in the air.
-func _punt_in_air(los: float = 30.0, target_y: float = 70.0, park := true) -> Match:
+## `replay` records the punt from the snap. Keep it in a local: a member would keep itself alive
+## through the world and _listen's lambda (a leak test.sh fails on).
+func _punt_in_air(los: float = 30.0, target_y: float = 70.0, park := true, replay: Replay = null) -> Match:
 	var w := _world()
 	var m := Match.new(w)
 	m.start(0, los)
 	_listen(w)
+	if replay != null:
+		replay.attach(w)
 	m.downs.reset(0, los)
 	m.downs.down = 4
 	m._setup_formation()
@@ -82,7 +82,8 @@ func _kickoff_in_air(target_y: float, power: float) -> Match:
 	return m
 
 func test_punt_fair_catch_is_dead_at_the_catch() -> void:
-	var m := _punt_in_air()
+	var replay := Replay.new()
+	var m := _punt_in_air(30.0, 70.0, true, replay)
 	var w := m.world
 	var ret := w.returner()
 	ret.position = _landing(w)
