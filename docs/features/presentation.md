@@ -3,7 +3,7 @@
 Feature-level doc: how a match looks and sounds for players **today** on `main`. Performance rules and budgets: `../optimization/README.md`. Layering (presentation reads sim state and owns no rules): `../design/architecture.md`. Open work: GitHub issues labelled `area:presentation` and `area:audio` (listed below).
 
 ## Summary
-Matches are played in **Crater Bowl**, an original lunar stadium built inside a crater. Rigged CC0 athletes, a broadcast-style overlay and event effects (camera shake, tackle dust, touchdown fireworks) sit on top of a sim that knows nothing about them. The menus have a licensed music soundtrack. Matches have no sound effects yet.
+Matches are played in **Crater Bowl**, an original lunar stadium built inside a crater. Rigged CC0 athletes, a broadcast-style overlay and event effects (camera shake, tackle dust, touchdown fireworks) sit on top of a sim that knows nothing about them. The menus have a licensed music soundtrack, and matches have simple CC0 sound cues (whistle, huddle clap, throw, catch, kick, tackle).
 
 The stadium screens show “PRIVATE MATCH LOBBY” while players are in the private lobby. When the
 match starts, the screens show the score and the configured game clock.
@@ -100,7 +100,10 @@ lobby, match intro and game overview are #235, and on the jumbotron #135.
 - **The pick:** the card stays lit with `<TEAM> WILL RECEIVE` / `WILL KICK` under the title. It dips to black and fades back into the live kickoff, inside the sim's 0.9 s `TOSS_OUTRO`, so the kickoff starts with its full play clock.
 - **Skip:** Space / Enter work once the result shows. If you won, skipping takes the default (receive). Otherwise it closes the cutscene and the HUD pill (`<TEAM> IS CHOOSING`) carries on. Esc stays the pause menu. Before the reveal, Space / J / the other keys do nothing, so nothing fires behind the scene.
 
-**Audio today:** only the menu soundtrack. It plays `assets/music/tracks.json` in order, loops the playlist, and has a "now playing" widget (prev / pause / next). Credits are in `assets/music/CREDITS.md`. Volume follows the music and master settings. A match plays no SFX, crowd or whistle (#22).
+**Audio today:**
+- **Menu soundtrack.** It plays `assets/music/tracks.json` in order, loops the playlist, and has a "now playing" widget (prev / pause / next). Credits are in `assets/music/CREDITS.md`. Volume follows the music and master settings.
+- **In-match cues (#543).** A whistle blows once when a play ends (tackle, out of bounds, touchdown, incompletion or breakup, Chaosball explode, and a kick that ends dead). A team breaking its huddle claps once; both sides breaking on the same tick is one clap, and a huddle forming is silent. A throw swishes, a catch, interception or kick catch thuds, a kick thumps and a tackle hits. Online clients hear the same cues, since they get the same world events and huddle flags. Instant replays are silent, because replays fire no events. The cues play on the `SFX` bus under Master (`default_bus_layout.tres`), so the Master volume setting covers them; there's no separate SFX slider yet. Files and CC0 sources are listed in `assets/sfx/CREDITS.md`.
+- **Not yet:** crowd, play feed (#22), stingers (#38), commentary (#43).
 
 ## Design decisions
 
@@ -146,7 +149,7 @@ lobby, match intro and game overview are #235, and on the jumbotron #135.
 - **The coin toss is a cutscene, not a HUD prompt (#129).** The owner disliked `YOU WON THE TOSS · 1 RECEIVE · 2 KICK` and asked for a coin-toss scene with captains, a flip and a crowd shout. The cutscene is presentation only (`src/game/coin_toss.gd`). It follows the sim's `TOSS` state and timers (`kicking.md`), pins its timeline to `Match.toss_elapsed()` on the host and offline (within 0.15 s), and runs from the first `TOSS` snapshot on clients.
   - **Staging:** it reuses the potg stage's idea of pinned poses and a scripted camera per beat, but it plays in the match's own stadium: the crowd roar has to be the real crowd. The cutscene hides the 14 match athletes and adds 3 puppets (2 captains + ref), so it is cheaper than play: 78k tris, 3 skinned, 158 instances vs 204k / 14 / 226 at the opening kickoff (`tests/render_budget.gd`, 2026-11-26, WSL headless).
   - **Copy:** the choice copy says what each option means, never which key to press. The comment on #129 asked that the kick option be obvious without hints, so both options are cards and the window shows as a draining bar.
-  - **No crowd sound:** matches have no audio path yet (#22), so the roar is visual only. The stinger belongs to #38.
+  - **No crowd sound:** matches have only the simple cues (#543) and no crowd bed yet (#22), so the roar is visual only. The stinger belongs to #38.
   - **The HUD toss pill stays** (`YOU WON THE TOSS` / `<TEAM> IS CHOOSING`) for anyone who skips the cutscene.
 - **HUD text refreshes at about 10 Hz.** Rebuilding scorebug strings every frame cost ~1 ms/frame (`../optimization/LOG.md`). Animated parts (throw bar, banners) still run per frame.
 - **The live HUD carries only what you play by (#131).** The owner asked to drop everything else from the in-match HUD:
@@ -198,6 +201,7 @@ lobby, match intro and game overview are #235, and on the jumbotron #135.
 - `src/game/art/`: stadium, field, materials, shaders, quality presets
 - `src/game/render_cache.gd`: shared low-poly meshes and materials (lint forbids default-tessellation meshes)
 - `src/ui/music_player.gd`: menu soundtrack
+- `src/game/components/sfx.gd`: in-match sound cues (#543); files in `assets/sfx/`, bus in `default_bus_layout.tres`
 - Tests:
   - `tests/render_budget.gd` and `tests/test_render_perf.gd` cap tris, instances, shadows, materials and skinned meshes (`./scripts/perf.sh`)
   - Visuals are verified with `./scripts/shot.sh` PNGs (`../TESTING.md`)
@@ -216,6 +220,7 @@ lobby, match intro and game overview are #235, and on the jumbotron #135.
   - `tests/visual/replay_arms_test.gd` throws a deep pass, starts the instant replay, then leaves every live athlete engaged in a block, every third one lying on the turf and the receiver celebrating, and checks that every replay view moving above 3 yd/s with no recorded dive or fall runs (Idle/Jog/Sprint, no catch weight, no celebration flourish); with the replay still reading the live athlete it fails on `Push` and `u2/Slide`. It then drives an engaged OL/DL pair by hand: `Sprint` with no push at 9 yd/s; at 3 yd/s, jog legs with push weight above 0.9, the pair facing each other and the defender backpedalling (reverse jog). Captures `replay-arms-running`, `block-at-speed-arms` and `block-push-upper-body`. `tests/test_athlete_pose.gd` checks the push layer copies the clip's spine and arm rotations and leaves hips and legs on the run clip (0.78 rad off with the layer off).
   - `tests/visual/dead_ball_drop_test.gd` and the offline and ENet flows (#341) verify that a broken-up pass drops from its contact height to the turf without altering the dead-ball result.
   - `tests/visual/coin_toss_test.gd` (#129) pins the cutscene with `seek()` and captures `coin-toss-captains`, `coin-toss-coin-in-air`, `coin-toss-you-won` (asserting no key hints), `coin-toss-decided` (KICK clicked through the real GUI), `coin-toss-they-choose` and `coin-toss-online-client` (a client fed host snapshots plays it and shows the host's pick). `tests/game_flow.gd` frames 14000-16212 drive it through the real keys and card handler.
+  - Sound cues (#543): `tests/flow/segments/match_sfx.gd` plays one down through the real input path and checks the cue counts: one clap when the card pick breaks the huddle, none at the snap, one swish on J, one catch, then one hit and exactly one whistle at the tackle, and silence when the next huddle forms. It also checks every cue has a stream on the `SFX` bus, which sends to Master. `tests/visual/match_sfx_test.gd` replays that down rendered and captures each cue's tick (`sfx-1-huddle-break-clap`, `sfx-2-catch`, `sfx-3-tackle-whistle`).
   - `tests/visual/hud_declutter_test.gd` (#131) asserts a live match shows no mode line while the Tab board does, the toss and kickoff show no phase words or toss key hints (the kicker keeps the kick hint), a bot huddle's play clock isn't red, and no `LOFT` text is drawn beside the QB crosshair.
 
 ## Open issues
@@ -223,7 +228,7 @@ lobby, match intro and game overview are #235, and on the jumbotron #135.
 - #160 Uniform quality pass: jersey/pads materials, numbers, team colors
 - #10 C10 Throw readability: landing marker, aim-zoom
 - #12 C31 Who's who on the field: nameplates, rings, "you" marker
-- #22 C16 Audio foundation + live play feed
+- #22 C16 Audio foundation + live play feed (simple cues split out as #543)
 - #38 B06 Juice: hit-stop, screenshake, crowd stingers (the coin-toss roar's sound)
 - #31 Team voice chat (team-only, host-relayed)
 - #34 C33 Team identity: names, colors, field branding, "ball on <TEAM> 19"

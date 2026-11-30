@@ -68,4 +68,4 @@ Open owner decisions and known gaps moved to GitHub issues on 2026-11-25 (#1):
 - #46 Windows exe icon (rcedit)
 - #24 C18 Guided tutorial
 - #25 C19 Accessibility & camera options
-- #22 C16 Audio foundation + live play feed (no in-match audio yet; the menu soundtrack exists)
+- #22 C16 Audio foundation + live play feed (the menu soundtrack and simple in-match cues (#543) exist; no crowd, buses beyond SFX or SFX slider yet)
