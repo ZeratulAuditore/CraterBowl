@@ -42,6 +42,8 @@ func _run() -> void:
 	blocker.facing = Vector2.DOWN
 	defender.position = Vector2(x, 40.5)
 	defender.facing = Vector2.UP
+	world.play_name = "Inside Zone"   # chops are run-call (DRIVE) only since #520
+	check(world.block_mode() == LinePlay.Mode.DRIVE, "a run call blocks DRIVE")
 	world.step({blocker.id: {"low": true}}, Tick.DT)
 	check(defender.last_read == LinePlay.Outcome.CHOP and blocker.last_read == LinePlay.Outcome.CHOP, "the read is a chop")
 	check(defender.engaged_with == -1 and defender.is_grounded(), "chopped rusher is down, not engaged")

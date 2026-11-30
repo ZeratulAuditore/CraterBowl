@@ -162,3 +162,32 @@ static func quantize_leverage(v: float) -> int:
 
 static func dequantize_leverage(q: int) -> float:
 	return float(q) / LEVERAGE_STEPS * 2.0 - 1.0
+
+# ---- #520 run / pass block modes (from the play call) ----
+
+## DRIVE on a run call; ANCHOR on a pass call, kicks, returns and Chaosball (`World.block_mode`).
+static func mode_for(run_call: bool) -> int:
+	return Mode.DRIVE if run_call else Mode.ANCHOR
+
+## Seconds an engagement lasts before the neutral release.
+static func hold(mode: int) -> float:
+	return T.DRIVE_HOLD if mode == Mode.DRIVE else T.ANCHOR_HOLD
+
+## Fraction of the rusher's displacement taken from the blocker while engaged.
+static func drive(mode: int) -> float:
+	return T.DRIVE_BLOCK_DRIVE if mode == Mode.DRIVE else T.BLOCK_DRIVE
+
+## Passive leverage drift per second (`struggle`'s bias): a run block leans toward the pancake.
+static func bar_bias(mode: int) -> float:
+	return T.DRIVE_BAR_BIAS if mode == Mode.DRIVE else 0.0
+
+## This tick's slide of an engaged pair along the blocker->rusher axis; the caller moves both by
+## it. DRIVE: the blocker drives the rusher back DRIVE_PUSH yd/s. ANCHOR: the blocker gives
+## ANCHOR_GIVE yd/s, scaled by how hard the rusher's stick pushes into him (a rusher who isn't
+## rushing doesn't move him).
+static func slide(b, d, d_input: Dictionary, mode: int, dt: float) -> Vector2:
+	var axis: Vector2 = (d.position - b.position).normalized()
+	if mode == Mode.DRIVE:
+		return axis * T.DRIVE_PUSH * dt
+	var push := clampf(-axis.dot(d_input.get("dir", Vector2.ZERO)), 0.0, 1.0)
+	return axis * -T.ANCHOR_GIVE * push * dt
