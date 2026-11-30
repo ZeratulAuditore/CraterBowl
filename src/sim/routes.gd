@@ -33,20 +33,22 @@ const RUN_PLAYS := {
 }
 const RUN_NAMES := ["Inside Zone", "Outside Sweep"]
 
-static func run_path(name: String, los: float, width: float, flipped: bool) -> Array:
+## `run`: a RUN_PLAYS name, or custom offsets from the middle of the line (src/sim/playbook.gd).
+static func run_path(run, los: float, width: float, flipped: bool) -> Array:
 	var waypoints := []
 	var side := -1.0 if flipped else 1.0
-	for offset in RUN_PLAYS[name]:
+	for offset in (RUN_PLAYS[run] if run is String else run):
 		waypoints.append(Vector2(clampf(width * 0.5 + offset.x * side, 1.0, width - 1.0), los + offset.y))
 	return waypoints
 
-static func route_index(name: String) -> int:
-	return ROUTE_NAMES.find(name)
+static func route_index(name) -> int:
+	return ROUTE_NAMES.find(name) if name is String else -1
 
-## Absolute waypoints for a receiver lined up at `start` on a field of `width`.
-static func path_for(route: String, start: Vector2, width: float) -> Array:
-	var inside := 1.0 if start.x < width / 2.0 else -1.0
+## Absolute waypoints for a receiver lined up at `start` on a field of `width`. `route` is a
+## library name (mirrored toward the field center) or custom offsets (+x = field right, playbook.gd).
+static func path_for(route, start: Vector2, width: float) -> Array:
+	var inside := 1.0 if start.x < width / 2.0 or not route is String else -1.0
 	var out := []
-	for o in ROUTES.get(route, ROUTES["GO"]):
+	for o in (ROUTES.get(route, ROUTES["GO"]) if route is String else route):
 		out.append(Vector2(clampf(start.x + o.x * inside, 0.5, width - 0.5), start.y + o.y))
 	return out

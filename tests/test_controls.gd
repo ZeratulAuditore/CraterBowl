@@ -14,7 +14,7 @@ func test_default_keys_match_gridiron() -> void:
 		"move_up": KEY_W, "move_down": KEY_S, "move_left": KEY_A, "move_right": KEY_D,
 		"sprint": KEY_SHIFT, "snap": KEY_SPACE, "throw": KEY_J, "lob": KEY_CTRL,
 		"tackle": KEY_F, "spin_left": KEY_Q, "spin_right": KEY_E,
-		"dash": KEY_R, "handoff": KEY_G, "timeout": KEY_T, "low": KEY_C, "taunt": KEY_X,
+		"dash": KEY_R, "handoff": KEY_G, "pitch": KEY_H, "timeout": KEY_T, "low": KEY_C, "taunt": KEY_X,
 		"scoreboard": KEY_TAB, "next": KEY_ENTER, "replay": KEY_V, "try1": KEY_1, "try2": KEY_2,
 	}
 	for action in want:

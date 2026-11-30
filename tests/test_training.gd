@@ -5,6 +5,7 @@ const World := preload("res://src/sim/world.gd")
 const Drills := preload("res://src/sim/drills.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const AI := preload("res://src/sim/ai.gd")
+const Steer := preload("res://src/sim/ai_steer.gd")
 const MatchConfig := preload("res://src/sim/match_config.gd")
 const DT := 1.0 / 60.0
 const R := Athlete.Role
@@ -72,7 +73,7 @@ func test_blocking_protect_keeps_pocket_clean() -> void:
 	var d: Drills = r[1]
 	var ai := AI.new()
 	var protect := func(wo, dr):
-		return ai._protect(wo, wo.get_athlete(dr.me), wo.get_athlete(dr._qb))
+		return Steer.protect(wo, wo.get_athlete(dr.me), wo.get_athlete(dr._qb))
 	var clean := 0
 	for rep in 3:
 		assert_true(_run(w, d, ai, protect), "rep %d ends" % rep)

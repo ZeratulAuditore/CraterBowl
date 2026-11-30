@@ -13,6 +13,8 @@ catch rules). There is one difficulty level. A player who disconnects frees thei
 - Slots are filled by humans first (`Roster.auto_assign`: the team with fewer humans, best free slot in
   priority order QB/LB, WR/CB, WR/CB, RB/S, C/DL, OL/DL, OL/S). Every unowned slot is driven by `src/sim/ai.gd`.
 - Online, the host runs all bots. On disconnect the host releases the slot and the bot resumes control.
+- **Co-op vs bots queue (#263):** the Online tab's *Co-op vs bots* matchmaking puts every matched human (1 up to a
+  full side) on one team and leaves the whole other team to bots. It is never rated. Queue rules: [online.md](online.md#queues-srcnetmatchmakergd).
 
 ### Pre-snap and play calling
 - Bots don't move pre-snap; bot defenders stay set (they never break stance).
@@ -82,7 +84,8 @@ catch rules). There is one difficulty level. A player who disconnects frees thei
   incompletions unchanged (88 / 25 / 67): it matters against throws over a defender who hasn't turned, mostly human ones.
 
 ## Code and tests
-- `src/sim/ai.gd` — all bot inputs, play calling, QB reads, coverage, pursuit.
+- `src/sim/ai.gd` — all bot inputs, play calling, QB reads, coverage.
+  `src/sim/ai_steer.gd` — stateless steering it calls: arrive, pursue (and dive), spy, run the ball, escort, block (#410).
 - `src/sim/defensive_playbook.gd` — call catalog and `suggest`.
 - `src/sim/world.gd` — `man_assignments`, `defense_assignment`, `protection_target`, `run_block_assignments`.
 - `src/sim/roster.gd` — slot ownership; `src/game/main.gd` — `_step_authoritative` (snap delay, AI tick).

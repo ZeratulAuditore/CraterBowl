@@ -133,6 +133,7 @@ var _look_point := Vector3.ZERO   # smoothed world-space look target
 var _look_decide_t := 0.0         # time to the next look decision
 var _look_wanted := false         # last decision: near the camera and watches the ball
 var _catch_wanted := false        # last decision: a pass is coming down near this athlete
+var exchange_point := Vector3.INF # #556: world point the hands reach for in a handoff/pitch (ball_exchange.gd); INF = none
 ## Replay flags (replay.gd F_* bits: dive, lying, block, catch, fair catch) while a replay drives this view
 ## (main._render_replay), else -1 (sync() resets it). A replay moves the view along recorded
 ## positions; the live athlete's state (a block still engaged at the whistle, lying on the
@@ -216,6 +217,7 @@ func _ready() -> void:
 		skel.add_child(pose)
 		stumble = StumblePose.new()
 		skel.add_child(stumble)   # after pose: modifiers run in child order
+		skel.add_child(preload("res://src/game/art/hand_floor.gd").new(self))   # last: no hands in the turf (#457)
 		stumble_rag = StumbleRagdoll.new(self)
 		# Pin the ball after the clip and pose modifier have run, so it never trails the hand.
 		skel.skeleton_updated.connect(_pin_ball)
@@ -536,14 +538,15 @@ func _near_catch_point() -> bool:
 ## Catch pose (#246): ready stance as the pass comes in, hands to the ball as it closes.
 func _update_catch(delta: float, can_reach: bool, dive_reach: bool) -> void:
 	var chest := global_position + Vector3.UP * (CATCH_HEIGHT + jump_pose.lift())   # in a jump the chest rides up (#361)
-	var catching: bool = (replay_flags & Replay.F_CATCH) != 0 and look_node != null if replay_flags >= 0 \
+	var exchanging := exchange_point != Vector3.INF   # a handoff or pitch (#556): the hands go to its point
+	var catching: bool = exchanging or ((replay_flags & Replay.F_CATCH) != 0 and look_node != null if replay_flags >= 0 \
 		else _catch_wanted and can_reach and _pass_in_air() \
-		and look_node.global_position.distance_to(chest) < CATCH_LEAD * world.ball.velocity.length()
+		and look_node.global_position.distance_to(chest) < CATCH_LEAD * world.ball.velocity.length())
 	if catching:
 		# Diving (#360): the reach frame and twist follow the dive. Fresh catch: no blend in.
-		var dive := 1.0 if (dive_reach if replay_flags < 0 else (replay_flags & Replay.F_DIVING) != 0) else 0.0
+		var dive := 1.0 if not exchanging and (dive_reach if replay_flags < 0 else (replay_flags & Replay.F_DIVING) != 0) else 0.0
 		pose.catch_dive = dive if pose.catch_weight <= 0.0 else lerpf(pose.catch_dive, dive, 1.0 - exp(-CARRY_K * delta))
-		var ball := look_node.global_position
+		var ball := exchange_point if exchanging else look_node.global_position
 		pose.catch_target = _skel.global_transform.affine_inverse() * ball
 		pose.catch_reach = clampf((REACH_FAR - ball.distance_to(chest)) / (REACH_FAR - REACH_NEAR), 0.0, 1.0)
 	elif pose.catch_weight <= 0.0:
@@ -553,12 +556,14 @@ func _update_catch(delta: float, can_reach: bool, dive_reach: bool) -> void:
 		pose.catch_weight = 0.0
 
 func _pin_ball() -> void:
-	if ball_node == null or not is_instance_valid(ball_node):
-		return   # only the carrier pays for this (per-frame work is change-driven)
+	var held := ball_node != null and is_instance_valid(ball_node)
+	if not held and exchange_point == Vector3.INF:
+		return   # only the carrier (or a hand in a handoff, #556) pays for this (per-frame work is change-driven)
 	var xf := _skel.global_transform * ball_local(_skel)
 	_ball_xf = Transform3D(xf.basis.orthonormalized(), xf.origin)
 	_ball_xf_ok = true
-	ball_node.global_transform = _ball_xf
+	if held:
+		ball_node.global_transform = _ball_xf
 
 func _role_name() -> String:
 	var r := int(athlete.role)
@@ -572,6 +577,12 @@ func sync() -> void:
 	# interpolated from the targets) fed the view's own facing into the next target and shook it (#422).
 	var yaw := _want_yaw if _has_pose else rotation.y
 	var to_foe := _to_foe()
+	# The snap's tick and a jump to a new spot take the sim's facing at once: a snap from the
+	# huddle lines everyone up and snaps in one tick, so a player standing still would keep (or
+	# slowly turn from) facing the huddle's middle. Without a huddle it is the facing he had.
+	var jumped: bool = (world != null and int(world.phase) == 1 and _phase == 0) \
+		or (_has_pose and Vector3(athlete.position.x, 0, -athlete.position.y).distance_to(_cur_pos) > TELEPORT_DIST)
+	var turn_now := false
 	if athlete.blocking:
 		yaw = atan2(-athlete.facing.x, athlete.facing.y)
 	elif _release_t > 0.0 and _throw_aim:
@@ -580,10 +591,11 @@ func sync() -> void:
 		yaw = atan2(-to_foe.x, to_foe.y)   # a block faces its opponent, even while driven back
 	elif athlete.speed() > 0.1:
 		yaw = atan2(-athlete.velocity.x, athlete.velocity.y)
-	elif athlete.facing.length() > 0.1 and world != null and int(world.phase) == 0:
+	elif athlete.facing.length() > 0.1 and world != null and (int(world.phase) == 0 or jumped):
 		yaw = atan2(-athlete.facing.x, athlete.facing.y)
+		turn_now = jumped and int(world.phase) != 0
 	_want_yaw = yaw
-	place(Vector3(athlete.position.x, 0, -athlete.position.y), yaw)
+	place(Vector3(athlete.position.x, 0, -athlete.position.y), yaw, not turn_now)
 	var rn := _role_name()
 	if rn != _role:
 		_role = rn

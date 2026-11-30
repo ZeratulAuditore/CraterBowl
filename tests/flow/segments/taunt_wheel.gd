@@ -11,6 +11,7 @@ func setup() -> void:
 	main.ai.defense_enabled = false
 	main.pov_enabled = true
 	main.mouse_captured_override = true
+	main.play_picker_open = false   # Q: pre-snap mouse-look needs the play-call menu closed (it owns the mouse while open)
 
 func steps() -> Array:
 	return [

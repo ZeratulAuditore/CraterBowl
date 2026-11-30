@@ -6,6 +6,7 @@ const Routes := preload("res://src/sim/routes.gd")
 const Tick := preload("res://src/sim/tick.gd")
 const World := preload("res://src/sim/world.gd")
 const DefensivePlaybook := preload("res://src/sim/defensive_playbook.gd")
+const Playbook := preload("res://src/sim/playbook.gd")
 const DIVE_FLAG := 1
 const GROUND_FLAG := 2
 const LOCK_FLAG := 4
@@ -22,6 +23,9 @@ const ENGAGED_SHIFT := 16       # per-athlete team int bits 16-19: block partner
 const ENGAGED_MASK := 15         # shortcut: partner ids up to 14 (7v7 has 14 athletes), widen the field if rosters grow
 const PASS_THROWN_FLAG := 1   # pass flags, separate from athlete flags
 const CROSSED_LOS_FLAG := 2
+const HUDDLE_FLAG := 8         # the offense is in its huddle (src/sim/huddle.gd); 4 stays unassigned
+const HUDDLE_TWINS_FLAG := 16  # ... and will line up in Twins Right (positions in the ring can't say)
+const DEF_HUDDLE_FLAG := 32    # the defense is in its huddle
 const STUMBLE_TIER_SHIFT := 6  # flags bits 6-7: Athlete.Stumble tier (#389)
 const TEAM_STUMBLE_SHIFT := 8  # team int bits 8-13: stumble ticks left (exact, so prediction matches;
 const TEAM_STUMBLE_MASK := 63  # the flags have no room left). Clients never read the team.
@@ -56,7 +60,10 @@ static func encode_snapshot(m, tick: int, acks: Dictionary = {}) -> Dictionary:
 			| (_ticks(ath.burst_t, BURST_MASK) << BURST_SHIFT) | (LinePlay.quantize_leverage(ath.leverage) << LEVERAGE_SHIFT)])
 		moves.append_array([ath.move_charge, ath.move_t])
 	var b = w.ball
-	var pass_flags := (PASS_THROWN_FLAG if w.forward_pass_thrown else 0) | (CROSSED_LOS_FLAG if w.ball_crossed_los else 0)
+	var pass_flags := (PASS_THROWN_FLAG if w.forward_pass_thrown else 0) | (CROSSED_LOS_FLAG if w.ball_crossed_los else 0) \
+		| (HUDDLE_FLAG if w.huddle == w.Huddle.IN else 0) \
+		| (HUDDLE_TWINS_FLAG if w.huddle == w.Huddle.IN and w.offensive_formation() == w.Formation.TWINS_RIGHT else 0) \
+		| (DEF_HUDDLE_FLAG if w.def_huddle == w.Huddle.IN else 0)
 	var snap := {
 		"k": "snap", "t": tick, "ph": w.phase, "off": w.offense_team, "los": w.los_y, "pf": pass_flags, "pt": w.last_possession,
 		"a": a, "r": r, "moves": moves,
@@ -66,14 +73,27 @@ static func encode_snapshot(m, tick: int, acks: Dictionary = {}) -> Dictionary:
 		"c": PackedFloat32Array([m.clock.half, m.clock.remaining, m.clock.play_clock,
 			1.0 if m.clock.final else 0.0, m.clock.quarter, m.clock.quarter_length]),
 		"to": PackedInt32Array(m.clock.timeouts),
-		"ms": m.state, "tp": m.try_points, "ack": acks, "pl": w.play_name, "rt": _routes_array(w),
-		"dc": w.defensive_call, "rf": w.run_flipped, "hc": w.handoff_cooldown,
+		# A custom call (playbooks) is just "*" here: the call itself reached clients once, as a
+		# reliable "custom_call" event (World.wire_calls). Snapshots sit at the 1400-byte budget.
+		"ms": m.state, "tp": m.try_points, "ack": acks, "rt": _routes_array(w),
+		"pl": CUSTOM_CALL if not w.custom_play.is_empty() else w.play_name,
+		"dc": CUSTOM_CALL if not w.custom_defense.is_empty() else w.defensive_call,
+		"rf": w.run_flipped, "hc": w.handoff_cooldown,
 		"kp": w.kick_play, "kk": w.kicked, "tw": m.toss_winner,
 		"cs": PackedFloat32Array([w.streak, w.hold_t]),
 	}
 	if w.fair_catch_id >= 0:
 		snap["fc"] = w.fair_catch_id   # only while signaled: snapshots sit near the 1400-byte budget
 	return snap
+
+const CUSTOM_CALL := "*"   # "pl"/"dc" value while a custom playbook call is in effect
+
+## A client's copy of the host's custom calls, from a "custom_call" event (World.emit_custom_call).
+static func receive_custom_call(w, d: Dictionary) -> void:
+	if d.has("o"):
+		w.wire_calls["o"] = Playbook.sanitize_play(d["o"], "offense")
+	if d.has("d"):
+		w.wire_calls["d"] = Playbook.sanitize_play(d["d"], "defense")
 
 static func _routes_array(w) -> PackedInt32Array:
 	var out := PackedInt32Array()
@@ -92,7 +112,7 @@ static func valid_snapshot(s: Dictionary, athletes: int) -> bool:
 	var pass_flags = s.get("pf")
 	if not _finite_number(s.get("los")) or not (pass_flags is int):
 		return false
-	if pass_flags & ~(PASS_THROWN_FLAG | CROSSED_LOS_FLAG):
+	if pass_flags & ~(PASS_THROWN_FLAG | CROSSED_LOS_FLAG | HUDDLE_FLAG | HUDDLE_TWINS_FLAG | DEF_HUDDLE_FLAG):
 		return false
 	if not _float_fields(s.get("a"), athletes * 7) or not _float_fields(s.get("b"), 8):
 		return false
@@ -160,6 +180,9 @@ static func apply_snapshot(m, s: Dictionary) -> void:
 	var pass_flags: int = s["pf"]
 	w.forward_pass_thrown = (pass_flags & PASS_THROWN_FLAG) != 0
 	w.ball_crossed_los = (pass_flags & CROSSED_LOS_FLAG) != 0
+	w.huddle = w.Huddle.IN if pass_flags & HUDDLE_FLAG else w.Huddle.NONE
+	w.huddle_formation = w.Formation.TWINS_RIGHT if pass_flags & HUDDLE_TWINS_FLAG else w.Formation.BALANCED
+	w.def_huddle = w.Huddle.IN if pass_flags & DEF_HUDDLE_FLAG else w.Huddle.NONE
 	w.last_possession = s.get("pt", w.offense_team)
 	var a: PackedFloat32Array = s["a"]
 	var r: PackedInt32Array = s["r"]
@@ -193,8 +216,13 @@ static func apply_snapshot(m, s: Dictionary) -> void:
 		m.clock.timeouts = Array(s["to"])
 	m.state = s["ms"]
 	m.try_points = s["tp"]
-	w.play_name = str(s.get("pl", w.play_name))
-	w.defensive_call = s.get("dc", "")
+	var pl := str(s.get("pl", w.play_name))
+	var cp: Dictionary = w.wire_calls.get("o", {})
+	w.custom_play = cp if pl == CUSTOM_CALL else {}
+	w.play_name = str(cp.get("name", "Custom play")) if pl == CUSTOM_CALL else pl
+	var dc := str(s.get("dc", ""))
+	w.custom_defense = w.wire_calls.get("d", {}) if dc == CUSTOM_CALL else {}
+	w.defensive_call = "" if dc == CUSTOM_CALL else dc
 	w.run_flipped = s.get("rf", false)
 	w.handoff_cooldown = s.get("hc", 0.0)
 	w.kick_play = str(s.get("kp", ""))
@@ -209,6 +237,11 @@ static func apply_snapshot(m, s: Dictionary) -> void:
 	for i in rt.size():
 		if rt[i] >= 0 and rt[i] < Routes.ROUTE_NAMES.size():
 			w.route_of[i] = Routes.ROUTE_NAMES[rt[i]]
+	if w.custom_play.get("kind") == "pass":   # drawn routes (rt -1) from the call as sent, flips included
+		for slot in w.custom_play.routes:
+			var rec = w.athlete_at_slot(w.offense_team, slot)
+			if rec != null and rec.id < rt.size() and rt[rec.id] < 0:
+				w.route_of[rec.id] = w.custom_play.routes[slot]
 
 ## Seconds left on a timer as whole ticks for the wire: at least 1 while it runs, capped to the field.
 static func _ticks(t: float, cap: int) -> int:
@@ -281,7 +314,7 @@ static func sanitize_action(act) -> Dictionary:
 	if not is_action(act):
 		return {}
 	match act.get("a", ""):
-		"snap", "tackle", "recall_call", "flip_play", "handoff", "timeout":
+		"snap", "tackle", "recall_call", "flip_play", "handoff", "pitch", "timeout":
 			return {"a": act["a"]}
 		"dash", "spin":
 			if act["a"] == "spin" and act.has("s"):   # Q / E: spin left (-1) / right (+1) of facing
@@ -334,6 +367,9 @@ static func sanitize_action(act) -> Dictionary:
 		"route":
 			var r = act.get("r", "")
 			return {"a": "route", "r": r} if r is String and Routes.ROUTES.has(r) else {}
+		"cplay", "cdefense":   # a play from the caller's custom playbook, validated field by field
+			var d := Playbook.sanitize_play(act.get("d"), "offense" if act["a"] == "cplay" else "defense")
+			return {} if d.is_empty() else {"a": act["a"], "d": d, "h": _flag(act, "h")}
 	return {}
 
 ## Authoritative: perform `action` on behalf of `athlete_id`. Returns success.
@@ -372,6 +408,8 @@ static func apply_action(m, athlete_id: int, action) -> bool:
 			return w.emote(athlete_id, act["e"])
 		"handoff":
 			return w.handoff(athlete_id)
+		"pitch":
+			return w.pitch(athlete_id)
 		"timeout":
 			return m.call_timeout(ath.team)
 		"try":
@@ -379,28 +417,38 @@ static func apply_action(m, athlete_id: int, action) -> bool:
 		"kick":
 			return w.kick(athlete_id, act["t"], act["p"])
 		"kick_call":
-			return ath.team == w.offense_team and m.call_kick(act["k"])
+			return ath.team == w.offense_team and m.call_kick(act["k"]) and _break(w)
 		"toss":
 			return m.choose_toss(ath.team, act["c"])
 		"play":
-			return ath.team == w.offense_team and w.phase == w.Phase.PRESNAP and w.call_play(act["p"])
+			return ath.team == w.offense_team and w.phase == w.Phase.PRESNAP and w.call_play(act["p"]) and _break(w)
 		"formation":
 			return w.choose_formation(ath, act["f"])
 		"recall_call":
-			return w.recall_call(ath.team)
+			return w.recall_call(ath.team) and (_break(w) if ath.team == w.offense_team else _break_defense(w))
 		"flip_play":
 			return ath.team == w.offense_team and w.flip_play()
 		"defense":
-			return ath.team != w.offense_team and w.call_defense(act["p"])
+			return ath.team != w.offense_team and w.call_defense(act["p"]) and _break_defense(w)
 		"route":
 			return w.phase == w.Phase.PRESNAP and w.set_route(athlete_id, act["r"])
+		"cplay":   # "h": the playbook's automatic first call (playbook_caller.gd) keeps the huddle
+			return ath.team == w.offense_team and w.kick_play != "kickoff" and w.call_custom_play(act["d"]) \
+				and (act["h"] or _break(w))
+		"cdefense":
+			return ath.team != w.offense_team and w.call_custom_defense(act["d"]) and (act["h"] or _break_defense(w))
 	return false
+
+## A play call by a player breaks the offense's huddle (src/sim/huddle.gd). Always true.
+static func _break(w) -> bool:
+	w.break_huddle()
+	return true
 
 # ---- version handshake (#165) ----
 ## Wire/sim compatibility version. Bump it in the same PR as any change to the wire format
 ## (message keys or fields, snapshot layout, action shapes) or to sim rules a host and client
 ## must agree on (src/sim). Rule and reasons: docs/design/netcode.md "Version handshake".
-const VERSION := 19
+const VERSION := 21
 const VERSION_FILE := "res://VERSION"
 const VERSION_FLAG := "--protocol-version="   # debug: pretend to be another version (net_test.sh)
 
@@ -441,3 +489,8 @@ static func host_version_refusal(theirs, ours: int = local_version()) -> String:
 	if theirs < ours:
 		return "This server runs an older Crater Bowl (server is v%d, you have v%d)" % [theirs, ours]
 	return "Update Crater Bowl to play online (server is v%d, you have v%d)" % [theirs, ours]
+
+## A defensive call by a player breaks the defense's huddle. Always true.
+static func _break_defense(w) -> bool:
+	w.break_defense_huddle()
+	return true

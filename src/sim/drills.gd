@@ -14,11 +14,11 @@ const Athlete := preload("res://src/sim/athlete.gd")
 const Routes := preload("res://src/sim/routes.gd")
 const T := preload("res://src/sim/tuning.gd")
 const R := Athlete.Role
-const KINDS := ["passing", "catching", "tackling", "blocking", "field", "hub", "scrimmage"]
+const KINDS := ["passing", "catching", "tackling", "blocking", "field", "hub", "scrimmage", "plays"]
 ## The three stations reachable from the training ground (portal order, left to right).
 const STATIONS := ["blocking", "field", "catching"]
 const TITLES := {"hub": "TRAINING GROUND", "blocking": "BLOCKING", "catching": "CATCHING",
-	"field": "PRACTICE FIELD", "passing": "PASSING", "tackling": "TACKLING", "scrimmage": "SCRIMMAGE"}
+	"field": "PRACTICE FIELD", "passing": "PASSING", "tackling": "TACKLING", "scrimmage": "SCRIMMAGE", "plays": "PLAY PRACTICE"}
 const REP_PAUSE := 1.2
 const TACKLE_TIMEOUT := 6.0
 const LOS := 30.0
@@ -137,7 +137,7 @@ func build(world, k: String) -> int:
 				_rushers.append(world.add_two_way(1, R.OL, cx + dx, R.DL, cx + dx).id)
 		"field", "hub":
 			me = world.add_two_way(0, R.QB, cx, R.LB, cx).id
-		"scrimmage":
+		"scrimmage", "plays":
 			return -1   # caller builds a full roster
 	return me
 
@@ -449,8 +449,8 @@ func title() -> String:
 ## One-line drill status (scorebug + legacy text HUD).
 func label() -> String:
 	match kind:
-		"scrimmage":
-			return "PRACTICE: Scrimmage vs bots (no clock)"
+		"scrimmage": return "PRACTICE: Scrimmage vs bots (no clock)"
+		"plays": return "PLAY PRACTICE"   # #544, run by components/play_practice.gd
 		"hub":
 			return "FREE ROAM"
 		"blocking":
