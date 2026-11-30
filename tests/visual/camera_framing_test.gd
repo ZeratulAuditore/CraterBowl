@@ -75,6 +75,7 @@ func _run() -> void:
 	# Dead ball after a sack (frame 240 in the issue): POV on, QB driven back and tackled.
 	_new_play(0, 30.0)
 	game.pov_enabled = true
+	await _line_up()   # called and set on the line first, as a down goes (src/sim/huddle.gd)
 	await _settle()
 	_snap()
 	for i in 120:   # the shotgun snap is in the air for a moment

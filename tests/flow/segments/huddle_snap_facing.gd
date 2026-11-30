@@ -21,7 +21,7 @@ func steps() -> Array:
 			check(w.huddle == w.Huddle.IN and absf(angle_difference(view.rotation.y, inward)) < 0.05, "the QB's view faces into the huddle")
 			flow._key(KEY_SPACE)
 			check(w.phase == w.Phase.LIVE and w.huddle == w.Huddle.NONE, "Space snaps straight from the huddle")],
-		[40, func():   # he turns at the view's usual rate (player.gd TURN_K): settled well within 0.6 s
+		[6, func():   # at once: lined up on the snap's tick, not turning around afterwards
 			var qb = main.world.get_athlete(main.my_id)
 			var view = main.views[main.my_id]
 			var sim := atan2(-qb.facing.x, qb.facing.y)
