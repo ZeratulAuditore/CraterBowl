@@ -164,10 +164,12 @@ var fd_marker: MeshInstance3D
 const GameContext := preload("res://src/game/game_context.gd")
 const RouteArt := preload("res://src/game/components/route_art.gd")
 const PlaybookCaller := preload("res://src/game/components/playbook_caller.gd")
+const Sfx := preload("res://src/game/components/sfx.gd")
 var ctx = GameContext.new(self)
 var components: Array = []
 var route_art: RouteArt
 var playbooks: PlaybookCaller   # your custom playbooks in this match (the play-call menu reads them)
+var sfx: Sfx   # in-match sound cues (#543)
 var route_mesh: ImmediateMesh:   # tests read the route art's mesh
 	get: return route_art.mesh
 var input_override = null   # tests/bots: Vector2 replaces keyboard movement
@@ -249,6 +251,7 @@ func _ready() -> void:
 		open_replay(str(args["replay"]))
 	route_art = add_component(RouteArt.new())
 	playbooks = add_component(PlaybookCaller.new())
+	sfx = add_component(Sfx.new())
 	for v in views:
 		v.sync()
 	camera = Camera3D.new()
