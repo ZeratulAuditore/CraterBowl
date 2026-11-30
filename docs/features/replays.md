@@ -62,6 +62,10 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 ### What is recorded
 - 30 frames per second (`Replay.FRAME_EVERY` = every 2nd 60 Hz tick): phase, ball x/y/z, and each athlete's
   x/y plus a flags value. Facing, score and HUD state are not recorded.
+- The phase value also holds the ball (#557), in higher bits: its state, its holder, and whether a passer has it in
+  both hands (`Replay.ball_state`). A replayed carrier holds the ball in the same pose as live. A replayed pass points
+  along its flight and spirals at the replay's speed. `Replay.flight_trail` reads its trail from the frames, so the
+  trail is right after a pause, a seek or a step back. The landing marker is for live play only.
 - Flags (`Replay.F_*` bits) drive the replayed view's clips and poses (`player.gd` `_choose_replay_anim`), never the live sim:
   - 1 diving, 2 grounded: the dive and lying clips
   - 4 pushing in a block (engaged, below `PUSH_MAX_SPEED` in the sim): the upper-body push, and a backpedal when driven back (#374)
@@ -76,9 +80,10 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - yards (end spot minus LOS, clamped to the goal lines; the offense always attacks +y)
   - a summary, a highlight flag, and the clock/down context
   Label: `Play 7 (Q2 1:12, 3rd & 4 at OWN 30): TOUCHDOWN: pass for 31 yd`.
-- File: zstd-compressed Godot `store_var` of `{version: 4, meta: {size, mode}, plays, frames}`. Loading never decodes objects.
-  Version 3 only adds flag bits 4, 8 and 16 in the same float, and version 4 the stumble bits; the frame layout is
-  unchanged. Older files load with those bits off (no push, reach, signal or stumble). Version-1 files still load; their plays have no tags, so they have no highlights.
+- File: zstd-compressed Godot `store_var` of `{version: 5, meta: {size, mode}, plays, frames}`. Loading never decodes objects.
+  Version 3 only adds flag bits 4, 8 and 16 in the same float, version 4 the stumble bits, and version 5 the
+  ball bits in the phase value. The frame layout is unchanged. Older files load with those bits off (no push, reach,
+  signal or stumble; before version 5 nobody holds the ball, so it's drawn at its recorded spot). Version-1 files still load; their plays have no tags, so they have no highlights.
 
 ## Design decisions
 - Playback is view-only: views read interpolated replay frames, and the sim is never rewound, so replay can't desync a match.
@@ -124,6 +129,9 @@ post-game overview or the command line. Online skip votes, a free camera and cli
     lean from the V instant replay's flags alone)
   - `tests/visual/replay_poses_test.gd`: a staged block, catch and fair catch, recorded and replayed: captures
     `replay-block-push`, `replay-catch-reach`, `replay-fair-catch`
+  - `tests/test_replay.gd` also covers the recorded holder, two-hand hold, flight direction and trail, and v4 files;
+    `tests/visual/replay_ball_test.gd` compares each hold with live and checks the pass: captures `replay-carry-live`,
+    `replay-carry`, `replay-passer-live`, `replay-passer`, `replay-pass-flight`
   - `tests/visual/replay_arms_test.gd`: replayed views run, not the live sim's clips
   - `tests/game_flow.gd` (real keys): V replay, auto highlight after a TD, overlay, camera, frame-step, skip,
     no re-trigger, widgets restored, final whistle ends an auto highlight, the reel at FINAL with postgame waiting
