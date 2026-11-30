@@ -158,7 +158,15 @@ and on your branch, side by side. Two commands produce and publish them:
 
 # 3. Publish after opening the PR (pushes orphan branch pr-evidence/<PR#>, prints the table):
 ./scripts/pr_evidence.sh 123 "$OUT" menu_online presnap_0060      # names or globs; default all
+#    From a fork without push access to bpenwell/CraterBowl, push to your fork instead:
+EVIDENCE_REMOTE=myfork ./scripts/pr_evidence.sh 123 "$OUT"         # links point at your fork's repo
 ```
+
+`pr_evidence.sh` pushes to `EVIDENCE_REMOTE` (default `origin`) and builds the image links from
+that remote's GitHub URL (`REPO=owner/name` overrides). If the push is rejected it exits 1 and
+prints `EVIDENCE FAIL` with no table: before #256 it swallowed a fork's 403 and printed
+`EVIDENCE OK` with links that 404. `bash tests/pr_evidence_test.sh` exercises a rejected push, a
+fork push and a re-run against local bare repos (offline, no Godot).
 
 Paste the printed `| What changed | Before | After |` table under `### Testing`, then open the PR
 page and check that every image displays.
