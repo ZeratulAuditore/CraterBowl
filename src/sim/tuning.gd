@@ -46,6 +46,7 @@ const HUDDLE_DEPTH := 7.0       # the offense huddles this far behind the ball (
 const HUDDLE_JOG_SPEED := 8.0   # yd/s breaking the huddle to the line (a 7v7 wideout: ~2.4 s)
 const HUDDLE_BREAK_MAX := 5.0   # s: anyone not set by then (bodies in the way) is placed on his spot
 const AI_HUDDLE_TIME := 1.2     # a bot offense huddles this long before it calls the play
+const DEF_HUDDLE_TIME := 6.0    # s a defense may keep its huddle once the offense breaks (#542), then it breaks on its call
 const RUN_BLOCK_LANE_WEIGHT := 0.55
 
 # Passing

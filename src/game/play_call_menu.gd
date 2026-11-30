@@ -44,6 +44,7 @@ var _main               # set on refresh; cards call its do_action
 var _side := ""
 var _plays: Array = []  # the plays behind the first cards
 var _shown_key := 0     # what the cards show now (plays, side, filter, page, formation)
+var _huddled := false   # my team was in its huddle last refresh (a break without our pick closes the menu)
 
 func _init() -> void:
 	name = "PlayPicker"
@@ -139,7 +140,8 @@ func _add_card() -> void:
 			var act: Dictionary = b.get_meta("action")
 			_main.do_action(act)
 			if act["a"] != "flip_play":
-				_main.play_picker_open = false)   # the call is in: the menu goes (Q brings it back to audible)
+				_main.play_picker_open = false   # the call is in: the menu goes (Q brings it back to audible)
+				_huddled = false)   # our pick broke the huddle: a Q right after it keeps the menu up
 	var d := PlayDiagram.new()
 	d.name = "Diagram"
 	d.position = Vector2(5, 5)
@@ -207,6 +209,11 @@ func refresh(main, final: bool) -> void:
 		next_b.hide()
 		page_l.hide()
 		return
+	var me = w.get_athlete(main.my_id)
+	var huddled: bool = me != null and (w.huddle if me.team == w.offense_team else w.def_huddle) == World.Huddle.IN
+	if _huddled and not huddled and w.phase == w.Phase.PRESNAP:
+		main.play_picker_open = false   # #542: the huddle broke without our pick (the defense's time ran out)
+	_huddled = huddled
 	visible = not final and w.phase == w.Phase.PRESNAP and w.kick_play != "kickoff" and main.play_picker_open \
 		and not main.scoreboard_held and not main.replay_active
 	if not visible:

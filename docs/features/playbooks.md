@@ -53,12 +53,18 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
   calls are picked. Your team's route art already shows the call from the line. **Picking a call breaks your
   team's huddle**: everyone jogs to his spot at `HUDDLE_JOG_SPEED` (8 yd/s; a 7v7 wideout takes about 2.4 s).
   - Offense: a card, Repeat last or a kick call. The QB's formation pick keeps them in and moves their spots.
-  - Defense: a defensive call; or the offense breaking (they line up as the offense comes out); or, for a bot
-    defense, `AI_HUDDLE_TIME` (1.2 s). A bot offense also huddles 1.2 s, then calls and breaks.
+  - Defense with a human on it: only its own call (#542). The offense breaking doesn't break it: once the
+    offense is out the defense has `DEF_HUDDLE_TIME` (6 s) to pick, then breaks on the call in effect and an
+    open menu closes. A bot defense breaks with the offense (it lines up as the offense comes out), or after
+    `AI_HUDDLE_TIME` (1.2 s). A bot offense also huddles 1.2 s, then calls and breaks.
+  - **A defensive call lines the defense up in that call's formation**: its custom spots, Base for built-in
+    calls and Base plays. In the huddle that moves their spots; on the line it moves them (#542).
   - A defender can't roam (Space ×2) in the huddle; once his team breaks he may roam from where he is instead of
     jogging out.
-  - **Space snaps at any time**: from a huddle or mid-jog everyone is placed on the line first, so the snapped
-    play is the same as one from a set line (`tests/test_huddle.gd`).
+  - **Space snaps at any time, except on a human defense still picking**: once the offense is out, a snap waits
+    for the defense's huddle to break (at most 6 s), and a bot offense also waits for it to be set. Otherwise,
+    from a huddle or mid-jog, everyone is placed on the line first, so the snapped play is the same as one from
+    a set line (`tests/test_huddle.gd`).
 - **Picking a call closes the menu**; **Q** brings it back to audible (Flip play keeps it open). While it is up
   **the mouse belongs to the menu**: it isn't captured, moving it doesn't aim the QB's pre-snap view or turn the
   camera, and a click on the field never starts a throw (middle-drag still orbits and the wheel still zooms).
@@ -126,7 +132,16 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
   on the line first: the snapped state is identical to a down without a huddle (a 10-minute bots-vs-bots match
   samples the same live positions every 0.5 s with and without it, at every size, 2026-11-30). The huddle is a
   `Match.huddles` switch that `main.gd` turns on in real matches; bare
-  `Match` (unit tests, simulations) lines up as before.
+  `Match` (unit tests, simulations) lines up as before. The one exception (#542) is a defense still in its
+  huddle after the offense broke: that snap waits. Otherwise a bot offense snapping on its 5 s clock left a human
+  defense about 4 s, and a human QB could snap before the defense had picked.
+- **The defense first broke with the offense** (#530: "they line up as the offense comes out"). That left a
+  human defense no huddle against a bot offense, which breaks at 1.2 s (#542). Now a defense a human calls
+  (`World.defense_picks`, set each pre-snap tick by `AI.presnap_tick` from the human list) breaks on its own
+  call, and the 6 s cap keeps it from stalling the game. A bot defense still breaks inside `break_huddle`.
+  Tried first: every defense keeps its huddle and a bot defense breaks on the AI's next tick. That
+  refused a QB's Space in the same tick as his pick (`tests/flow/segments/playbook_call.gd`), and online a
+  play and a snap arriving in one batch.
 - **A down set up while still huddled first hands every facing back.** Without it the ring's inward facing leaked
   into the next lineup (a QB facing his own end zone, and a tackle that became a fumble in
   `tests/flow/segments/tackle_getup.gd`). Likewise an athlete view takes the sim's facing on the snap's tick
@@ -156,7 +171,8 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
   `tests/flow/segments/playbook_call.gd` (real keys: the first-play call, RUN tab, a card, Space, G pitches),
   `tests/flow/segments/huddle_play_call.gd` (the huddle, the mouse on the menu, a card breaks it, Q, Space),
   `tests/visual/play_call_menu_test.gd` (`play-menu-*`), `tests/visual/playbook_editor_test.gd` (`playbook-editor-*`,
-  `bots-playbook-pickers`), `tests/visual/huddle_test.gd` (`huddle-play-call`, `huddle-break`, `huddle-lined-up`).
+  `bots-playbook-pickers`), `tests/visual/huddle_test.gd` (`huddle-play-call`, `huddle-break`, `huddle-lined-up`,
+  `huddle-defense-picking`).
 
 ## Open issues
 - #10 C09 Offense depth: formations, audibles, hot routes, pre-snap motion

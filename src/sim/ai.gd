@@ -32,6 +32,8 @@ func presnap_tick(world, human_ids: Array, dt: float, down: int = 1, distance: f
 		return
 	_presnap_t += dt
 	var humans_on_offense := not offense_is_bot(world, human_ids)
+	world.defense_picks = human_ids.any(   # #542: a human defense keeps its huddle until its call
+		func(id): return world.get_athlete(id) != null and world.get_athlete(id).team != world.offense_team)
 	var qb = world.find_role(world.offense_team, Athlete.Role.QB)
 	if world.kick_play == "kickoff":
 		if not humans_on_offense and not snaps_on_clock and _presnap_t >= T.AI_SNAP_DELAY:
@@ -48,8 +50,7 @@ func presnap_tick(world, human_ids: Array, dt: float, down: int = 1, distance: f
 		_calls += 1
 		_presnap_called = true
 		world.break_huddle()   # the call is in: to the line
-	if world.def_huddle == World.Huddle.IN and _presnap_t >= T.AI_HUDDLE_TIME and not human_ids.any(
-			func(id): return world.get_athlete(id) != null and world.get_athlete(id).team != world.offense_team):
+	if world.def_huddle == World.Huddle.IN and _presnap_t >= T.AI_HUDDLE_TIME and not world.defense_picks:
 		world.break_defense_huddle()   # a bot defense has its call (Match suggests it): to the line
 	if not humans_on_offense and not snaps_on_clock and _presnap_t >= snap_delay:
 		world.snap()
@@ -69,7 +70,7 @@ static func huddle_seconds(world, snap_delay: float) -> float:
 ## A bot offense's snap. Kickoffs vary depth so some are returnable and some go for touchbacks.
 func snap(world) -> bool:
 	if world.kick_play != "kickoff":
-		return world.snap()
+		return world.def_huddle == World.Huddle.NONE and world.snap()   # #542: a late defensive call still gets set
 	var qb = world.find_role(world.offense_team, Athlete.Role.QB)
 	if qb == null or not world.ball.is_held_by(qb.id):
 		return false

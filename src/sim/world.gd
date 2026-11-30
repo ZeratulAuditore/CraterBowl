@@ -60,7 +60,8 @@ var huddle := 0           # Huddle.NONE / IN / BREAK: the offense huddling befor
 var def_huddle := 0       # the same for the defense
 var lineup := {}          # in the huddle: athlete id -> [spot on the line, facing] (host only)
 var huddle_formation := 0 # client only: the formation the huddling offense will line up in (snapshot)
-var huddle_t := {}        # team -> s since its huddle broke
+var huddle_t := {}        # team -> s since its huddle broke ("wait": s the defense has been picking since the offense broke)
+var defense_picks := false # #542: a human calls the defense, so it keeps its huddle until its call (host; AI.presnap_tick sets it)
 var last_offensive_calls := ["", ""]
 var last_defensive_calls := ["", ""]
 var route_of := {}      # athlete_id -> route name (eligible offense receivers)
@@ -410,10 +411,12 @@ func set_spot(a: Athlete, p: Vector2) -> void:
 func gather_huddle() -> void:
 	Huddle.gather(self)
 
-## The offense breaks; the defense breaks with it (they line up as the offense comes out).
+## The offense breaks. A bot defense lines up as it comes out; a defense a human calls keeps its
+## huddle until its own call (#542, huddle.gd).
 func break_huddle() -> void:
 	Huddle.break_up(self, offense_team)
-	Huddle.break_up(self, 1 - offense_team)
+	if not defense_picks:
+		Huddle.break_up(self, 1 - offense_team)
 
 func break_defense_huddle() -> void:
 	Huddle.break_up(self, 1 - offense_team)
@@ -558,6 +561,7 @@ func call_defense(id: String) -> bool:
 		return false
 	defensive_call = id
 	custom_defense = {}
+	_align_defense({})
 	return true
 
 ## A defense from a custom playbook (validated by Playbook.sanitize_play).
@@ -566,10 +570,17 @@ func call_custom_defense(def) -> bool:
 	if phase != Phase.PRESNAP or is_chaos() or call.is_empty():
 		return false
 	custom_defense = call
-	if call.has("spots"):
-		_apply_spots(1 - offense_team, call.spots)
+	_align_defense(call.get("spots", {}))
 	emit_custom_call("d")
 	return true
+
+## #542: a call lines the defense up in its formation (custom spots, Base for everyone else), so a
+## call from another formation always moves them. A defender out of his stance roams where he is;
+## kick downs keep their return alignment.
+func _align_defense(spots: Dictionary) -> void:
+	for a in athletes:
+		if a.team != offense_team and kick_play.is_empty() and (a.set_lock or lineup.has(a.id)):
+			set_spot(a, alignment(a, 0, spots))
 
 ## Custom calls reach clients once, as a reliable "custom_call" event (main relays world events),
 ## not in snapshots (they sit at their byte budget; protocol.gd marks a custom call with "*").
@@ -816,6 +827,8 @@ func start_live_with(id: int) -> void:
 func snap() -> bool:
 	if phase != Phase.PRESNAP:
 		return false
+	if huddle != Huddle.IN and def_huddle == Huddle.IN:
+		return false   # #542: the offense is out, the defense still gets its call (at most DEF_HUDDLE_TIME)
 	if huddle != Huddle.NONE or def_huddle != Huddle.NONE:
 		Huddle.line_up_now(self)   # a snap from the huddle lines everyone up first
 	if kick_play == "kickoff":
@@ -1049,8 +1062,8 @@ func step(inputs: Dictionary, dt: float) -> void:
 	if phase != Phase.DEAD:
 		_resolve_collisions()
 	if phase == Phase.PRESNAP:
-		if huddle == Huddle.BREAK or def_huddle == Huddle.BREAK:
-			Huddle.step(self, dt)   # breaking the huddle: jog to the line
+		if huddle != Huddle.NONE or def_huddle != Huddle.NONE:
+			Huddle.step(self, dt)   # breaking the huddle: jog to the line (and the defense's call clock)
 		for a in athletes:
 			enforce_neutral_zone(a)
 	_step_snap(dt)
