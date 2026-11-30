@@ -14,6 +14,7 @@ const M := LinePlay.Height.MID
 const H := LinePlay.Height.HIGH
 const SIDES := [LinePlay.Side.MIDDLE, LinePlay.Side.LEFT, LinePlay.Side.RIGHT]
 const O := LinePlay.Outcome
+const RUN := "Inside Zone"   # a run call
 
 ## Height results that don't depend on side: [blocker, rusher] -> outcome. Equal heights go to sides.
 const BY_HEIGHT := {
@@ -79,7 +80,8 @@ func test_read_is_deterministic() -> void:
 var events: Array = []
 
 ## A C with the ball's QB behind, a bot OL facing a DL 0.9 yd in front: the next step engages.
-func _pair_world() -> World:
+## `play` is the call: the default pass call blocks ANCHOR, RUN (a run call) blocks DRIVE (#520).
+func _pair_world(play := "Verticals") -> World:
 	events.clear()
 	var w := World.new()
 	w.add_athlete(0, Athlete.Role.C, Vector2(26, 20))
@@ -87,6 +89,7 @@ func _pair_world() -> World:
 	w.add_athlete(0, Athlete.Role.OL, Vector2(40, 24.6))
 	w.add_athlete(1, Athlete.Role.DL, Vector2(40, 25.5))
 	w.setup_formation(25.0)
+	w.play_name = play   # no RB to hand to, so set the call directly (call_play needs one)
 	w.athletes[2].position = Vector2(40, 24.6)
 	w.athletes[3].position = Vector2(40, 25.5)
 	w.event.connect(func(n, d): events.append([n, d]))
@@ -101,8 +104,8 @@ func _read_event() -> Dictionary:
 	return {}
 
 ## One engage tick. ol / dl inputs; `dl_moving` gives the DL a run-up velocity along his dir.
-func _contact(ol_in: Dictionary, dl_in: Dictionary, dl_jump := false) -> World:
-	var w := _pair_world()
+func _contact(ol_in: Dictionary, dl_in: Dictionary, dl_jump := false, play := "Verticals") -> World:
+	var w := _pair_world(play)
 	var dl: Athlete = w.athletes[3]
 	if dl_in.has("dir"):
 		dl.velocity = dl_in["dir"] * 5.0
@@ -132,7 +135,7 @@ func test_blocker_win_grabs_with_leverage() -> void:
 	assert_near(dl.leverage, T.READ_WIN_LEVERAGE, 0.0001, "winner starts +0.4")
 
 func test_chop_knocks_the_rusher_down() -> void:
-	var w := _contact({"low": true}, {"dir": Vector2(0, -1)})
+	var w := _contact({"low": true}, {"dir": Vector2(0, -1)}, false, RUN)   # chops need a run call (#520)
 	var dl: Athlete = w.athletes[3]
 	assert_eq(_read_event().get("outcome"), O.CHOP, "LOW beats MID")
 	assert_eq(dl.engaged_with, -1, "no engagement")
@@ -149,7 +152,7 @@ func test_flip_catches_a_jumper() -> void:
 	assert_true(not dl.is_jumping(), "knocked out of the air")
 
 func test_hurdle_frees_the_rusher_and_grounds_the_blocker() -> void:
-	var w := _contact({"low": true}, {"dir": Vector2(0, -1)}, true)
+	var w := _contact({"low": true}, {"dir": Vector2(0, -1)}, true, RUN)
 	var ol: Athlete = w.athletes[2]
 	var dl: Athlete = w.athletes[3]
 	assert_eq(_read_event().get("outcome"), O.HURDLE, "HIGH over a chop")
@@ -210,8 +213,8 @@ func test_read_and_burst_ride_the_snapshot() -> void:
 # ---- #519 leverage bar ----
 
 ## A human OL holding Grab ties a standing DL: engaged, bar at 0.
-func _engaged() -> World:
-	var w := _pair_world()
+func _engaged(play := "Verticals") -> World:
+	var w := _pair_world(play)
 	w.step({2: _grab(Vector2.ZERO)}, DT)
 	assert_eq(w.athletes[3].engaged_with, 2, "engaged on a tie")
 	return w
@@ -285,9 +288,9 @@ func test_unmirrored_jukes_shed_with_a_burst() -> void:
 func test_hold_timeout_is_a_neutral_release() -> void:
 	var w := _engaged()
 	var d: Athlete = w.athletes[3]
-	for i in roundi(T.BLOCK_HOLD / DT) + 2:
+	for i in roundi(LinePlay.hold(w.block_mode()) / DT) + 2:
 		w.step({2: _grab(Vector2.ZERO)}, DT)
-	assert_eq(d.engaged_with, -1, "released at BLOCK_HOLD")
+	assert_eq(d.engaged_with, -1, "released at the hold (ANCHOR on a pass call)")
 	assert_true(_has_event("shed") and not _has_event("pancake") and not _has_event("leverage_shed"), "neutral release")
 	assert_eq(d.leverage, 0.0, "nobody moved the bar")
 	assert_eq(d.burst_t, 0.0, "no burst on a timeout")
@@ -320,3 +323,87 @@ func test_leverage_rides_the_snapshot() -> void:
 	assert_eq(copy.last_read, O.SLIP, "read bits untouched")
 	assert_true(copy.burst_t > 0.45, "burst bits untouched")
 	assert_eq(copy.engaged_with, 2, "partner bits untouched")
+
+# ---- #520 run (DRIVE) vs pass (ANCHOR) block modes ----
+
+func test_block_mode_from_the_play_call() -> void:
+	var D := LinePlay.Mode.DRIVE
+	var A := LinePlay.Mode.ANCHOR
+	assert_eq(_pair_world().block_mode(), A, "pass call: ANCHOR")
+	assert_eq(_pair_world(RUN).block_mode(), D, "run call: DRIVE")
+	assert_eq(_pair_world("Outside Sweep").block_mode(), D, "every run call drives")
+	var w := _pair_world(RUN)
+	w.kick_play = "punt"
+	assert_eq(w.block_mode(), A, "kick: ANCHOR")
+	w = _pair_world(RUN)
+	w.ball.hold(3)   # the defense has the ball: a return
+	assert_eq(w.block_mode(), A, "return: ANCHOR")
+	w = _pair_world(RUN)
+	w.set_ruleset("chaosball")
+	assert_eq(w.block_mode(), A, "Chaosball: ANCHOR")
+
+func test_mode_table() -> void:
+	var D := LinePlay.Mode.DRIVE
+	var A := LinePlay.Mode.ANCHOR
+	assert_eq([LinePlay.hold(D), LinePlay.hold(A)], [1.2, 1.8], "hold: DRIVE 1.2 s, ANCHOR 1.8 s")
+	assert_eq([LinePlay.drive(D), LinePlay.drive(A)], [0.8, T.BLOCK_DRIVE], "drive: 0.8 on a run block")
+	assert_eq([LinePlay.bar_bias(D), LinePlay.bar_bias(A)], [0.15, 0.0], "bar bias: +0.15/s DRIVE, none ANCHOR")
+	var b := Athlete.new(0, 0, Athlete.Role.OL, Vector2(40, 24.6))
+	var d := Athlete.new(1, 1, Athlete.Role.DL, Vector2(40, 25.5))
+	assert_near(LinePlay.slide(b, d, D, 1.0).y, 0.6, 0.0001, "DRIVE: rusher driven back 0.6 yd/s")
+	assert_near(LinePlay.slide(b, d, A, 1.0).y, -0.3, 0.0001, "ANCHOR: blocker gives ground 0.3 yd/s")
+
+func test_hold_follows_the_mode() -> void:
+	for play in [RUN, "Verticals"]:
+		var w := _engaged(play)
+		var hold := LinePlay.hold(w.block_mode())
+		var released := -1.0
+		for i in roundi(2.0 / DT):
+			w.step({2: _grab(Vector2.ZERO)}, DT)
+			if w.athletes[3].engaged_with < 0:
+				released = (i + 1) * DT
+				break
+		assert_near(released, hold, 2.5 * DT, "%s releases at %.1f s (got %.2f)" % [play, hold, released])
+
+func test_drive_pushes_the_rusher_back_and_anchor_gives_ground() -> void:
+	var moved := {}
+	for play in [RUN, "Verticals"]:
+		var w := _engaged(play)
+		var y0: float = w.athletes[3].position.y
+		var b0: float = w.athletes[2].position.y
+		for i in 30:
+			w.step({2: _grab(Vector2.ZERO)}, DT)
+		assert_eq(w.athletes[3].engaged_with, 2, "%s: still engaged" % play)
+		moved[play] = w.athletes[3].position.y - y0
+		assert_near(w.athletes[2].position.y - b0, moved[play], 0.05, "%s: the pair moves together" % play)
+	assert_near(moved[RUN], 0.3, 0.05, "DRIVE: rusher driven back ~0.6 yd/s (%.2f in 0.5 s)" % moved[RUN])
+	assert_near(moved["Verticals"], -0.15, 0.05, "ANCHOR: blocker gives ~0.3 yd/s (%.2f in 0.5 s)" % moved["Verticals"])
+
+func test_drive_takes_more_of_the_rushers_step() -> void:
+	# A rusher pushing across a set blocker (one steady side, so one juke at most) keeps 20% of
+	# his step on a run block and 30% on a pass block; the slide runs along the axis, not across it.
+	var across := {}
+	for play in [RUN, "Verticals"]:
+		var w := _engaged(play)
+		var x0: float = w.athletes[3].position.x
+		for i in 15:
+			w.step({2: _grab(Vector2.ZERO), 3: {"dir": Vector2(1, 0)}}, DT)
+		across[play] = w.athletes[3].position.x - x0
+	assert_true(across[RUN] > 0.0 and across[RUN] < across["Verticals"] * 0.85,
+		"DRIVE holds him tighter: %.3f vs %.3f yd" % [across[RUN], across["Verticals"]])
+
+func test_chop_only_on_a_run_call() -> void:
+	var run := _contact({"low": true}, {"dir": Vector2(0, -1)}, false, RUN)
+	assert_eq(_read_event().get("outcome"), O.CHOP, "DRIVE: LOW chops")
+	assert_true(run.athletes[3].is_grounded(), "rusher down")
+	var pass_ := _contact({"low": true}, {"dir": Vector2(0, -1)})
+	assert_eq(_read_event().get("outcome"), O.TIE, "ANCHOR: LOW reads as MID")
+	assert_eq(pass_.athletes[3].engaged_with, 2, "a tie grabs instead")
+
+func test_drive_drifts_the_bar_toward_the_pancake() -> void:
+	for play in [RUN, "Verticals"]:
+		var w := _engaged(play)
+		for i in 60:
+			w.step({2: _grab(Vector2.ZERO)}, DT)
+		var want := T.DRIVE_BAR_BIAS if play == RUN else 0.0
+		assert_near(w.athletes[3].leverage, want, 0.01, "%s: bar after 1 s with no jukes" % play)

@@ -367,6 +367,10 @@ func available_plays() -> Array:
 func is_run_play() -> bool:
 	return Routes.RUN_PLAYS.has(play_name)
 
+## Run (DRIVE) or pass (ANCHOR) blocking from the play call (#520); kicks, returns, Chaosball: ANCHOR.
+func block_mode() -> int:
+	return LinePlay.mode_for(is_run_play() and kick_play.is_empty() and not is_chaos() and possession_team() == offense_team)
+
 func call_play(name: String) -> bool:
 	if not available_plays().has(name):
 		return false
@@ -888,6 +892,7 @@ func _can_be_blocked(d: Athlete) -> bool:
 func _step_blocks(prev: Array, inputs: Dictionary, dt: float) -> void:
 	for a in athletes:
 		a.immune_t = maxf(0.0, a.immune_t - dt)
+	var mode := block_mode()   # run / pass blocking (#520)
 	# Form new engagements
 	for b in athletes:
 		if not _can_block(b) or (is_human_input(inputs.get(b.id, {})) and not b.blocking):
@@ -904,7 +909,7 @@ func _step_blocks(prev: Array, inputs: Dictionary, dt: float) -> void:
 			var heading_in: bool = d_spd < T.ENGAGE_FOE_MOVING or d.velocity.dot(-dir) >= T.ENGAGE_FOE_HEADING_DOT * d_spd
 			if to.length() <= T.ENGAGE_DIST and b.facing.dot(dir) >= T.ENGAGE_FACING_DOT and heading_in:
 				# Contact read (#518): only a won or tied read grabs; the rest hit and part.
-				var read := LinePlay.read_pair(b, d, inputs.get(b.id, {}), inputs.get(d.id, {}))
+				var read := LinePlay.read_pair(b, d, inputs.get(b.id, {}), inputs.get(d.id, {}), mode)
 				event.emit("read", {"blocker": b.id, "defender": d.id, "outcome": read})
 				if not LinePlay.apply(read, b, d):
 					break
@@ -921,13 +926,13 @@ func _step_blocks(prev: Array, inputs: Dictionary, dt: float) -> void:
 			continue
 		var b := get_athlete(d.engaged_with)
 		d.engage_t += dt
-		if d.engage_t >= T.BLOCK_HOLD or b == null or not b.can_act() or ball.is_held_by(b.id):
+		if d.engage_t >= LinePlay.hold(mode) or b == null or not b.can_act() or ball.is_held_by(b.id):
 			_release_block(d, b)
 			continue
 		if b.blocking and prev[b.id].distance_to(d.position) > T.ENGAGE_DIST + 0.12:
 			_release_block(d, b)
 			continue
-		var bar := LinePlay.struggle(b, d, inputs.get(b.id, {}), inputs.get(d.id, {}), dt)   # leverage bar (#519)
+		var bar := LinePlay.struggle(b, d, inputs.get(b.id, {}), inputs.get(d.id, {}), dt, LinePlay.bar_bias(mode))   # leverage bar (#519)
 		if bar != LinePlay.Bar.HOLD:
 			if bar == LinePlay.Bar.SHED:
 				_release_block(d, b)
@@ -936,8 +941,10 @@ func _step_blocks(prev: Array, inputs: Dictionary, dt: float) -> void:
 			continue
 		var d_delta: Vector2 = d.position - prev[d.id]
 		var b_delta: Vector2 = b.position - prev[b.id]
-		d.position = field.clamp_playable(prev[d.id] + d_delta.lerp(b_delta, T.BLOCK_DRIVE))
-		d.velocity = d.velocity.lerp(b.velocity, T.BLOCK_DRIVE)
+		var slide := LinePlay.slide(b, d, mode, dt)
+		d.position = field.clamp_playable(prev[d.id] + d_delta.lerp(b_delta, LinePlay.drive(mode)) + slide)
+		b.position = field.clamp_playable(b.position + slide)
+		d.velocity = d.velocity.lerp(b.velocity, LinePlay.drive(mode))
 
 func _release_block(d: Athlete, b: Athlete) -> void:
 	d.engaged_with = -1
