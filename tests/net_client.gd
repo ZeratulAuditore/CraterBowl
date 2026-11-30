@@ -58,6 +58,10 @@ var called_run := false
 var sent_hot := false       # #347: remote QB pressed H then F on Slants
 var saw_hot := false        # the host's snapshot names the hot receiver on OUT
 var hot_cleared := false    # the audible to Inside Zone cleared it on the client
+var sent_custom := false
+var custom_seen := false   # a drawn custom play went to the host and came back (custom_call event + "*" snapshots)
+const NET_BOOK := {"id": "pb1", "name": "Net Book", "side": "offense", "size": 5, "plays": [
+	{"name": "Net Drawn", "kind": "pass", "formation": 1, "routes": {1: [Vector2(0, 6), Vector2(5, 9)], 2: "GO"}}]}
 var snapped_run := false
 var sent_handoff := false
 var handoff_to := -1
@@ -291,6 +295,7 @@ func _physics_process(_dt: float) -> bool:
 		check(saw_twins, "remote QB's Twins Right choice returns in the host lineup")
 		check(requested_slants and called_run, "remote QB audibles from Slants to Inside Zone in the play picker")
 		check(saw_hot and hot_cleared, "remote QB's H/F hot route returns in host snapshots and the audible clears it (#347)")
+		check(custom_seen, "remote QB calls a drawn play from a custom playbook; the host's custom_call event and \"*\" snapshots bring it back")
 		check(remote_handoff_confirmed, "client QB hands off through G and sees the host's RB possession")
 		check(remote_handoff_confirmed and main.controlled_id == aid, "online QB keeps the same athlete after the handoff")
 		check(sent_grounding_throw and got_grounding_flag, "online J throw receives the host's grounding flag")
@@ -349,7 +354,14 @@ func _test_remote_handoff() -> void:
 			sent_hot = true
 		elif sent_hot and not saw_hot:
 			saw_hot = w.hot_route_id == w.receivers_in_order()[0].id and w.route_of.get(w.hot_route_id) == "OUT"
-		elif saw_hot and not called_run and w.play_name == "Slants":
+		elif saw_hot and not custom_seen and (w.play_name == "Slants" or not main.playbooks.books["offense"].is_empty()):
+			if main.playbooks.books["offense"].is_empty():
+				main.playbooks.use_book("offense", NET_BOOK)
+			elif not sent_custom:
+				sent_custom = _press_play_card("Net Drawn")
+			elif w.play_name == "Net Drawn" and not w.custom_play.is_empty() and w.route_of.values().any(func(r): return r is PackedVector2Array):
+				custom_seen = true
+		elif not called_run and custom_seen:
 			called_run = _press_play_card("Inside Zone")
 	if called_run and w.play_name == "Inside Zone" and w.hot_route_id == -1:
 		hot_cleared = true
@@ -365,6 +377,9 @@ func _test_remote_handoff() -> void:
 
 func _press_play_card(name: String) -> bool:
 	var overlay = main.pres.overlay
+	if not overlay.picker.visible and main.world.phase == 0 and not main.play_picker_open:
+		_key(KEY_Q)   # a call closes the menu: reopen it to audible (shows next frame)
+		return false
 	if overlay.picker.visible:
 		for button in overlay.picker_grid.get_children():
 			if button.visible and button.text == name:

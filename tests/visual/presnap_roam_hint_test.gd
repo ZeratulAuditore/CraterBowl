@@ -20,6 +20,7 @@ func _run() -> void:
 	var pill = game.pres.overlay.status_l
 
 	game.series.start(1, 30.0)
+	_line_up(game)
 	game.set_controlled(game.my_id)
 	var me = w.get_athlete(game.my_id)
 	check(me.role != game.Athlete.Role.DL and me.set_lock, "human defender (%s) lines up set" % me.role)
@@ -31,6 +32,7 @@ func _run() -> void:
 	_space(game)
 	check(not me.set_lock and game.roamed_once, "double-tap roams")
 	game.series.start(1, 30.0)
+	_line_up(game)
 	game.set_controlled(game.my_id)
 	await _settle(game)
 	check(w.get_athlete(game.my_id).set_lock, "next play: set again")
@@ -54,3 +56,11 @@ func _settle(game) -> void:
 	game.cam_yaw = game._camera_target_yaw()
 	game.camera_follow = game.player.global_position
 	game._update_camera(DT)
+
+## The huddles (src/sim/huddle.gd): call it and let both teams jog out until they're set.
+func _line_up(game) -> void:
+	game.world.break_huddle()
+	for i in 400:
+		if game.world.huddle == game.world.Huddle.NONE and game.world.def_huddle == game.world.Huddle.NONE:
+			break
+		game.world.step({}, 1.0 / 60.0)

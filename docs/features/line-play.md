@@ -51,6 +51,8 @@ holding right mouse (a "shield"). Rushers beat blocks by waiting out the hold or
 ### Run blocking (bots)
 - On a run call each C/OL is assigned, at the snap, the defender closest to a landmark shaded `RUN_BLOCK_LANE_WEIGHT`
   (55%) from the blocker toward the called lane, within 8 yd, one defender per blocker. Pre-snap art shows these pairs.
+- Custom plays give each C/OL his own job instead: pass protect, drive (straight, left, right) or pull left/right
+  (step back, run behind the line to the hole, lead-block through it). See [playbooks.md](playbooks.md#what-custom-jobs-do-on-the-field).
 
 ### Blocking zone (#253)
 - C and OL may not be more than 5 yd (`BLOCK_ZONE_DEPTH`) past the line when a pass is thrown, or it's
@@ -68,15 +70,17 @@ holding right mouse (a "shield"). Rushers beat blocks by waiting out the hold or
 - A bot QB drifts away from any rusher within 4 yd (never past the LOS) and throws early under `AI_QB_PRESSURE` (3 yd).
 
 ## Design decisions
-- Sim circles plus engagement pairs over Godot physics (non-deterministic) or a rock-paper-scissors minigame
-  (that is #15).
+- Sim circles plus engagement pairs over Godot physics (non-deterministic). The earlier "no rock-paper-scissors
+  minigame" call is superseded by Line Play 2.0 ([design](../design/line-play-v2.md), #15). It keeps the
+  engagement pairs and adds a read at contact, resolved from live inputs rather than a blind pre-snap pick. Until
+  #517-#523 ship, the shield below is what plays.
 - A timed shed plus immunity makes a block buy a fixed, readable amount of time.
 - The world clears engagement pairs as it enters DEAD, so every play-ending path releases them before
   the ruling reaches the view. This cleanup does not award a shed.
 - The beaten-blocker cooldown is longer than the defender's immunity because a lone C could re-block one LB forever.
 - Receivers don't auto-block during a pass play, so they run routes instead of locking onto the nearest defender.
 - Bot linemen hold the zone edge in `AI.think` after every other decision (`_respect_blocking_zone`) rather than inside
-  `_protect`/`_approach_block`, so one clamp covers pass protection, run blocking and holding a block.
+  `protect`/`approach_block`, so one clamp covers pass protection, run blocking and holding a block.
 - Human shield and spin/dash shedding came with the live-controls rework (commit `ec09b1e`); before that blocking was
   automatic for everyone.
 
@@ -84,7 +88,7 @@ holding right mouse (a "shield"). Rushers beat blocks by waiting out the hold or
 - `src/sim/world.gd` — `_can_block`, `_can_be_blocked`, `_step_blocks`, `_release_block`, `_resolve_collisions`,
   `protection_target`, `run_block_assignments`, `evade`.
 - `src/sim/player_motion.gd` — shield speed and frozen facing. `src/sim/athlete.gd` — `blocking`, engagement fields.
-- `src/sim/ai.gd` — `_protect`, `_approach_block`, `_pursue`, `_qb_pocket`, `_respect_blocking_zone` (#253).
+- `src/sim/ai.gd` — `_respect_blocking_zone` (#253). `src/sim/ai_steer.gd` — `protect`, `approach_block`, `pursue`, `qb_pocket`.
 - `src/game/main.gd` — right-mouse shield input, `World.HUMAN` flag on local and peer inputs, protection/run-block art.
 - Tests: `tests/test_blocking.gd`, `tests/test_live_controls.gd` (shield, spin shed), `tests/test_run_game.gd`
   (run-block targets), `tests/test_training.gd` (blocking station), `tests/visual/peer_human_block_test.gd`

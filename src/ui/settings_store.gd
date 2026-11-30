@@ -27,6 +27,7 @@ var matchmaker := DEFAULT_MM     # host[:port]
 var upnp := true                 # try to open the port on the router when hosting
 var bindings := {}               # action -> keycode overrides (see controls.gd)
 var camera_zoom := CameraZoom.DEFAULT   # mouse-wheel follow-camera zoom (#140), MIN..MAX
+var playbook_pick := {}         # "offense7" -> custom playbook id (src/ui/playbook_store.gd); missing = Default
 
 func load_file(path: String = DEFAULT_PATH) -> void:
 	var cf := ConfigFile.new()
@@ -51,6 +52,12 @@ func load_file(path: String = DEFAULT_PATH) -> void:
 		matchmaker = DEFAULT_MM
 	upnp = bool(cf.get_value("online", "upnp", upnp))
 	camera_zoom = CameraZoom.clamp_zoom(float(cf.get_value("camera", "zoom", camera_zoom)))
+	var pick = cf.get_value("playbooks", "pick", {})
+	playbook_pick = {}
+	if pick is Dictionary:
+		for k in pick:
+			if k is String and pick[k] is String:
+				playbook_pick[k] = pick[k]
 	var b = cf.get_value("controls", "bindings", {})
 	bindings = b if b is Dictionary else {}
 	# Files without a version predate #138's Gridiron key layout.
@@ -69,6 +76,7 @@ func save(path: String = DEFAULT_PATH) -> bool:
 	cf.set_value("online", "matchmaker", matchmaker)
 	cf.set_value("online", "upnp", upnp)
 	cf.set_value("camera", "zoom", camera_zoom)
+	cf.set_value("playbooks", "pick", playbook_pick)
 	cf.set_value("controls", "bindings", bindings)
 	cf.set_value("controls", "bindings_version", Controls.BINDINGS_VERSION)
 	return cf.save(path) == OK
