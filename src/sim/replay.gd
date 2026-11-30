@@ -24,12 +24,16 @@ const KICK_ENDS := {"field_goal": "", "touchback": "touchback", "kick_out_of_bou
 const BIG_PLAY_YARDS := 20.0     # gains (or losses) this long are highlights
 const SLOWMO_TAIL := int(2.0 * FPS)  # frames (2 s) of slow motion at the end of a highlight clip
 const SLOWMO_SPEED := 0.35
+## File format version save() stamps. Bump it when the file layout or a field's meaning changes:
+## load_file refuses a file stamped higher, which a newer build wrote and this one may misread (#382).
+const VERSION := 4
 
 var frames: Array = []           # Array[PackedFloat32Array]
 ## [{start, end, label, summary, highlight, yards, los, off, kind, tags, context}]. Files from
 ## before B04 only have start/end/label, so readers use .get() with defaults.
 var plays: Array = []
 var meta := {}
+var load_error := ""             # why the last load_file failed, for the player ("" after a load)
 var context := ""                # prefix for the next play's label (e.g. "Q2 3rd & 4"); set by the game
 var _tick := 0
 var _open := -1                  # index into plays of the play in progress
@@ -290,15 +294,22 @@ func save(path: String) -> bool:
 	var f := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
 	if f == null:
 		return false
-	f.store_var({"version": 4, "meta": meta, "plays": plays, "frames": frames})
+	f.store_var({"version": VERSION, "meta": meta, "plays": plays, "frames": frames})
 	return true
 
+## False (state untouched, load_error says why) for an unreadable file or one from a newer build.
 func load_file(path: String) -> bool:
+	load_error = ""
 	var f := FileAccess.open_compressed(path, FileAccess.READ, FileAccess.COMPRESSION_ZSTD)
 	if f == null:
+		load_error = "Couldn't open the replay %s." % path.get_file()
 		return false
 	var d = f.get_var(false)   # never decode objects
-	if not (d is Dictionary) or not (d.get("frames") is Array):
+	if not (d is Dictionary) or not (d.get("frames") is Array) or not (d.get("version", 1) is int):
+		load_error = "%s isn't a Crater Bowl replay." % path.get_file()
+		return false
+	load_error = version_problem(d.get("version", 1))
+	if load_error != "":
 		return false
 	frames = d["frames"]
 	plays = d.get("plays", [])
@@ -308,3 +319,10 @@ func load_file(path: String) -> bool:
 	slowmo_from = -1.0
 	reel = []
 	return true
+
+## Why this build can't play a file stamped `version`, or "" when it can. Files saved before the
+## stamp existed have no version key and count as version 1.
+static func version_problem(version: int) -> String:
+	if version > VERSION:
+		return "This replay is from a newer version of Crater Bowl (replay v%d, this build reads up to v%d). Update the game to watch it." % [version, VERSION]
+	return ""

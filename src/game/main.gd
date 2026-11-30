@@ -1824,7 +1824,7 @@ func stop_replay() -> void:
 func open_replay(path: String) -> bool:
 	var r := Replay.new()
 	if not r.load_file(path):
-		print("REPLAY load failed: %s" % path)
+		print("REPLAY load failed: %s: %s" % [path, r.load_error])
 		return false
 	configure(int(r.meta.get("size", 7)), "", str(r.meta.get("mode", "classic")))
 	replay = r
