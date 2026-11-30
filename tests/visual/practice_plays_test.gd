@@ -1,8 +1,10 @@
 extends "res://tests/visual/harness.gd"
-## Playbook practice (#544, src/game/components/play_practice.gd): the practice HUD (the
-## line-of-scrimmage bar top left, the play-call menu with the practiced playbook top right) after
-## real clicks move the line to the opponent 40 and call a custom play; then EDIT PLAYBOOK opens
-## the editor on that playbook and play over the paused field, and BACK TO PRACTICE closes it.
+## Playbook practice (#544, src/game/components/play_practice.gd): the PRACTICE button on menu →
+## PLAYBOOKS, clicked for real, launches the game in practice with the playbook open in the editor.
+## Then the practice HUD (the line-of-scrimmage bar top left, the play-call menu with the practiced
+## playbook top right) after real clicks move the line to the opponent 40 and call a custom play;
+## EDIT PLAYBOOK opens the editor on that playbook and play over the paused field, and BACK TO
+## PRACTICE closes it.
 
 const Store := preload("res://src/ui/playbook_store.gd")
 
@@ -21,14 +23,35 @@ func _initialize() -> void:
 func _run() -> void:
 	check(Store.save_books([_book()]), "a saved 7v7 offense playbook")
 	var launch = root.get_node("Launch")
-	var game = preload("res://scenes/main.tscn").instantiate()
-	root.add_child(game)
-	current_scene = game
+	launch.settings.player_name = "Ace"
+	launch.settings.upnp = false
+	var menu = preload("res://scenes/menu.tscn").instantiate()
+	menu.set_meta("force_menu", true)
+	root.add_child(menu)
+	current_scene = menu
+	for i in 3:
+		await process_frame
+	menu.show_screen("playbooks")
+	for i in 2:
+		await process_frame
+	var practice: Button = menu.content.find_child("PracticePlays", true, false)
+	check(practice != null and practice.text == "PRACTICE" and menu.content.get_node("PlaybookEditor").book.get("name") == "Red Zone",
+		"PLAYBOOKS shows PRACTICE above the editor, Red Zone open")
+	await capture("playbooks-practice-button")
+	_click(practice)   # Launch.start_game: the game scene boots with these options as its args
+	var game = null
+	for i in 120:
+		await process_frame
+		if current_scene != null and current_scene != menu and current_scene.get("drill") != null:
+			game = current_scene
+			break
+	check(game != null and launch.options.get("practice") == "plays" and launch.options.get("book") == "pb1",
+		"PRACTICE launches play practice with Red Zone %s" % str(launch.options))
+	if game == null:
+		finish()
+		return
 	game.set_physics_process(false)
 	game.set_process(false)
-	launch.options = {"book": "pb1"}   # what menu → PLAYBOOKS → PRACTICE passes (main merges it into its args)
-	game.start_practice("plays", 7)
-	launch.options = {}
 	await _settle(game)
 	var bar = game.play_practice.bar
 	check(game.drill.kind == "plays" and game.pres.overlay.picker.book_l.text == "RED ZONE", "practicing Red Zone")

@@ -194,7 +194,7 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
   `tests/flow/segments/huddle_play_call.gd` (the huddle, the mouse on the menu, a card breaks it, Q, Space),
   `tests/flow/segments/practice_plays.gd` (PLAYBOOKS → PRACTICE, the line bar, a rep and its reset, edit, save, re-run),
   `tests/visual/play_call_menu_test.gd` (`play-menu-*`), `tests/visual/playbook_editor_test.gd` (`playbook-editor-*`,
-  `bots-playbook-pickers`), `tests/visual/practice_plays_test.gd` (`practice-plays-hud`, `practice-plays-editor`),
+  `bots-playbook-pickers`), `tests/visual/practice_plays_test.gd` (`playbooks-practice-button`, `practice-plays-hud`, `practice-plays-editor`),
   `tests/visual/huddle_test.gd` (`huddle-play-call`, `huddle-break`, `huddle-lined-up`,
   `huddle-defense-picking`).
 
