@@ -82,7 +82,8 @@ catch rules). There is one difficulty level. A player who disconnects frees thei
   incompletions unchanged (88 / 25 / 67): it matters against throws over a defender who hasn't turned, mostly human ones.
 
 ## Code and tests
-- `src/sim/ai.gd` — all bot inputs, play calling, QB reads, coverage, pursuit.
+- `src/sim/ai.gd` — all bot inputs, play calling, QB reads, coverage.
+  `src/sim/ai_steer.gd` — stateless steering it calls: arrive, pursue (and dive), spy, run the ball, escort, block (#410).
 - `src/sim/defensive_playbook.gd` — call catalog and `suggest`.
 - `src/sim/world.gd` — `man_assignments`, `defense_assignment`, `protection_target`, `run_block_assignments`.
 - `src/sim/roster.gd` — slot ownership; `src/game/main.gd` — `_step_authoritative` (snap delay, AI tick).

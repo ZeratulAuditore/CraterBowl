@@ -20,6 +20,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Run CI setup regression tests
         run: bash tests/ci_setup_test.sh
+      - name: Check PR evidence publishing (#256)
+        run: bash tests/pr_evidence_test.sh
       - name: Install Godot 4.3 and software renderer
         run: |
           bash scripts/install_ci_renderer.sh

@@ -40,6 +40,7 @@ func _run() -> void:
 
 	# Defense: one Space press keeps the stance, a double-tap breaks it.
 	game.series.start(1, 30.0)
+	_line_up(game)
 	game.set_controlled(game.my_id)
 	var me = w.get_athlete(game.my_id)
 	check(me.role != game.Athlete.Role.DL and me.set_lock, "human defender (%s) lines up set" % me.role)
@@ -105,3 +106,11 @@ func _evidence() -> Label:
 	label.add_theme_constant_override("outline_size", 6)
 	layer.add_child(label)
 	return label
+
+## The huddles (src/sim/huddle.gd): call it and let both teams jog out until they're set.
+func _line_up(game) -> void:
+	game.world.break_huddle()
+	for i in 400:
+		if game.world.huddle == game.world.Huddle.NONE and game.world.def_huddle == game.world.Huddle.NONE:
+			break
+		game.world.step({}, 1.0 / 60.0)

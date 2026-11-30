@@ -217,7 +217,7 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
   modified sudden death (an opening field goal gives the other team a possession: one more state and one more rule
   to learn). The OT kickoff goes to the opening kicker instead of a second coin toss, so there is no second toss
   cutscene and host and clients agree from state they already have. A tie after OT stands rather than playing more
-  periods, so a lobby always finishes. The new match state bumped `Protocol.VERSION` 16 to 17.
+  periods, so a lobby always finishes. The new match state bumped `Protocol.VERSION` to 20.
 - The bots' end-of-half prevent defense (Deep Zone) keys off the time left in the **half**
   (`Clock.half_remaining()`), so it still comes at the end of Q2/Q4, not at the end of every quarter.
 - The rear strip is near-certain so fumbles stay readable: don't sprint with a defender closing from behind.

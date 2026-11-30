@@ -11,9 +11,7 @@ const Routes := preload("res://src/sim/routes.gd")
 const World := preload("res://src/sim/world.gd")
 const DefensivePlaybook := preload("res://src/sim/defensive_playbook.gd")
 const Penalties := preload("res://src/sim/penalties.gd")
-## Picker buttons, built once (#169): the longest list either side shows. Offense with a run
-## back: passes + runs + Repeat last/Flip play; defense: calls + Repeat last.
-var PICKER_POOL := maxi(Routes.PLAY_NAMES.size() + Routes.RUN_NAMES.size() + 2, DefensivePlaybook.CALLS.size() + 1)
+const PlayCallMenu := preload("res://src/game/play_call_menu.gd")
 const Teams := preload("res://src/sim/teams.gd")
 const TeamLogos := preload("res://src/game/art/team_logos.gd")
 const TimeoutMeter := preload("res://src/game/timeout_meter.gd")
@@ -59,15 +57,12 @@ var mode_l: Label
 var spot_l: Label
 var field_strip: Control
 var field_marks := Vector2(-1, -1)
-var picker: PanelContainer
+var picker: PanelContainer   # the play-call menu (src/game/play_call_menu.gd); fields below forward into it
 var picker_title: Label
 var coaching_text: Label
 var picker_grid: GridContainer
 var route_select: OptionButton
 var formation_select: OptionButton
-var picker_side := -1
-var picker_calls: Array = []
-var _picker_main   # set on refresh; pooled buttons call its do_action
 var scoreboard: PanelContainer
 var scoreboard_label: Label
 var me_panel: PanelContainer
@@ -246,81 +241,22 @@ func _divider() -> ColorRect:
 	return d
 
 func _build_picker() -> void:
-	picker = PanelContainer.new()
-	picker.name = "PlayPicker"
-	var pst := _box(NAVY, 8, ACCENT.darkened(0.5), 1)
-	pst.content_margin_left = 12
-	pst.content_margin_right = 12
-	pst.content_margin_top = 10
-	pst.content_margin_bottom = 12
-	picker.add_theme_stylebox_override("panel", pst)
-	# Menu theme (fonts, button states, selected call) instead of Godot's default widgets.
-	picker.theme = _picker_theme()
+	picker = PlayCallMenu.new()
 	# Pinned top-right, over the sky: the old center-right spot covered the near receiver.
 	picker.set_anchors_preset(Control.PRESET_TOP_RIGHT)
 	picker.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 	picker.grow_vertical = Control.GROW_DIRECTION_END
-	picker.position = Vector2(-16, 16)
+	# A zero-size box at the corner that grows left and down to fit (it is built with its cards).
+	picker.offset_left = -16
+	picker.offset_right = -16
+	picker.offset_top = 16
+	picker.offset_bottom = 16
 	root.add_child(picker)
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 6)
-	picker.add_child(column)
-	picker_title = _label(17, ACCENT)
-	column.add_child(picker_title)
-	coaching_text = _label(16)
-	column.add_child(coaching_text)
-	formation_select = OptionButton.new()
-	formation_select.focus_mode = Control.FOCUS_NONE
-	for formation in World.FORMATION_NAMES:
-		formation_select.add_item("Formation · " + formation)
-	formation_select.item_selected.connect(func(index: int):
-		if _picker_main != null:
-			_picker_main.do_action({"a": "formation", "f": index}))
-	formation_select.hide()
-	column.add_child(formation_select)
-	picker_grid = GridContainer.new()
-	picker_grid.columns = 2
-	picker_grid.add_theme_constant_override("h_separation", 6)
-	picker_grid.add_theme_constant_override("v_separation", 6)
-	column.add_child(picker_grid)
-	# Built up front so the node count never changes mid-match (perf.sh's leak check, #169).
-	for i in PICKER_POOL:
-		_add_picker_button()
-	route_select = OptionButton.new()
-	route_select.focus_mode = Control.FOCUS_NONE
-	column.add_child(route_select)
-
-func _add_picker_button() -> void:
-	var b := Button.new()
-	b.focus_mode = Control.FOCUS_NONE
-	b.visible = false
-	b.pressed.connect(func():
-		if _picker_main != null and b.has_meta("action"):
-			_picker_main.do_action(b.get_meta("action")))
-	picker_grid.add_child(b)
-
-## UITheme's menu look, compacted for the in-game picker.
-static func _picker_theme() -> Theme:
-	var t: Theme = UITheme.build()
-	t.default_font_size = 17
-	for cls in ["Button", "OptionButton"]:
-		for state in ["normal", "hover", "pressed", "disabled"]:
-			var sb: StyleBoxFlat = (t.get_stylebox(state, cls) as StyleBoxFlat).duplicate()
-			sb.content_margin_left = 12
-			sb.content_margin_right = 12
-			sb.content_margin_top = 3
-			sb.content_margin_bottom = 3
-			t.set_stylebox(state, cls, sb)
-	# The current call reads as selected: solid cyan with dark text.
-	var on := UITheme.box(UITheme.CYAN, UITheme.CYAN, 2)
-	on.content_margin_top = 3
-	on.content_margin_bottom = 3
-	on.content_margin_left = 12
-	on.content_margin_right = 12
-	t.set_stylebox("pressed", "Button", on)
-	t.set_color("font_pressed_color", "Button", UITheme.SPACE)
-	t.set_color("font_hover_pressed_color", "Button", UITheme.SPACE)
-	return t
+	picker_title = picker.title
+	coaching_text = picker.coaching_text
+	picker_grid = picker.grid
+	route_select = picker.route_select
+	formation_select = picker.formation_select
 
 func _build_me() -> void:
 	me_panel = PanelContainer.new()
@@ -581,6 +517,8 @@ func _down_text(main, board := false) -> String:
 	var s = main.series
 	if main.drill != null:
 		return main.drill.label()
+	if s.is_final():   # #485: the clock cell says FINAL; no stale down & distance beside it
+		return "GAME OVER" if board else ""
 	if int(s.state) == 1:
 		return "TRY FOR %d" % s.try_points
 	if int(s.state) == 2:
@@ -697,63 +635,7 @@ static func fair_catch_prompt(w, my_id: int) -> String:
 	return "PRESS SPACE FOR A FAIR CATCH" if w.can_signal_fair_catch(my_id) else ""
 
 func _refresh_picker(main, final: bool) -> void:
-	var w = main.world
-	var training := _training(main)
-	coaching_text.visible = training
-	picker_grid.visible = not training
-	if training:
-		picker.visible = not main.scoreboard_held
-		var card: Array = main.drill.card()
-		picker_title.text = card[0]
-		coaching_text.text = card[1]
-		route_select.hide()
-		formation_select.hide()
-		return
-	picker.visible = not final and w.phase == w.Phase.PRESNAP and w.kick_play != "kickoff" and main.play_picker_open and not main.scoreboard_held and not main.replay_active
-	if not picker.visible:
-		return
-	var athlete = w.get_athlete(main.my_id)
-	formation_select.visible = w.can_choose_formation(athlete)
-	if formation_select.visible:
-		var formation: int = w.offensive_formation()
-		if formation_select.selected != formation:
-			formation_select.select(formation)
-	var side := 0 if athlete.team == w.offense_team else 1
-	var offense := side == 0
-	var calls: Array = w.available_plays() if offense else w.DefensivePlaybook.CALLS.keys()
-	_picker_main = main
-	if picker_side != side or picker_calls != calls:
-		picker_side = side
-		picker_calls = calls
-		# Reuse one pool of buttons, relabelled per side: rebuilding on every possession change
-		# churned nodes and tripped perf.sh's object-growth leak check (#169).
-		var entries: Array = []   # [text, action, toggle]
-		for call in calls:
-			entries.append([call if offense else w.DefensivePlaybook.CALLS[call].name,
-				{"a": "play" if offense else "defense", "p": call}, true])
-		for action in ([["Repeat last", "recall_call"], ["Flip play", "flip_play"]] if offense else [["Repeat last", "recall_call"]]):
-			entries.append([action[0], {"a": action[1]}, false])
-		while picker_grid.get_child_count() < entries.size():   # safety net; PICKER_POOL covers every list
-			_add_picker_button()
-		for i in picker_grid.get_child_count():
-			var b: Button = picker_grid.get_child(i)
-			b.visible = i < entries.size()
-			if b.visible:
-				b.text = entries[i][0]
-				b.set_meta("action", entries[i][1])
-				b.toggle_mode = entries[i][2]
-				b.set_pressed_no_signal(false)
-		if route_select.item_count == 0:
-			for route in main.Routes.ROUTE_NAMES:
-				route_select.add_item(route)
-			route_select.item_selected.connect(func(index: int): main.do_action({"a": "route", "r": route_select.get_item_text(index)}))
-	var called: String = w.play_name if offense else w.defensive_call
-	picker_title.text = "Call an offensive play" if offense else "Call a defense"
-	for i in calls.size():
-		picker_grid.get_child(i).set_pressed_no_signal(calls[i] == called)
-	route_select.visible = offense and w.route_of.has(main.my_id)
-	if route_select.visible:
-		route_select.select(main.Routes.ROUTE_NAMES.find(w.route_of[main.my_id]))
+	picker.refresh(main, final)
 
 func _refresh_me(main) -> void:
 	var a = main.player.athlete

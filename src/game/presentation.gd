@@ -15,6 +15,7 @@ const ImpactDust := preload("res://src/game/art/impact_dust.gd")
 const KickArt := preload("res://src/game/kick_art.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const Passing := preload("res://src/sim/passing.gd")
+const BallExchange := preload("res://src/game/art/ball_exchange.gd")
 const TRAIL_LEN := 22
 
 var main: Node3D
@@ -40,6 +41,7 @@ var _carrier = null   # view carrying the ball (player.gd), for the carry pose
 var _last_score := [0, 0]
 var barrier: LosBarrier
 var _pass_thrower := -1
+var exchange := BallExchange.new()   # #556: handoff / pitch on screen
 var kick_art: KickArt    # #68: kick power meter + kickoff tee
 var _ends_behind := 0    # #89: end painted behind the offense (FieldArt.orient_ends)
 var _period := 0         # #89: SWITCH ENDS banner on period change
@@ -229,6 +231,8 @@ func on_event(n: String, d: Dictionary) -> void:
 			if int(d.get("by", -1)) in range(main.views.size()): main.views[int(d["by"])].kick_swing()
 		"breakup":
 			impact_dust.spawn(_athlete_pos(int(d.get("by", -1))), 8, main.replay_active)
+		"handoff", "pitch":
+			exchange.on_event(n, d, main.views)
 	overlay.on_event(n, d)
 
 ## A tackled carrier's fall (tackle_fall.gd), from the collision: the tackler hits him at
@@ -366,6 +370,9 @@ func _set_carrier(view, two_hand: bool) -> void:
 func _update_ball(delta: float, w) -> void:
 	var bv: Node3D = main.ball_view
 	if bv == null:
+		return
+	if exchange.update(delta, w, main.views, bv):   # a handoff on screen places the ball itself
+		_set_carrier(null, false)
 		return
 	var b = w.ball
 	var st := int(b.state)

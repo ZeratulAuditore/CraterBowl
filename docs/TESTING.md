@@ -47,6 +47,11 @@ uses the real dir plus its before/after guard, so prefer `check.sh`.
 `scripts/net_test.sh` gives its host and client fresh profile files on every run, including
 standalone runs on Windows. This keeps achievements from previous runs out of the match XP
 assertion (#419).
+Its host-loss case SIGKILLs the host godot under `timeout` with `kill_tree`: `pkill -9 -P` on
+Linux/WSL/CI, and `taskkill //F //T` on timeout's Windows pid (`/proc/<pid>/winpid`) under Git Bash,
+which ships no `pkill`. The old bare `pkill` failed there with "command not found", hidden by
+`2>/dev/null`, so the host never died and the case failed (#248). A plain `kill` of `timeout` does
+reach a native child under Git Bash, so the script's other kills need no helper.
 
 **Pre-commit hook (opt-in).** Nothing enables it on clone. `./scripts/install-hooks.sh` sets
 `core.hooksPath=scripts/githooks` in the clone's git config, so it applies to every worktree at once,
@@ -153,7 +158,15 @@ and on your branch, side by side. Two commands produce and publish them:
 
 # 3. Publish after opening the PR (pushes orphan branch pr-evidence/<PR#>, prints the table):
 ./scripts/pr_evidence.sh 123 "$OUT" menu_online presnap_0060      # names or globs; default all
+#    From a fork without push access to bpenwell/CraterBowl, push to your fork instead:
+EVIDENCE_REMOTE=myfork ./scripts/pr_evidence.sh 123 "$OUT"         # links point at your fork's repo
 ```
+
+`pr_evidence.sh` pushes to `EVIDENCE_REMOTE` (default `origin`) and builds the image links from
+that remote's GitHub URL (`REPO=owner/name` overrides). If the push is rejected it exits 1 and
+prints `EVIDENCE FAIL` with no table: before #256 it swallowed a fork's 403 and printed
+`EVIDENCE OK` with links that 404. `bash tests/pr_evidence_test.sh` exercises a rejected push, a
+fork push and a re-run against local bare repos (offline, no Godot).
 
 Paste the printed `| What changed | Before | After |` table under `### Testing`, then open the PR
 page and check that every image displays.

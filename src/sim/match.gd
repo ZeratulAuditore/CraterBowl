@@ -28,6 +28,7 @@ signal match_event(name: String, data: Dictionary)
 
 var world: World
 var downs := Downs.new()
+var huddles := false       # the offense huddles before each scrimmage down (main.gd turns it on in a real match)
 var clock := Clock.new()
 var opening_receiver := 0
 var score := [0, 0]
@@ -127,6 +128,8 @@ func _setup_formation() -> void:
 		world.call_kick("fg")
 	world.call_defense(World.DefensivePlaybook.suggest(downs.down, downs.distance(),
 		goal() - downs.los, clock.half_remaining()))
+	if huddles and not world.is_chaos() and world.kick_play.is_empty():
+		world.gather_huddle()
 
 func _on_world_event(n: String, d: Dictionary) -> void:
 	match n:
