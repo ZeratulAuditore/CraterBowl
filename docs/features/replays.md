@@ -71,6 +71,10 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - 16 signalling a fair catch: the raised arm and the FAIR CATCH label (#198)
   - bits 5-6 the stumble tier and bits 7-12 its ticks left (`Replay.stumble_bits` / `stumble_of`): the stumble lean (#389).
     The view rebuilds the moment from any frame, so seeks, pauses and slow motion show it right without events.
+- Opening or closing a replay hands each view over at once (`player.gd` `_hand_over`, #569): the next clip starts
+  without a cross-fade, the view snaps to its new spot, and its run speed starts from the new side's. A live diver
+  still lying prone when the replay closes lies prone again and pushes up (his live dive is kept aside while the
+  replay plays). Live taunt bubbles are hidden while a replay drives the view.
 - Plays: a snap opens a play, and tackle, out of bounds, touchdown, incomplete or explosion closes it. So does a kick
   that nobody runs back (#565): "kick good from 37 yd" (a field goal or extra point), or "punt, fair catch" and the
   like for a touchback, out of bounds, downed or fair catch. These have 0 yards and are never highlights. Each play stores:
@@ -146,6 +150,9 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - `tests/test_kicking.gd` (real kickoff and punt returns), `tests/test_replay.gd` and
     `tests/visual/replay_kick_return_label_test.gd` (a long kickoff return, replayed with V): capture `replay-kick-return-label`
   - `tests/visual/replay_arms_test.gd`: replayed views run, not the live sim's clips
+  - `tests/visual/replay_handoff_test.gd` and the `replay_pose_handoff` flow segment: a prone diver and a live taunt
+    across V open and close (no blend, prone again, bubble hidden then back, no jog on the spot): captures
+    `replay-handoff-open`, `replay-handoff-live`
   - `tests/game_flow.gd` (real keys): V replay, auto highlight after a TD, overlay, camera, frame-step, skip,
     no re-trigger, widgets restored, final whistle ends an auto highlight, the reel at FINAL with postgame waiting
   - `tests/test_out_of_game.gd`: replay listing
