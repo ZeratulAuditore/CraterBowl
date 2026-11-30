@@ -13,6 +13,7 @@ const Routes := preload("res://src/sim/routes.gd")
 const Emotes := preload("res://src/sim/emotes.gd")
 const DefensivePlaybook := preload("res://src/sim/defensive_playbook.gd")
 const Penalties := preload("res://src/sim/penalties.gd")
+const LinePlay := preload("res://src/sim/line_play.gd")
 
 enum Phase { PRESNAP, LIVE, DEAD }
 enum Formation { BALANCED, TWINS_RIGHT }
@@ -902,6 +903,11 @@ func _step_blocks(prev: Array, inputs: Dictionary, dt: float) -> void:
 			var d_spd: float = d.velocity.length()
 			var heading_in: bool = d_spd < T.ENGAGE_FOE_MOVING or d.velocity.dot(-dir) >= T.ENGAGE_FOE_HEADING_DOT * d_spd
 			if to.length() <= T.ENGAGE_DIST and b.facing.dot(dir) >= T.ENGAGE_FACING_DOT and heading_in:
+				# Contact read (#518): only a won or tied read grabs; the rest hit and part.
+				var read := LinePlay.read_pair(b, d, inputs.get(b.id, {}), inputs.get(d.id, {}))
+				event.emit("read", {"blocker": b.id, "defender": d.id, "outcome": read})
+				if not LinePlay.apply(read, b, d):
+					break
 				b.engaged_with = d.id
 				d.engaged_with = b.id
 				b.engage_t = 0.0

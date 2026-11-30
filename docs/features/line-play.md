@@ -28,6 +28,7 @@ timed hold with a contact read and a leverage bar; this page says which parts ha
   pairs 12 to 1, from behind 5 to 0; sacks 25 to 29, yards/play -0.69 to -2.01 (single sample, noisy). At 0.0 (beside
   allowed): same-direction pairs 14, yards/play -0.08. The owner play-tested 0.2 and kept it (2026-11-27). `tests/test_blocking.gd`
   `test_no_block_from_behind_or_running_alongside`.
+- When those rules say a block forms, the **contact read** (below) decides the hit; only a won or tied read engages.
 - While engaged the defender's movement each step is 70% the blocker's and 30% his own (`BLOCK_DRIVE`).
 - The block ends after `BLOCK_HOLD` (1.5 s), when the blocker can't act or gets the ball, or when either player
   dashes or spins. The defender is then immune for `BLOCK_IMMUNITY` (0.75 s) and the blocker can't re-engage for
@@ -38,6 +39,35 @@ timed hold with a contact read and a leverage bar; this page says which parts ha
 - Who may block: C and OL any time; skill players only downfield (after a catch or once the carrier is past the LOS);
   after a takeaway anyone on the returning team. A human holding Grab can block from any position.
 
+### Contact read (#518)
+The opening hit is a read of both athletes at the engage tick (`LinePlay.read_pair`, `src/sim/line_play.gd`).
+- **Height**: in the air (`is_jumping()`) is HIGH, holding **Low** is LOW, else MID. LOW beats MID, MID beats HIGH,
+  HIGH beats LOW. Airborne wins over Low held: you can't chop mid-jump.
+- **Side**: the athlete's move input across the blocker->rusher axis, in the blocker's frame; under
+  `READ_SIDE_DEADZONE` (0.35) it is MIDDLE. A rusher slower than `ENGAGE_FOE_MOVING` (1 yd/s) is always MIDDLE.
+- On equal height the rusher wins only by going to a side the blocker isn't on (a set blocker, MIDDLE, loses to a
+  rusher who commits to a side); MIDDLE or a mirrored side is a tie.
+
+| Read | Result |
+|---|---|
+| Blocker wins, rusher HIGH | **Flip**: rusher down `FLIP_DOWN` (1.5 s), no block |
+| Blocker wins with LOW | **Chop**: rusher down `CHOP_DOWN` (1.0 s), no block |
+| Blocker wins otherwise (HIGH vs a dip) | **Grab**, leverage starts at `READ_WIN_LEVERAGE` (+0.4) |
+| Tie | **Grab**, leverage 0 |
+| Rusher HIGH over a LOW blocker | **Hurdle**: rusher free with `SHED_BURST` (1.25x speed for 0.5 s) and immunity; blocker down `CHOP_MISS_DOWN` (0.75 s) |
+| Rusher wins otherwise | **Slip** (cue "BEAT"): rusher free with the burst and `BLOCK_IMMUNITY`; blocker can't re-block for `BLOCKER_BEATEN` |
+
+- Bots and humans use the same read from their inputs. Bots don't pick heights or sides yet (#521): in a
+  72 000-tick all-bot 7v7 (classic, 2026-11-29) 373 reads tied and 26 slipped, nothing else, so bot line play
+  still looks like it did.
+- Run/pass modes (#520) will pass `LinePlay.Mode.ANCHOR` on pass plays, where a LOW blocker reads as MID (no chop).
+  Until then every read is `DRIVE`, so chops are allowed on every play.
+- The world emits a `read` event (`blocker`, `defender`, `outcome`) and both athletes keep `last_read`
+  (`LinePlay.Outcome`), which rides the snapshot in 3 spare athlete-flag bits; the burst timer rides 5 spare bits of
+  the team int, so prediction keeps the burst. Neither adds snapshot bytes (#193); `Protocol.VERSION` 18.
+- Leverage only sets the starting bar for now; the bar itself (mirror struggle, pancake, shed) is #519. A grab
+  still ends after `BLOCK_HOLD`.
+
 ### Human blocking (Grab)
 - Hold **right mouse** while your team has the ball and you aren't the carrier. You move at `BLOCK_SPEED`
   (2.8 yd/s), can't sprint, and keep your facing (so you can backpedal while squared up).
@@ -46,8 +76,7 @@ timed hold with a contact read and a leverage bar; this page says which parts ha
   about 1.12 yd (`ENGAGE_DIST` + 0.12) from the defender.
 - Gamepad: hold **LT** to grab (#517). The sim input key is still `block`.
 - **Low** (hold **C**, gamepad **LB**, rebindable) is carried from the local player and every joined peer into the
-  World inputs as `low` (#517). It is the chop / dip height for the contact read (#518); until that ships it does
-  nothing in the sim.
+  World inputs as `low` (#517). It is the LOW height in the contact read (#518): chop as a blocker, dip as a rusher.
 - Look: a lineman (or set LB/CB/S before the snap) holding Grab or set in his stance crouches (`Crouch_Idle`);
   engaged, he plays the push layer. The `u2/Idle_Shield` stop-sign arm is gone (#427, #517).
 
@@ -75,8 +104,13 @@ timed hold with a contact read and a leverage bar; this page says which parts ha
 - A bot QB drifts away from any rusher within 4 yd (never past the LOS) and throws early under `AI_QB_PRESSURE` (3 yd).
 
 ## Design decisions
-- Sim circles plus engagement pairs over Godot physics (non-deterministic) or a rock-paper-scissors minigame
-  (that is #15).
+- Sim circles plus engagement pairs over Godot physics (non-deterministic).
+- **Decision reversed (#518):** this page used to pick engagement pairs "over a rock-paper-scissors minigame". Line
+  Play 2.0 keeps the pairs and adds the contact read on top. The read is resolved from live inputs at contact
+  (height from Low / jumping, side from the move stick), not a blind pre-snap pick, which was the worry; a rusher
+  standing still reads MIDDLE, so the side game needs commitment. A pre-snap 3x3 call was rejected as a blind guess.
+- The read outcome is stored on both athletes (`last_read`) rather than on the pair, because chop, flip, hurdle and
+  slip never form a pair; the cue (#523) can pop over either athlete.
 - A timed shed plus immunity makes a block buy a fixed, readable amount of time.
 - The world clears engagement pairs as it enters DEAD, so every play-ending path releases them before
   the ruling reaches the view. This cleanup does not award a shed.
@@ -91,11 +125,12 @@ timed hold with a contact read and a leverage bar; this page says which parts ha
 - `src/sim/world.gd` — `_can_block`, `_can_be_blocked`, `_step_blocks`, `_release_block`, `_resolve_collisions`,
   `protection_target`, `run_block_assignments`, `evade`.
 - `src/sim/player_motion.gd` — Grab speed and frozen facing. `src/sim/athlete.gd` — `blocking`, engagement fields.
+- `src/sim/line_play.gd` — contact read (`height`, `side`, `read`, `read_pair`, `apply`; #518). Constants in `src/sim/tuning.gd`.
 - `src/sim/ai.gd` — `_protect`, `_approach_block`, `_pursue`, `_qb_pocket`, `_respect_blocking_zone` (#253).
 - `src/game/main.gd` — Grab (right mouse / LT) and Low (C / LB) input, `World.HUMAN` flag on local and peer inputs, protection/run-block art.
-- Tests: `tests/test_blocking.gd`, `tests/test_live_controls.gd` (Grab, spin shed), `tests/test_low_input.gd` (`low` on the wire), `tests/test_controls.gd` (keys, pad map), `tests/test_run_game.gd`
+- Tests: `tests/test_blocking.gd`, `tests/test_live_controls.gd` (Grab, spin shed), `tests/test_line_play.gd` (contact read table + each outcome), `tests/test_low_input.gd` (`low` on the wire), `tests/test_controls.gd` (keys, pad map), `tests/test_run_game.gd`
   (run-block targets), `tests/test_training.gd` (blocking station), `tests/visual/peer_human_block_test.gd`
   (host flags a joined peer's lineman as human), `tests/test_penalties.gd` (bot linemen stay inside the blocking zone).
 
 ## Open issues
-- #15 B01 Line play minigame (leverage / hand-fighting timing, shield resource)
+- #15 Line Play 2.0 umbrella: #519 leverage bar, #520 run/pass modes, #521 bot reads, #522 animations, #523 HUD, cue and training

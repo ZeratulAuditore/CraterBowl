@@ -25,6 +25,10 @@ const CROSSED_LOS_FLAG := 2
 const STUMBLE_TIER_SHIFT := 6  # flags bits 6-7: Athlete.Stumble tier (#389)
 const TEAM_STUMBLE_SHIFT := 8  # team int bits 8-13: stumble ticks left (exact, so prediction matches;
 const TEAM_STUMBLE_MASK := 63  # the flags have no room left). Clients never read the team.
+const READ_SHIFT := 29         # flags bits 29-31: LinePlay.Outcome of the athlete's last contact read (#518)
+const READ_MASK := 7
+const BURST_SHIFT := 25        # team int bits 25-29: SHED_BURST ticks left (#518; 0.5 s = 30 ticks)
+const BURST_MASK := 31
 const Emotes := preload("res://src/sim/emotes.gd")
 
 static func encode_snapshot(m, tick: int, acks: Dictionary = {}) -> Dictionary:
@@ -44,7 +48,9 @@ static func encode_snapshot(m, tick: int, acks: Dictionary = {}) -> Dictionary:
 		if ath.stumble_t > 0.0:
 			flags |= ath.stumble_tier << STUMBLE_TIER_SHIFT
 			stumble_ticks = mini(roundi(ath.stumble_t * Tick.HZ), TEAM_STUMBLE_MASK)
-		r.append_array([ath.role, flags, ath.team | (stumble_ticks << TEAM_STUMBLE_SHIFT) | ((ath.engaged_with + 1) << ENGAGED_SHIFT)])
+		flags |= (ath.last_read & READ_MASK) << READ_SHIFT
+		r.append_array([ath.role, flags, ath.team | (stumble_ticks << TEAM_STUMBLE_SHIFT) | ((ath.engaged_with + 1) << ENGAGED_SHIFT)
+			| (_ticks(ath.burst_t, BURST_MASK) << BURST_SHIFT)])
 		moves.append_array([ath.move_charge, ath.move_t])
 	var b = w.ball
 	var pass_flags := (PASS_THROWN_FLAG if w.forward_pass_thrown else 0) | (CROSSED_LOS_FLAG if w.ball_crossed_los else 0)
@@ -231,6 +237,8 @@ static func apply_athlete_state(ath, s: Dictionary, i: int) -> void:
 	ath.jump_t = minf(float(flags >> JUMP_SHIFT & JUMP_MASK) / 1000.0, T.JUMP_TIME)
 	ath.stumble_tier = (flags >> STUMBLE_TIER_SHIFT) & 3
 	ath.stumble_t = float((r[i * 3 + 2] >> TEAM_STUMBLE_SHIFT) & TEAM_STUMBLE_MASK) / Tick.HZ if ath.stumble_tier != 0 else 0.0
+	ath.last_read = (flags >> READ_SHIFT) & READ_MASK
+	ath.burst_t = float((r[i * 3 + 2] >> BURST_SHIFT) & BURST_MASK) / Tick.HZ
 
 static func _finite_v(v) -> bool:
 	return v is Vector2 and is_finite(v.x) and is_finite(v.y)
@@ -388,7 +396,7 @@ static func apply_action(m, athlete_id: int, action) -> bool:
 ## Wire/sim compatibility version. Bump it in the same PR as any change to the wire format
 ## (message keys or fields, snapshot layout, action shapes) or to sim rules a host and client
 ## must agree on (src/sim). Rule and reasons: docs/design/netcode.md "Version handshake".
-const VERSION := 17
+const VERSION := 18
 const VERSION_FILE := "res://VERSION"
 const VERSION_FLAG := "--protocol-version="   # debug: pretend to be another version (net_test.sh)
 
