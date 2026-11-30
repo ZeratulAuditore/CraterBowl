@@ -199,6 +199,47 @@ func test_v4_file_loads_without_a_ball_holder() -> void:
 	assert_eq(r.sample()["phase"], World.Phase.DEAD)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
+## #558: a throw is recorded with its thrower and direction, on the first frame without the ball
+## in his hands. It follows the playback time and survives saving. Older files have none.
+func test_throws_are_recorded_and_follow_the_replay_clock() -> void:
+	var s := _rec()
+	var w: World = s[0]
+	var r: Replay = s[2]
+	var qb := w.find_role(w.offense_team, 0)
+	for i in 3: r.capture(w)   # the throw comes between two recorded frames
+	w.phase = World.Phase.LIVE
+	w.event.emit("snap", {"qb": qb.id})
+	w.ball.hold(qb.id)
+	for i in 4: r.capture(w)
+	assert_true(w.throw(qb.id, qb.position + Vector2(3.0, 20.0), 0.6), "the QB throws")
+	for i in 80: r.capture(w)
+	assert_eq(r.moves.size(), 1)
+	r.time = 2.5
+	assert_eq(r.ball_state()["state"], Ball.State.HELD)
+	assert_eq(r.active_moves(), {}, "not thrown yet")
+	r.time = 3.0
+	assert_eq(r.ball_state()["state"], Ball.State.IN_FLIGHT, "the throw starts as the ball leaves his hands")
+	assert_near(r.active_moves()[qb.id]["t"], 0.0)
+	r.time = 9.0
+	var move: Dictionary = r.sample()["moves"][qb.id]
+	assert_eq(move["name"], "throw")
+	assert_near(move["t"], 6.0 / Replay.FPS)
+	assert_true(absf(move["dir"].angle_to(Vector2(3.0, 20.0))) < 0.02, "toward the target: %s" % move["dir"])
+	r.time = 3.0 + Replay.FPS * Replay.MOVE_WINDOW
+	assert_eq(r.active_moves(), {}, "over")
+
+	var path := "user://test_replay_moves.replay"
+	assert_true(r.save(path))
+	var r2 := Replay.new()
+	assert_true(r2.load_file(path))
+	assert_eq(r2.moves, r.moves)
+	var f := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+	f.store_var({"version": 5, "meta": {}, "plays": [], "frames": r.frames})
+	f.close()
+	assert_true(r2.load_file(path))
+	assert_eq(r2.sample()["moves"], {}, "a v5 file has no throws")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
 func test_plays_bracketed() -> void:
 	var s := _rec()
 	var w: World = s[0]

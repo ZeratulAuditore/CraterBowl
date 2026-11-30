@@ -32,11 +32,15 @@ const END_EVENTS := ["tackle", "out_of_bounds", "touchdown", "incomplete", "expl
 const BIG_PLAY_YARDS := 20.0     # gains (or losses) this long are highlights
 const SLOWMO_TAIL := int(2.0 * FPS)  # frames (2 s) of slow motion at the end of a highlight clip
 const SLOWMO_SPEED := 0.35
+const MOVE_WINDOW := 1.0         # s of recorded time a move stays in sample(): longer than any the views play
 
 var frames: Array = []           # Array[PackedFloat32Array]
 ## [{start, end, label, summary, highlight, yards, los, off, kind, tags, context}]. Files from
 ## before B04 only have start/end/label, so readers use .get() with defaults.
 var plays: Array = []
+## One-shot moves that no frame shows, since v6 (#558; older files: none), oldest first:
+## [frame it starts on, event name, athlete id, direction (Vector2, field; zero = none)].
+var moves: Array = []
 var meta := {}
 var context := ""                # prefix for the next play's label (e.g. "Q2 3rd & 4"); set by the game
 var _tick := 0
@@ -63,6 +67,7 @@ func record_event(n: String, d: Dictionary) -> void:
 	match n:
 		"throw":
 			p["kind"] = "pass"
+			_record_move(n, d)
 		"interception":
 			if not tags.has("INTERCEPTION"):
 				tags.append("INTERCEPTION")
@@ -73,6 +78,14 @@ func record_event(n: String, d: Dictionary) -> void:
 		p["end"] = frames.size()
 		_finish(_open, n, d)
 		_open = -1
+
+## The ball has left the passer's hands by the next recorded frame, so the move starts on it.
+func _record_move(n: String, d: Dictionary) -> void:
+	var id := int(d.get("by", -1))
+	var a = _world.get_athlete(id) if _world else null
+	if a != null:
+		var target = d.get("target")
+		moves.append([frames.size(), n, id, target - a.position if target is Vector2 else Vector2.ZERO])
 
 ## Fill summary/yards/highlight/label for play `i`, which just ended with event `n`.
 ## Offense always attacks +y, so yards = end spot - line of scrimmage.
@@ -268,7 +281,8 @@ func ended() -> bool:
 func athlete_count() -> int:
 	return 0 if frames.is_empty() else (frames[0].size() - HEADER) / PER_ATHLETE
 
-## {"ball": Vector3, "pos": Array[Vector2], "flags": Array[int], "phase": int} at the current time.
+## {"ball": Vector3, "pos": Array[Vector2], "flags": Array[int], "phase": int,
+## "moves": active_moves()} at the current time.
 func sample() -> Dictionary:
 	if frames.is_empty():
 		return {}
@@ -283,7 +297,20 @@ func sample() -> Dictionary:
 		var o := HEADER + n * PER_ATHLETE
 		pos.append(Vector2(lerpf(a[o], b[o], k), lerpf(a[o + 1], b[o + 1], k)))
 		flags.append(int(a[o + 2]))
-	return {"ball": Vector3(lerpf(a[1], b[1], k), lerpf(a[2], b[2], k), lerpf(a[3], b[3], k)), "pos": pos, "flags": flags, "phase": int(a[0]) & PHASE_MASK}
+	return {"ball": Vector3(lerpf(a[1], b[1], k), lerpf(a[2], b[2], k), lerpf(a[3], b[3], k)), "pos": pos, "flags": flags, "phase": int(a[0]) & PHASE_MASK,
+		"moves": active_moves()}
+
+## athlete id -> {"name", "t": s of recorded time since it started, "dir"}: each athlete's latest
+## move within MOVE_WINDOW. Keyed to the playback time, so pause, slow motion and seeks all work.
+func active_moves() -> Dictionary:
+	var out := {}
+	for m in moves:
+		if m[0] > time:
+			break
+		var t: float = (time - m[0]) / FPS
+		if t < MOVE_WINDOW:
+			out[m[2]] = {"name": m[1], "t": t, "dir": m[3]}
+	return out
 
 ## The recorded ball at the current time, in the terms presentation.gd draws the live one (#557).
 ## state: a Ball.State, or -1 when the file doesn't say (before v5; then nobody holds it).
@@ -329,7 +356,7 @@ func save(path: String) -> bool:
 	var f := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
 	if f == null:
 		return false
-	f.store_var({"version": 5, "meta": meta, "plays": plays, "frames": frames})
+	f.store_var({"version": 6, "meta": meta, "plays": plays, "moves": moves, "frames": frames})
 	return true
 
 func load_file(path: String) -> bool:
@@ -341,6 +368,7 @@ func load_file(path: String) -> bool:
 		return false
 	frames = d["frames"]
 	plays = d.get("plays", [])
+	moves = d.get("moves", [])
 	meta = d.get("meta", {})
 	time = 0.0
 	stop_at = -1.0

@@ -40,6 +40,10 @@ const MODEL_SCALE := 1.08
 const BLEND := 0.18
 ## Carry pose blend rate (1/s): about 0.2 s to tuck the ball in or out.
 const CARRY_K := 14.0
+const THROW_CLIP := "u2/OverhandThrow"
+const THROW_TIME := 0.55   # s the release plays, from THROW_FROM of the clip, at THROW_RATE
+const THROW_FROM := 0.42
+const THROW_RATE := 1.4
 const KICK_TIME := 0.5   # s of the kick swing (athlete_pose.gd KICK_CURVE), from the kick event (#424)
 const DASH_LEAN := deg_to_rad(22.0)   # body pitch forward at the middle of a dash
 ## Head-first dive (#387), UAL clips only. DIVE_CLIP's launch is airborne, belly-down, arms
@@ -422,17 +426,29 @@ func ground_position() -> Vector3:
 ## Follow-through after the ball leaves the hand.
 ## target: where the pass goes (field plane), so he faces it as he throws (#467).
 func throw_release(target = null) -> void:
-	_release_t = 0.55
-	_throw_aim = target is Vector2 and athlete != null and (target - athlete.position).length() > 0.1
-	if _throw_aim:
-		var d: Vector2 = target - athlete.position
-		_throw_yaw = atan2(-d.x, d.y)
+	if replay_flags >= 0:
+		return   # thrown live while this view shows a replay
+	_start_throw(0.0, target - athlete.position if target is Vector2 and athlete != null else Vector2.ZERO)
 	set_carry(null)
 	if pose:
 		pose.weight = 0.0   # the throw clip plays untouched from its first frame
-	_play("u2/OverhandThrow", 0.1, 1.4)
-	if anim and anim.has_animation("u2/OverhandThrow"):
-		anim.seek(anim.get_animation("u2/OverhandThrow").length * 0.42, true)
+	_play_throw()
+
+## `t` s into a throw (live: 0; replays: from the recording) along `dir` (field plane).
+func _start_throw(t: float, dir: Vector2) -> void:
+	_release_t = maxf(0.0, THROW_TIME - t)
+	_throw_aim = dir.length() > 0.1
+	if _throw_aim:
+		_throw_yaw = atan2(-dir.x, dir.y)
+
+func _aiming_throw() -> bool:
+	return _release_t > 0.0 and _throw_aim
+
+## The release clip, at the point _release_t says.
+func _play_throw() -> void:
+	_play(THROW_CLIP, 0.1, THROW_RATE)
+	if anim and anim.has_animation(THROW_CLIP):
+		anim.seek(anim.get_animation(THROW_CLIP).length * THROW_FROM + (THROW_TIME - _release_t) * THROW_RATE, true)
 
 ## Where the ball sits when this athlete carries it (world space).
 func hand_position() -> Vector3:
@@ -566,6 +582,8 @@ func _role_name() -> String:
 
 ## Mirror the sim position/facing. Animation runs in _process.
 func sync() -> void:
+	if replay_flags >= 0:
+		_release_t = 0.0   # a replayed throw ends with the replay
 	replay_flags = -1
 	block_shield.visible = athlete.blocking
 	# Not moving: keep the last wanted facing. Reading back the drawn rotation (itself
@@ -580,7 +598,7 @@ func sync() -> void:
 	var turn_now := false
 	if athlete.blocking:
 		yaw = atan2(-athlete.facing.x, athlete.facing.y)
-	elif _release_t > 0.0 and _throw_aim:
+	elif _aiming_throw():
 		yaw = _throw_yaw   # the throw: face the target, even on the run
 	elif _push and to_foe != Vector2.ZERO:
 		yaw = atan2(-to_foe.x, to_foe.y)   # a block faces its opponent, even while driven back
@@ -631,7 +649,7 @@ func _process(delta: float) -> void:
 	var down: bool = diving or (athlete.is_grounded() or is_falling() if live else (replay_flags & Replay.F_GROUNDED) != 0)
 	# Live views turn in place() (smoothed per tick); a replay (no recorded facing, #209) or a
 	# view jogging back after a fall (interpolate() leaves it alone) faces the way it moves.
-	if spd > 0.4 and not down and not ((live and athlete.blocking) or _push) and (not live or chase_sim):
+	if spd > 0.4 and not down and not ((live and athlete.blocking) or _push) and (chase_sim or (not live and not _aiming_throw())):
 		rotation.y = lerp_angle(rotation.y, atan2(-_vel.x, -_vel.z), clampf(delta * 14.0, 0.0, 1.0))
 	_hit_t = maxf(0.0, _hit_t - delta)
 	emote_t = maxf(0.0, emote_t - delta)
@@ -648,7 +666,8 @@ func _process(delta: float) -> void:
 		spin_vis_side = athlete.spin_dir
 	spin_vis_t = maxf(0.0, spin_vis_t - delta)
 	jump_pose.update(athlete if live else null, delta)   # replays: no jump in the recording yet (#380)
-	_release_t = maxf(0.0, _release_t - delta)
+	if live:   # a replay sets it from the recording (place_replay)
+		_release_t = maxf(0.0, _release_t - delta)
 	var fc: bool = (live and world != null and world.get("fair_catch_id") == athlete.id and int(world.phase) == 1) \
 		or (not live and (replay_flags & Replay.F_FAIR_CATCH) != 0)
 	if fc != fair_catch_shown:
@@ -669,6 +688,8 @@ func _process(delta: float) -> void:
 	_down_t = _down_t + delta if down and not diving else 0.0
 	if pose:
 		var target := 1.0 if ball_node != null else 0.0
+		if not live and _release_t > 0.0 and ball_node == null:
+			pose.weight = 0.0   # as in throw_release: the throw clip plays untouched
 		pose.weight = lerpf(pose.weight, target, 1.0 - exp(-CARRY_K * delta))
 		if absf(pose.weight - target) < 0.01:
 			pose.weight = target
@@ -791,7 +812,7 @@ func _lie_prone(recover_left: float, spd: float) -> void:
 	else:
 		_play(GETUP_CLIP, 0.3)
 
-## A replayed view: the recorded dive / lying / fair-catch flags, else running by its recorded
+## A replayed view: the recorded dive / lying / fair-catch flags or throw, else running by its recorded
 ## motion, pushing while the recording has it engaged in a block (#374, #198).
 func _choose_replay_anim(spd: float) -> void:
 	if replay_flags & Replay.F_DIVING:
@@ -803,6 +824,8 @@ func _choose_replay_anim(spd: float) -> void:
 			_lie_prone(T.DIVE_RECOVER - _down_t, spd)
 		else:
 			_play("u2/Slide", 0.12)
+	elif _release_t > 0.0:
+		_play_throw()   # on the replay's clock: held while paused, slowed in slow motion (#558)
 	elif fair_catch_shown and spd < 1.5:
 		_play("Pistol_Aim_Up", 0.12)
 	else:
@@ -856,7 +879,8 @@ func _locomotion(spd: float, presnap: bool, backward := false) -> void:
 		_play("Sprint", BLEND, clampf(spd / 6.8, 0.8, 1.7))
 
 ## The first replay frame takes over from the live body even on a short rewind.
-func place_replay(p: Vector3, flags: int) -> void:
+## move: this athlete's entry in Replay.active_moves(), if any.
+func place_replay(p: Vector3, flags: int, move := {}) -> void:
 	if replay_flags < 0:
 		if is_falling():
 			fall.stop()
@@ -867,7 +891,10 @@ func place_replay(p: Vector3, flags: int) -> void:
 		_last_pos = p
 		_vel = Vector3.ZERO
 	replay_flags = flags
-	place(p, rotation.y)
+	_release_t = 0.0
+	if move.get("name") == "throw":
+		_start_throw(move["t"], move["dir"])
+	place(p, _throw_yaw if _aiming_throw() else rotation.y)
 
 ## Record a new sim (or replay) pose, once per physics tick. Big jumps snap.
 ## smooth: turn toward `yaw` at TURN_K. A replay passes false: it has no recorded facing and
@@ -884,7 +911,7 @@ func place(p: Vector3, yaw: float, smooth := true) -> void:
 		_prev_pos = _cur_pos
 		_prev_yaw = _cur_yaw
 		if smooth:
-			yaw = lerp_angle(_cur_yaw, yaw, 1.0 - exp(-(TURN_K_THROW if _release_t > 0.0 and _throw_aim else TURN_K) * Tick.DT))
+			yaw = lerp_angle(_cur_yaw, yaw, 1.0 - exp(-(TURN_K_THROW if _aiming_throw() else TURN_K) * Tick.DT))
 	_cur_pos = p
 	_cur_yaw = yaw
 	if is_falling() or chase_sim:
