@@ -3,10 +3,11 @@ extends RefCounted
 ## gathers in a ring on its own side of the ball (the ball waits on its spot) while its call is
 ## picked. A call breaks that team's huddle and its players jog to their spots (World.lineup):
 ## the offense on a play call (protocol.gd: play, cplay, Repeat last, a kick call; bots after
-## AI_HUDDLE_TIME), the defense on a defensive call, when the offense breaks (they line up as the
-## offense comes out), or for a bot defense after AI_HUDDLE_TIME. A snap lines up anyone still on
-## the way first, so the clock, the bots and Space always snap, and the snapped state is exactly the
-## one a down without huddles starts from. Pure.
+## AI_HUDDLE_TIME), the defense on a defensive call. A bot defense also breaks when the offense
+## does (it lines up as the offense comes out) or after AI_HUDDLE_TIME; a defense a human calls
+## (World.defense_picks, #542) keeps its huddle until its call, at most DEF_HUDDLE_TIME after the
+## offense broke, and a snap waits for it (World.snap). Otherwise a snap lines up anyone still on
+## the way first, so the snapped state is exactly the one a down without huddles starts from. Pure.
 
 const T := preload("res://src/sim/tuning.gd")
 enum { NONE, IN, BREAK }
@@ -47,6 +48,10 @@ static func break_up(w, team: int) -> void:
 		w.huddle_t[team] = 0.0
 
 static func step(w, dt: float) -> void:
+	if w.def_huddle == IN and w.huddle != IN:   # the offense is out: a human defense's call clock runs
+		w.huddle_t["wait"] = w.huddle_t.get("wait", 0.0) + dt
+		if w.huddle_t["wait"] >= T.DEF_HUDDLE_TIME:
+			break_up(w, 1 - w.offense_team)
 	for team in 2:
 		if state(w, team) != BREAK:
 			continue

@@ -1,8 +1,10 @@
 extends "res://tests/test_case.gd"
-## The offense's huddle (src/sim/huddle.gd, Match.huddles): the ring behind the ball while the
-## play is picked, breaking on a call and jogging to the line, a snap from the huddle that lines
+## Both huddles (src/sim/huddle.gd, Match.huddles): the rings on each side of the ball while the
+## calls are picked, breaking on a call and jogging to the line, a snap from the huddle that lines
 ## everyone up first (same snapped state as a down without a huddle), the automatic playbook call
-## that keeps it, bots huddling before their call, and the snapshot bits a client reads.
+## that keeps it, bots huddling before their call, and the snapshot bits a client reads. #542: the
+## defense keeps its huddle until its own call (at most DEF_HUDDLE_TIME after the offense breaks),
+## a snap waits for it, and every defensive call lines the defense up in that call's formation.
 
 const World := preload("res://src/sim/world.gd")
 const Match := preload("res://src/sim/match.gd")
@@ -54,7 +56,7 @@ func test_a_call_breaks_it_and_they_jog_to_the_line() -> void:
 		spots[a.id] = w.spot(a)
 	assert_true(Protocol.apply_action(m, qb.id, {"a": "play", "p": "Slants"}))
 	assert_eq(w.huddle, Huddle.BREAK)
-	assert_eq(w.def_huddle, Huddle.BREAK, "the defense lines up as the offense comes out")
+	assert_eq(w.def_huddle, Huddle.BREAK, "a bot defense lines up as the offense comes out")
 	w.step({}, DT)
 	var wr: Athlete = w.receivers_in_order()[0]
 	assert_near(wr.velocity.length(), T.HUDDLE_JOG_SPEED, 0.01, "breaking: they jog")
@@ -100,7 +102,71 @@ func test_a_bot_defense_breaks_on_its_own() -> void:
 	var lb := m2.world.find_role(1, R.LB)
 	for i in int((T.AI_HUDDLE_TIME + 0.5) / DT):
 		ai2.presnap_tick(m2.world, [lb.id], DT, m2.downs.down, m2.downs.distance())
-	assert_eq(m2.world.def_huddle, Huddle.BREAK, "with a human defender it breaks when the bot offense does")
+	assert_true(m2.world.defense_picks and m2.world.huddle == Huddle.BREAK, "the bot offense breaks")
+	assert_eq(m2.world.def_huddle, Huddle.IN, "#542: with a human defender the defense keeps its huddle until its call")
+
+## #542: a human defense keeps its huddle while a bot offense breaks and snaps on its clock; it gets
+## DEF_HUDDLE_TIME, then breaks on the call in effect, and only once it's set does the bot snap.
+func test_a_human_defense_gets_its_time_and_the_snap_waits() -> void:
+	var m := _match()
+	var w := m.world
+	var lb := w.find_role(1, R.LB)
+	var ai := AI.new()
+	ai.snaps_on_clock = true
+	while w.huddle == Huddle.IN:
+		ai.presnap_tick(w, [lb.id], DT, m.downs.down, m.downs.distance())
+		w.step({}, DT)
+	assert_eq(w.def_huddle, Huddle.IN, "the bot offense breaks; the defense is still picking")
+	for i in int(T.DEF_HUDDLE_TIME / DT) - 2:
+		ai.presnap_tick(w, [lb.id], DT, m.downs.down, m.downs.distance())
+		w.step({}, DT)
+	assert_eq(w.def_huddle, Huddle.IN, "still in its huddle just short of DEF_HUDDLE_TIME")
+	assert_true(not ai.snap(w) and not w.snap(), "nobody snaps on a defense still in its huddle")
+	for i in 4:
+		w.step({}, DT)
+	assert_eq(w.def_huddle, Huddle.BREAK, "time's up: it breaks on the call in effect")
+	assert_true(not ai.snap(w), "a bot offense lets it get set")
+	for i in 60 * 6:
+		if w.def_huddle == Huddle.NONE:
+			break
+		w.step({}, DT)
+	assert_eq(w.def_huddle, Huddle.NONE)
+	assert_true(ai.snap(w) and w.phase == World.Phase.LIVE, "then the bot snaps")
+
+func test_a_human_snap_waits_for_the_defense_to_call() -> void:
+	var m := _match()
+	var w := m.world
+	var qb := w.find_role(0, R.QB)
+	w.defense_picks = true   # a human on defense (AI.presnap_tick sets it in a match)
+	assert_true(Protocol.apply_action(m, qb.id, {"a": "play", "p": "Slants"}))
+	assert_eq(w.def_huddle, Huddle.IN, "the offense breaks; a human defense keeps its huddle")
+	assert_true(not Protocol.apply_action(m, qb.id, {"a": "snap"}) and w.phase == World.Phase.PRESNAP,
+		"the offense is out, the defense is still picking: Space waits")
+	assert_true(Protocol.apply_action(m, w.find_role(1, R.LB).id, {"a": "defense", "p": "cover_3"}))
+	assert_true(Protocol.apply_action(m, qb.id, {"a": "snap"}) and w.phase == World.Phase.LIVE,
+		"it called: Space snaps (lining up anyone still jogging out)")
+
+## #542: a defensive call lines the defense up in its own formation, back to Base from a custom one.
+func test_a_call_from_another_formation_lines_the_defense_up_in_it() -> void:
+	var m := _match()
+	var w := m.world
+	var lb := w.find_role(1, R.LB)
+	var cb := w.find_role(1, R.CB)
+	var base := w.spot(cb)
+	var press := {"name": "Press", "formation": 1, "formation_name": "Press", "spots": {w.slot_of(cb): Vector2(0.0, 1.5)}, "assign": {}}
+	var press_at := Vector2(w.field.width * 0.5, w.los_y + 1.5)
+	assert_true(Protocol.apply_action(m, lb.id, {"a": "cdefense", "d": press, "h": true}))
+	assert_true(w.spot(cb).distance_to(press_at) < 0.01, "in the huddle, his spot moves to the Press formation")
+	assert_true(Protocol.apply_action(m, lb.id, {"a": "defense", "p": "cover_3"}))
+	assert_true(w.spot(cb).distance_to(base) < 0.01, "a built-in call puts him back on his Base spot")
+	for i in 60 * 6:
+		if w.def_huddle == Huddle.NONE:
+			break
+		w.step({}, DT)
+	assert_true(Protocol.apply_action(m, lb.id, {"a": "cdefense", "d": press}))
+	assert_true(cb.position.distance_to(press_at) < 0.01, "set on the line, a Press call moves him there")
+	assert_true(Protocol.apply_action(m, lb.id, {"a": "cdefense", "d": {"name": "Zone", "formation": 0, "assign": {}}}))
+	assert_true(cb.position.distance_to(base) < 0.01, "a custom call in Base puts him back")
 
 func test_a_formation_pick_in_the_huddle_moves_their_spots() -> void:
 	var m := _match()

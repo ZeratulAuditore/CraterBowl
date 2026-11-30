@@ -1,8 +1,10 @@
 extends "res://tests/visual/harness.gd"
 ## The offense's huddle (src/sim/huddle.gd): a 7v7 down opens with the offense in a ring behind
 ## the ball, the ball on its spot, the play-call menu up and the called play's routes drawn from
-## the line; a card click breaks it and they jog out; then they're set on the line. The world is
-## stepped by hand (no process) so every capture is the same frame every run.
+## the line; a card click breaks it and they jog out (the bot defense with them); then they're set
+## on the line. #542, on defense: the bot offense comes out while the defense stays in its huddle
+## with the menu up, until DEF_HUDDLE_TIME closes it. The world and the bots are stepped by hand
+## (no process) so every capture is the same frame every run.
 
 const DT := 1.0 / 60.0
 
@@ -60,7 +62,31 @@ func _run() -> void:
 	await _settle(game)
 	check(w.huddle == w.Huddle.NONE and off.all(func(a): return a.position.distance_to(w.alignment(a)) < 0.05), "set on the line")
 	await capture("huddle-lined-up")
+
+	# #542: on defense. The bot offense calls and comes out; the defense keeps its huddle and its menu.
+	game.series.start(1, 30.0)
+	game.ai.reset_presnap()   # a new down: the bots huddle AI_HUDDLE_TIME, then call
+	game.ai.snaps_on_clock = true   # as in a match (main._physics_process): the bot snaps on the play clock
+	game.play_picker_open = true
+	_step(game, 60 * 4)
+	await _settle(game)
+	var def: Array = w.athletes.filter(func(a): return a.team != w.offense_team)
+	var ring := Vector2(w.field.width * 0.5, w.los_y + game.T.HUDDLE_DEPTH)
+	check(w.get_athlete(game.my_id).team != w.offense_team and w.huddle == w.Huddle.NONE, "the bot offense is out and set")
+	check(w.def_huddle == w.Huddle.IN and def.all(func(a): return a.position.distance_to(ring) < 2.5), "the defense is still in its huddle")
+	check(overlay.picker.visible and game.picking_play(), "with its play-call menu up")
+	check(not game.ai.snap(w) and w.phase == w.Phase.PRESNAP, "the bot offense can't snap on it")
+	await capture("huddle-defense-picking")
+	_step(game, int(60 * (game.T.DEF_HUDDLE_TIME - 2.8 + 0.25)))
+	await _settle(game)
+	check(w.def_huddle == w.Huddle.BREAK and not game.play_picker_open, "DEF_HUDDLE_TIME after the offense broke: out on its call, menu gone")
 	finish()
+
+## Step the bots' pre-snap (the human: my_id) and the world, as _physics_process would.
+func _step(game, n: int) -> void:
+	for i in n:
+		game.ai.presnap_tick(game.world, [game.my_id], DT, game.series.downs.down, game.series.downs.distance())
+		game.world.step({}, DT)
 
 ## Render the current sim state with a fixed camera behind the offense.
 func _settle(game) -> void:

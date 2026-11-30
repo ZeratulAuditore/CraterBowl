@@ -193,6 +193,7 @@ offense huddles; the menu owns the mouse while it is up. Feature doc: `docs/feat
 - A new job (route, block, coverage) needs the sanitizer, `World`/`AI` behavior, `PlayDiagram.geometry`,
   route art, an editor control and a `tests/test_playbook.gd` case.
 - Huddles (`src/sim/huddle.gd`, both teams) are on only when `Match.huddles` (real matches): a snap lines up first.
+  A bot defense breaks with the offense; a human one (`World.defense_picks`) on its own call, and a snap waits for it (≤ 6 s, #542).
   A test that moves offensive players pre-snap should call a play and let them reach the line, or read `World.spot()`.
 
 ### Documenting your work (updating docs/)
