@@ -927,6 +927,13 @@ func _step_blocks(prev: Array, inputs: Dictionary, dt: float) -> void:
 		if b.blocking and prev[b.id].distance_to(d.position) > T.ENGAGE_DIST + 0.12:
 			_release_block(d, b)
 			continue
+		var bar := LinePlay.struggle(b, d, inputs.get(b.id, {}), inputs.get(d.id, {}), dt)   # leverage bar (#519)
+		if bar != LinePlay.Bar.HOLD:
+			if bar == LinePlay.Bar.SHED:
+				_release_block(d, b)
+			LinePlay.finish(bar, b, d)
+			event.emit("pancake" if bar == LinePlay.Bar.PANCAKE else "leverage_shed", {"blocker": b.id, "defender": d.id})
+			continue
 		var d_delta: Vector2 = d.position - prev[d.id]
 		var b_delta: Vector2 = b.position - prev[b.id]
 		d.position = field.clamp_playable(prev[d.id] + d_delta.lerp(b_delta, T.BLOCK_DRIVE))

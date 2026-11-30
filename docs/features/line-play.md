@@ -65,8 +65,31 @@ The opening hit is a read of both athletes at the engage tick (`LinePlay.read_pa
 - The world emits a `read` event (`blocker`, `defender`, `outcome`) and both athletes keep `last_read`
   (`LinePlay.Outcome`), which rides the snapshot in 3 spare athlete-flag bits; the burst timer rides 5 spare bits of
   the team int, so prediction keeps the burst. Neither adds snapshot bytes (#193); `Protocol.VERSION` 18.
-- Leverage only sets the starting bar for now; the bar itself (mirror struggle, pancake, shed) is #519. A grab
-  still ends after `BLOCK_HOLD`.
+- The read sets where the leverage bar starts; the bar is below.
+
+### Leverage bar (#519)
+An engaged pair carries `leverage` in [-1, +1] on the defender (`LinePlay.struggle`, every tick of the engagement):
+-1 = the rusher sheds, +1 = the blocker pancakes him.
+- **Juke**: the rusher's move stick reaches a side of the blocker axis it wasn't on last tick (from the other side or
+  from neutral), pushing at least `JUKE_MIN` (0.6) across it. Each juke opens a `MIRROR_WINDOW` (0.2 s).
+- **Mirror**: the blocker's stick on the same side (his frame, at least `JUKE_MIN` across) inside the window:
+  `+MIRROR_GAIN` (0.25). The window running out unmatched: `-JUKE_GAIN` (0.3). A new juke while a window is still open
+  settles the old one as missed first, so flicking faster than the blocker can follow pays.
+- **-1, shed**: the usual release (`BLOCK_IMMUNITY` for him, `BLOCKER_BEATEN` for the blocker) plus `SHED_BURST`
+  (1.25x speed for 0.5 s). Events `shed` and `leverage_shed`.
+- **+1, pancake**: the rusher goes down for `PANCAKE_DOWN_MAX` (2.25 s) if the bar filled within `PANCAKE_FAST_FILL`
+  (0.5 s) of the grab, easing to `PANCAKE_DOWN_MIN` (0.75 s) for one that took the whole hold. The block ends and the
+  blocker pays no `BLOCKER_BEATEN`: he can pick up the next man. Event `pancake`.
+- **Hold timeout** (`BLOCK_HOLD`, 1.5 s) with neither: a neutral release, as before (no burst). Spin and dash still
+  shed at once for a move charge.
+- A rusher who never jukes can't be pancaked or shed by the bar; he waits out the hold. Jukes are his risk to take.
+  Passive drift (`bias`) is 0 until run/pass modes (#520) push DRIVE blocks toward the pancake.
+- Online the host judges the window on its own tick from the inputs it has (host-authoritative). `MIRROR_WINDOW` is
+  to be tuned in playtest for ~100 ms RTT. The bar rides the snapshot quantised to 5 bits of the team int
+  (`LinePlay.quantize_leverage`, 30 even steps so 0 and +0.4 are exact) for the HUD (#523); the juke and window state
+  stay on the host. `Protocol.VERSION` 19.
+- Bots don't juke or mirror on purpose yet (#521). In a 72 000-tick all-bot 7v7 (classic, 2026-11-29) 358 grabs gave
+  7 pancakes (bot blockers that happened to follow a rusher's cut) and no bar sheds.
 
 ### Human blocking (Grab)
 - Hold **right mouse** while your team has the ball and you aren't the carrier. You move at `BLOCK_SPEED`
@@ -125,12 +148,12 @@ The opening hit is a read of both athletes at the engage tick (`LinePlay.read_pa
 - `src/sim/world.gd` — `_can_block`, `_can_be_blocked`, `_step_blocks`, `_release_block`, `_resolve_collisions`,
   `protection_target`, `run_block_assignments`, `evade`.
 - `src/sim/player_motion.gd` — Grab speed and frozen facing. `src/sim/athlete.gd` — `blocking`, engagement fields.
-- `src/sim/line_play.gd` — contact read (`height`, `side`, `read`, `read_pair`, `apply`; #518). Constants in `src/sim/tuning.gd`.
+- `src/sim/line_play.gd` — contact read (`height`, `side`, `read`, `read_pair`, `apply`; #518) and leverage bar (`stick_side`, `struggle`, `finish`, `pancake_down`, `quantize_leverage`; #519). Constants in `src/sim/tuning.gd`.
 - `src/sim/ai.gd` — `_protect`, `_approach_block`, `_pursue`, `_qb_pocket`, `_respect_blocking_zone` (#253).
 - `src/game/main.gd` — Grab (right mouse / LT) and Low (C / LB) input, `World.HUMAN` flag on local and peer inputs, protection/run-block art.
-- Tests: `tests/test_blocking.gd`, `tests/test_live_controls.gd` (Grab, spin shed), `tests/test_line_play.gd` (contact read table + each outcome), `tests/test_low_input.gd` (`low` on the wire), `tests/test_controls.gd` (keys, pad map), `tests/test_run_game.gd`
+- Tests: `tests/test_blocking.gd`, `tests/test_live_controls.gd` (Grab, spin shed), `tests/test_line_play.gd` (contact read table + each outcome, leverage bar: pancake, shed, timeout, spin/dash), `tests/test_low_input.gd` (`low` on the wire), `tests/test_controls.gd` (keys, pad map), `tests/test_run_game.gd`
   (run-block targets), `tests/test_training.gd` (blocking station), `tests/visual/peer_human_block_test.gd`
   (host flags a joined peer's lineman as human), `tests/test_penalties.gd` (bot linemen stay inside the blocking zone).
 
 ## Open issues
-- #15 Line Play 2.0 umbrella: #519 leverage bar, #520 run/pass modes, #521 bot reads, #522 animations, #523 HUD, cue and training
+- #15 Line Play 2.0 umbrella: #520 run/pass modes, #521 bot reads, #522 animations, #523 HUD, cue and training

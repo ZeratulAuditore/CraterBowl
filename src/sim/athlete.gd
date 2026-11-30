@@ -35,6 +35,9 @@ var trip_immune_t := 0.0   # s after a trip in which no new one starts (host-onl
 var leverage := 0.0        # engaged pair's bar on the defender: -1 rusher sheds .. +1 blocker pancakes
 var last_read := 0         # LinePlay.Outcome of this athlete's last contact read (both sides; 0 = none)
 var burst_t := 0.0         # s left of the SHED_BURST speed after beating a block
+var juke_side := -1        # #519, on the defender, host-only: his stick side last tick (-1 = not read yet)
+var mirror_t := 0.0        # s left of the open mirror window (0 = none)
+var mirror_side := 0       # LinePlay.Side the open window wants the blocker on
 
 func _init(p_id: int = 0, p_team: int = 0, p_role: Role = Role.WR, start: Vector2 = Vector2.ZERO, f = null) -> void:
 	super(start, f)
@@ -157,6 +160,8 @@ func reset_state() -> void:
 	leverage = 0.0
 	last_read = 0
 	burst_t = 0.0
+	juke_side = -1
+	mirror_t = 0.0
 	velocity = Vector2.ZERO
 
 ## A dive and the time down after it run out without moving him (the dead ball's holder,
