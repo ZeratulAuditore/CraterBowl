@@ -91,6 +91,10 @@ func steps() -> Array:
 		[8, func():
 			_card(PLAY).pressed.emit()
 			check(main.world.play_name == PLAY and not main.world.custom_play.is_empty(), "the card calls the playbook's %s" % PLAY)
+			_bar("LineDown1").pressed.emit()
+			_bar("LineUp1").pressed.emit()
+			check(main.world.los_y == 65.0 and main.world.play_name == PLAY and not main.world.custom_play.is_empty(),
+				"moving the line before the snap keeps the call (%s)" % main.world.play_name)
 			flow._key(KEY_SPACE)],
 		[10, func():
 			check(main.world.phase == main.World.Phase.LIVE, "Space snaps")

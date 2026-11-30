@@ -2,8 +2,8 @@ extends "res://src/game/component.gd"
 ## Playbook practice (#544): menu → PLAYBOOKS → PRACTICE, or `-- --practice=plays --size=N --book=ID`.
 ## Your offense playbook (Default when there's none) against a bot defense running its normal
 ## calls, from a line you pick. Every rep starts 1st and 10 from that line (main.next_play calls
-## respot()): no clock, score, downs or flags carry over. A rep lines up on the last play called
-## (its current version), else the playbook's first, so Space re-runs it; Repeat last still works.
+## respot()): no clock, score, downs or flags carry over. A rep lines up on the play called (its
+## current version), else the playbook's first, so Space re-runs it; Repeat last still works.
 ## While the play-call menu is up, a bar at the top left moves the line and opens the playbook
 ## editor (src/ui/playbook_editor.gd) over the paused field. Closing it (BACK TO PRACTICE or Esc)
 ## reloads the saved playbook and lines the rep up again, so the edited play is in the menu at once.
@@ -74,7 +74,7 @@ func on_configure() -> void:
 		return
 	book_id = ctx.arg("book")
 	_use_book()
-	respot()
+	respot(false, false)   # a new session opens on the playbook's first play, as a match does
 
 func on_render() -> void:
 	bar.visible = active() and editor == null and ctx.picking_play()
@@ -87,16 +87,17 @@ func _use_book() -> void:
 			book = b
 	ctx.playbooks.use_book("offense", book)
 
-## Line up a rep: 1st and 10 from the chosen line, nothing carried over but the call.
-func respot(keep_last := true) -> void:
+## Line up a rep: 1st and 10 from the chosen line, nothing carried over but the call (Repeat last's
+## too unless `keep_last` is off).
+func respot(keep_last := true, keep_call := true) -> void:
 	var w = ctx.world
 	los = clampf(los, 1.0, ctx.field.length - 1.0)
 	var last: Array = w.last_offensive_calls.duplicate()
+	var called: String = w.play_name if keep_call else ""   # the play just run, or the one picked since
 	ctx.series.start(0, los)   # also calls the built-in default (Mesh), which may not be in the playbook
 	w.flags = []
-	var called = last[0]
 	var plays: Array = ctx.playbooks.plays("offense")
-	var i: int = plays.map(func(p): return p["name"]).find(called.get("name", "") if called is Dictionary else str(called))
+	var i: int = plays.map(func(p): return p["name"]).find(called)
 	if not plays.is_empty():
 		ctx.do_action(Caller.action_for(plays[maxi(i, 0)], "offense"))   # by name: an edited play's new version
 	if keep_last:
