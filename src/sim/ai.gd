@@ -7,6 +7,7 @@ const Athlete := preload("res://src/sim/athlete.gd")
 const Passing := preload("res://src/sim/passing.gd")
 const Routes := preload("res://src/sim/routes.gd")
 const World := preload("res://src/sim/world.gd")
+const Steer := preload("res://src/sim/ai_steer.gd")
 
 var defense_enabled := true
 var offense_enabled := true
@@ -32,12 +33,14 @@ func presnap_tick(world, human_ids: Array, dt: float, down: int = 1, distance: f
 		return
 	_presnap_t += dt
 	var humans_on_offense := not offense_is_bot(world, human_ids)
+	world.defense_picks = human_ids.any(   # #542: a human defense keeps its huddle until its call
+		func(id): return world.get_athlete(id) != null and world.get_athlete(id).team != world.offense_team)
 	var qb = world.find_role(world.offense_team, Athlete.Role.QB)
 	if world.kick_play == "kickoff":
 		if not humans_on_offense and not snaps_on_clock and _presnap_t >= T.AI_SNAP_DELAY:
 			snap(world)
 		return
-	if not _presnap_called and qb and not humans_on_offense:
+	if not _presnap_called and qb and not humans_on_offense and (world.huddle != World.Huddle.IN or _presnap_t >= T.AI_HUDDLE_TIME):
 		if world.kick_play == "":   # PAT kicks are called by the match
 			world.call_play(choose_play(down, distance, _calls, world.has_run_back()))
 			if world.play_name == "Outside Sweep":
@@ -47,6 +50,9 @@ func presnap_tick(world, human_ids: Array, dt: float, down: int = 1, distance: f
 				world.call_kick(fourth_down_call(world.los_y, world.field.length, world.field.endzone_depth, distance))
 		_calls += 1
 		_presnap_called = true
+		world.break_huddle()   # the call is in: to the line
+	if world.def_huddle == World.Huddle.IN and _presnap_t >= T.AI_HUDDLE_TIME and not world.defense_picks:
+		world.break_defense_huddle()   # a bot defense has its call (Match suggests it): to the line
 	if not humans_on_offense and not snaps_on_clock and _presnap_t >= snap_delay:
 		world.snap()
 
@@ -65,7 +71,7 @@ static func huddle_seconds(world, snap_delay: float) -> float:
 ## A bot offense's snap. Kickoffs vary depth so some are returnable and some go for touchbacks.
 func snap(world) -> bool:
 	if world.kick_play != "kickoff":
-		return world.snap()
+		return world.def_huddle == World.Huddle.NONE and world.snap()   # #542: a late defensive call still gets set
 	var qb = world.find_role(world.offense_team, Athlete.Role.QB)
 	if qb == null or not world.ball.is_held_by(qb.id):
 		return false
@@ -113,6 +119,7 @@ func think(world, human_ids: Array) -> Dictionary:
 	if exchange and c != null and not human_ids.has(qb.id) and world.handoff(qb.id):
 		c = world.carrier()
 		exchange = false
+	var custom_line: bool = not world.custom_play.is_empty() and not world.forward_pass_thrown   # drawn block jobs
 	var loose: bool = world.ball.state == world.ball.State.LOOSE
 	var in_air: bool = c == null and world.ball.state == world.ball.State.IN_FLIGHT and world.forward_pass_thrown
 	var pass_phase: bool = c != null and c.team == world.offense_team and c.role == Athlete.Role.QB \
@@ -139,46 +146,62 @@ func think(world, human_ids: Array) -> Dictionary:
 			if pass_phase:
 				if not exchange:
 					_qb_decide(world, a)
-					out[a.id] = _qb_pocket(world, a)
+					out[a.id] = Steer.qb_pocket(world, a)
 			else:
 				if world.is_chaos():
 					_chaos_pass(world, a)
-				var run := _run_ball(world, a)
+				var run := Steer.run_ball(world, a)
 				if run_call and world.route_paths.has(a.id):
-					run["dir"] = _avoid(world, a, _route_dir(world, a))
+					run["dir"] = Steer.avoid(world, a, _route_dir(world, a))
 				out[a.id] = run
 			continue
+		if custom_line and offense_enabled and a.team == world.offense_team and (c == null or c.team == a.team) \
+				and (a.role == Athlete.Role.C or a.role == Athlete.Role.OL):
+			var lane: Vector2 = world.run_path()[0] if run_call else (c.position if c != null else a.position)
+			if world.route_paths.has(a.id):   # pulling (custom block job)
+				out[a.id] = _pull(world, a, lane)
+				continue
+			if world.run_blocks.has(a.id) and not world.get_athlete(world.run_blocks[a.id]).is_grounded():
+				out[a.id] = Steer.approach_block(world, a, world.get_athlete(world.run_blocks[a.id]), lane)
+				continue
 		if run_call and offense_enabled and a.team == world.offense_team and (c == null or c.team == a.team):
 			if exchange and a.role == Athlete.Role.RB:
-				out[a.id] = _arrive(a, qb.position)
+				# A pitch back waits for the toss level with the QB (it can't go forward), toward the
+				# lane but inside pitch reach; then he runs his path. A handoff back comes to the QB.
+				var lane := Vector2(world.run_path()[0].x, qb.position.y)
+				var spot: Vector2 = qb.position + (lane - qb.position).limit_length(T.PITCH_REACH * 0.6)
+				out[a.id] = Steer.arrive(a, spot) if world.is_pitch() else Steer.arrive(a, qb.position)
+				if world.is_pitch() and world.handoff_cooldown > 0.0:   # the toss is up: run, it follows him
+					out[a.id] = {"dir": _route_dir(world, a), "sprint": true}
 				continue
 			if world.run_blocks.has(a.id):
 				var target = world.get_athlete(world.run_blocks[a.id])
 				if not target.is_grounded():
 					var lane: Vector2 = world.run_path()[0]
-					out[a.id] = _approach_block(world, a, target, lane)
+					out[a.id] = Steer.approach_block(world, a, target, lane)
 					continue
 		if c != null and a.team != c.team:
 			if not defense_enabled:
 				continue
-			if pass_phase and a.role != Athlete.Role.DL:
+			if pass_phase and (a.role != Athlete.Role.DL or not world.custom_defense.is_empty()):
 				var assignment: Dictionary = world.defense_assignment(a)
 				match assignment.get("kind", ""):
-					"rush": out[a.id] = _pursue(world, a, c)
-					"zone": out[a.id] = _arrive(a, assignment.target)
+					"rush": out[a.id] = Steer.pursue(world, a, c)
+					"zone": out[a.id] = Steer.arrive(a, assignment.target)
+					"spy": out[a.id] = Steer.spy(world, a, c)
 					_: out[a.id] = _cover(world, a, c)
 			else:
-				out[a.id] = _pursue(world, a, c)
+				out[a.id] = Steer.pursue(world, a, c)
 			continue
 		if c != null and a.team == c.team and not pass_phase:
-			out[a.id] = _escort(world, a, c)
+			out[a.id] = Steer.escort(world, a, c)
 			continue
 		# Pass phase (offense) or ball in the air.
 		if in_air and a.team != world.offense_team:
 			var assignment: Dictionary = world.defense_assignment(a)
 			if assignment.get("kind") == "zone":
 				if defense_enabled:
-					out[a.id] = _arrive(a, landing if ball_chasers.has(a.id) else assignment.target)
+					out[a.id] = Steer.arrive(a, landing if ball_chasers.has(a.id) else assignment.target)
 				continue
 		if in_air and a.team != world.offense_team and _man.has(a.id):
 			if not defense_enabled:
@@ -192,15 +215,15 @@ func think(world, human_ids: Array) -> Dictionary:
 		if in_air and ball_chasers.has(a.id) and (a.team != world.offense_team or world.is_eligible_receiver(a)):
 			if a.team != world.offense_team and not defense_enabled:
 				continue
-			out[a.id] = _arrive(a, landing)
+			out[a.id] = Steer.arrive(a, landing)
 			continue
 		if a.team == world.offense_team:
 			if not offense_enabled:
 				continue
 			if a.role == Athlete.Role.WR or a.role == Athlete.Role.RB:
-				out[a.id] = {"dir": _avoid(world, a, _route_dir(world, a)), "sprint": false}
+				out[a.id] = {"dir": Steer.avoid(world, a, _route_dir(world, a)), "sprint": false}
 			elif (a.role == Athlete.Role.OL or a.role == Athlete.Role.C) and c != null:
-				out[a.id] = _protect(world, a, c)
+				out[a.id] = Steer.protect(world, a, c)
 		elif defense_enabled and in_air:
 			out[a.id] = _cover(world, a, null)
 	_respect_blocking_zone(world, out)
@@ -219,16 +242,6 @@ func _respect_blocking_zone(world, out: Dictionary) -> void:
 		var dir: Vector2 = out[id].get("dir", Vector2.ZERO)
 		out[id]["dir"] = Vector2(dir.x, minf(dir.y, -0.5 if a.position.y > edge + 0.5 else 0.0))
 		out[id]["sprint"] = false
-
-## Steering that arrives at p without overshooting (sprinting overshoots ~2 yd).
-func _arrive(a, p: Vector2) -> Dictionary:
-	var to: Vector2 = p - a.position
-	var d := to.length()
-	if d < 0.25:
-		return {"dir": Vector2.ZERO, "sprint": false}
-	var stop_d: float = a.velocity.length_squared() / (2.0 * T.DECEL)
-	var throttle := clampf(d / maxf(stop_d + 0.5, 1.0), 0.15, 1.0)
-	return {"dir": to.normalized() * throttle, "sprint": d > 4.0}
 
 ## Man assignments at the snap: each eligible receiver gets the nearest free CB/S/LB.
 func _refresh_man(world) -> void:
@@ -258,14 +271,18 @@ func _cover(world, a, qb) -> Dictionary:
 		var to: Vector2 = spot - a.position
 		return {"dir": to.normalized() if to.length() > 0.3 else Vector2.ZERO, "sprint": to.length() > 2.0}
 	if a.role == Athlete.Role.LB and qb != null:
-		var spy: Vector2 = qb.position + Vector2(0, T.AI_SPY_DEPTH)
-		if qb.position.y > world.los_y or world.play_time >= T.AI_SPY_BLITZ_TIME:
-			return _pursue(world, a, qb)
-		var tl: Vector2 = spy - a.position
-		return {"dir": tl.normalized() if tl.length() > 0.5 else Vector2.ZERO, "sprint": false}
+		return Steer.spy(world, a, qb)
 	var deep := Vector2(world.field.width / 2.0 + (a.home_x - world.field.width / 2.0) * 0.5, world.los_y + T.AI_DEEP_ZONE)
 	var tz: Vector2 = deep - a.position
 	return {"dir": tz.normalized() if tz.length() > 0.5 else Vector2.ZERO, "sprint": false}
+
+## A pulling lineman (custom block job): run the pull path, then lead-block the nearest defender.
+func _pull(world, a, lane: Vector2) -> Dictionary:
+	if a.engaged_with < 0:
+		var dir := _route_dir(world, a)
+		if _route_progress.get(a.id, 0) < world.route_paths[a.id].size():
+			return {"dir": dir, "sprint": true}
+	return Steer.approach_block(world, a, world.protection_target(a), lane)
 
 ## Bot defenders jump for a pass that will clear a standing catch but not their jump (#435):
 ## jumping now puts their feet at the peak (JUMP_TIME / 2) as the ball arrives, and they keep their
@@ -304,22 +321,6 @@ func _nearest_to(world, p: Vector2, per_side: int) -> Array:
 			out.append(cands[i].id)
 	return out
 
-## QB holding the ball: drift away from the nearest rusher inside the pocket.
-func _qb_pocket(world, qb) -> Dictionary:
-	var near = null
-	var nd := INF
-	for d in world.athletes:
-		if d.team != qb.team and not d.is_grounded():
-			var dist: float = d.position.distance_to(qb.position)
-			if dist < nd:
-				nd = dist
-				near = d
-	if near == null or nd > 4.0:
-		return {"dir": Vector2.ZERO, "sprint": false}
-	var away: Vector2 = (qb.position - near.position).normalized()
-	away.y = minf(away.y, 0.0)   # never drift past the LOS while looking to throw
-	return {"dir": away.normalized() if away.length() > 0.01 else Vector2(1, 0), "sprint": false}
-
 ## Chaosball: a pressured carrier dumps it to the most open teammate.
 func _chaos_pass(world, c) -> void:
 	var pressure := INF
@@ -345,57 +346,6 @@ func _chaos_pass(world, c) -> void:
 		return
 	var from := Vector3(c.position.x, c.position.y, T.RELEASE_HEIGHT)
 	world.throw(c.id, Passing.lead_target(from, best.position, best.velocity, 0.7, world.gravity()), 0.7)
-
-## Ball carrier: head for the scoring end zone, juke defenders in the lane, and
-## protect the ball (no sprint) when someone is closing from behind.
-func _run_ball(world, c) -> Dictionary:
-	var goal := Vector2(0, 1) if c.team == world.offense_team else Vector2(0, -1)
-	var dir := goal
-	var threat_behind := false
-	for o in world.athletes:
-		if o.team == c.team or o.is_grounded():
-			continue
-		var rel: Vector2 = o.position - c.position
-		var ahead := rel.dot(goal)
-		var side := rel.dot(Vector2(goal.y, -goal.x))
-		if ahead > -0.5 and ahead < 5.0 and absf(side) < 2.5:
-			var away := -signf(side) if absf(side) > 0.05 else (1.0 if c.position.x < world.field.width / 2.0 else -1.0)
-			dir = (goal + Vector2(goal.y, -goal.x) * away * 1.3).normalized()
-		# Ball security matches the strip rule (any pursuer closing in): don't sprint near defenders.
-		if rel.length() < T.AI_PROTECT_BALL_RANGE:
-			threat_behind = true
-	# stay in bounds
-	if c.position.x < 2.0:
-		dir.x = maxf(dir.x, 0.3)
-	elif c.position.x > world.field.width - 2.0:
-		dir.x = minf(dir.x, -0.3)
-	return {"dir": dir.normalized(), "sprint": not threat_behind}
-
-func _pursue(world, a, c) -> Dictionary:
-	var to: Vector2 = c.position - a.position
-	to += c.velocity * clampf(to.length() / T.SPRINT_SPEED, 0.0, 0.6)  # lead the carrier
-	if to.length() <= T.AI_DIVE_RANGE and a.can_act():
-		a.facing = (c.position - a.position).normalized()
-		world.tackle(a.id)
-	return {"dir": to.normalized(), "sprint": true}
-
-## Carrier's teammates: get in front of the nearest pursuer.
-func _escort(world, a, c) -> Dictionary:
-	if a.id == c.id:
-		return _run_ball(world, c)
-	var best = null
-	var best_d := INF
-	for o in world.athletes:
-		if o.team == a.team or o.is_grounded():
-			continue
-		var d: float = o.position.distance_to(c.position)
-		if d < best_d:
-			best_d = d
-			best = o
-	if best == null:
-		return {"dir": Vector2(0, 1) if a.team == world.offense_team else Vector2(0, -1), "sprint": true}
-	var spot: Vector2 = best.position + (c.position - best.position).normalized() * 0.9
-	return {"dir": (spot - a.position).normalized(), "sprint": true}
 
 ## Throw to the most open eligible receiver after QB_THROW_TIME, or early under pressure.
 func _qb_decide(world, qb) -> void:
@@ -488,35 +438,6 @@ func _route_dir(world, a) -> Vector2:
 		return Vector2.ZERO   # comeback route (curl): settle in the window, don't backpedal
 	return d if d.length_squared() > 0.0 else Vector2(0, 1)
 
-## Steer around an opponent standing directly in the running lane.
-func _avoid(world, a, dir: Vector2) -> Vector2:
-	for o in world.athletes:
-		if o.team == a.team or o.is_grounded():
-			continue
-		var rel: Vector2 = o.position - a.position
-		var ahead := rel.dot(dir)
-		var side := rel.dot(Vector2(dir.y, -dir.x))
-		if ahead > 0.0 and ahead < 2.5 and absf(side) < 1.2:
-			var away := -signf(side) if absf(side) > 0.05 else (1.0 if a.position.x < world.field.width / 2.0 else -1.0)
-			return (dir + Vector2(dir.y, -dir.x) * away * 1.2).normalized()
-	return dir
-
-## Pass protection: get between the nearest free rusher and the carrier, face him.
-func _protect(world, a, carrier) -> Dictionary:
-	return _approach_block(world, a, world.protection_target(a), carrier.position)
-
-func _approach_block(world, a, target, lane: Vector2) -> Dictionary:
-	if a.engaged_with >= 0:
-		var held = world.get_athlete(a.engaged_with)
-		return {"dir": (held.position - a.position).normalized(), "sprint": false}
-	if target == null:
-		return {"dir": Vector2.ZERO, "sprint": false}
-	var spot: Vector2 = target.position + (lane - target.position).normalized() * 0.9
-	var to: Vector2 = spot - a.position
-	if to.length() < 0.2:
-		to = target.position - a.position  # in position: face the defender
-	return {"dir": to.normalized(), "sprint": false}
-
 ## Punt / field goal before the kick: a bot kicker kicks once the snap is in; the
 ## line protects; rushers (DL) go for the block; the rest hold their spots.
 func _kick_protect(world, human_ids: Array, k) -> Dictionary:
@@ -532,11 +453,11 @@ func _kick_protect(world, human_ids: Array, k) -> Dictionary:
 			if not offense_enabled:
 				continue
 			if a.role == Athlete.Role.OL or a.role == Athlete.Role.C:
-				out[a.id] = _protect(world, a, k)
+				out[a.id] = Steer.protect(world, a, k)
 			elif world.kick_play == "punt":
 				out[a.id] = {"dir": Vector2(0, 1), "sprint": false}   # release into coverage
 		elif defense_enabled and a.role == Athlete.Role.DL:
-			out[a.id] = _pursue(world, a, k)
+			out[a.id] = Steer.pursue(world, a, k)
 	return out
 
 func _bot_kick(world, k) -> void:
@@ -580,11 +501,11 @@ func _kick_coverage(world, human_ids: Array, landing: Vector2) -> Dictionary:
 				out[a.id] = {"dir": (lane - a.position).normalized(), "sprint": true}
 		elif defense_enabled:
 			if a == ret:
-				out[a.id] = _arrive(a, landing)
+				out[a.id] = Steer.arrive(a, landing)
 				if wants_fair_catch(world, landing):
 					world.signal_fair_catch(a.id)
 			else:
 				var wall := Vector2(landing.x + (a.home_x - cx) * 0.5, landing.y - 10.0)
-				out[a.id] = _arrive(a, wall)
+				out[a.id] = Steer.arrive(a, wall)
 	return out
 

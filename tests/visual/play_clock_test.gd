@@ -37,6 +37,9 @@ func _run() -> void:
 		"scorebug counts the bots' 5 s huddle (%s, %d)" % [overlay.play_clock_l.text, shown])
 	check(overlay.play_clock_l.label_settings.font_color == overlay.ACCENT, "the bots' huddle is not the red alarm (#168)")
 	await capture("play-clock-bot-huddle")
+	# #542: a human defense keeps its huddle until it calls (the bots' snap waits for it), so call, as a
+	# player would: it is set well before the shown clock runs out.
+	game.do_action({"a": "defense", "p": "cover_2"})
 	game.set_physics_process(true)
 	await _ticks(4 * 60)
 	check(game.world.phase != game.World.Phase.PRESNAP, "bots snapped")
