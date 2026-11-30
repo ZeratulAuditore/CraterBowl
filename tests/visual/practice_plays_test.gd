@@ -2,7 +2,7 @@ extends "res://tests/visual/harness.gd"
 ## Playbook practice (#544, src/game/components/play_practice.gd): the practice HUD (the
 ## line-of-scrimmage bar top left, the play-call menu with the practiced playbook top right) after
 ## real clicks move the line to the opponent 40 and call a custom play; then EDIT PLAYBOOK opens
-## the editor on that playbook over the paused field, and BACK TO PRACTICE closes it.
+## the editor on that playbook and play over the paused field, and BACK TO PRACTICE closes it.
 
 const Store := preload("res://src/ui/playbook_store.gd")
 
@@ -47,10 +47,12 @@ func _run() -> void:
 	await process_frame
 	var ed = game.play_practice.editor
 	check(ed != null and ed.book.get("id") == "pb1" and paused, "EDIT PLAYBOOK opens Red Zone over the paused field")
+	check(ed != null and ed._play().get("name") == "Hook Go", "on the called play")
 	await capture("practice-plays-editor")
 	_click(game.play_practice.find_child("BackToPractice", true, false))
 	await process_frame
 	check(game.play_practice.editor == null and not paused and game.world.los_y == 60.0, "BACK TO PRACTICE: same line, field running")
+	check(game.world.play_name == "Hook Go" and not game.world.custom_play.is_empty(), "Hook Go is still the call")
 	finish()
 
 func _settle(game) -> void:

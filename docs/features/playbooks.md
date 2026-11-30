@@ -87,15 +87,17 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
 
 ### Practice (#544)
 - **PLAYBOOKS → PRACTICE** practices the offense playbook open in the editor (a defense one practices the
-  default plays at its size; none, at 7v7) in an offline session: a full roster of its size, you at QB, a bot defense making its
-  normal calls (`DefensivePlaybook.suggest()`). CLI: `-- --practice=plays --size=N --book=ID`.
+  default plays at its size; none, at 7v7) in an offline session: a full roster of its size, you at QB, a bot
+  defense making its normal calls (`DefensivePlaybook.suggest()`). CLI: `-- --practice=plays --size=N --book=ID`.
 - **The line:** while the play-call menu is up, a bar at the top left (LINE OF SCRIMMAGE, -10 / -1 / +1 / +10,
   "OWN 30" / "MIDFIELD" / "OPP 20") moves the ball, own 1 to opponent 1. A session starts on the own 30.
 - **Every rep resets** to the chosen line `NEXT_PLAY_DELAY` (2 s) after the whistle (Enter skips the wait), whatever
   ended it: 1st and 10, no clock, score, downs or flags carried over, and the play-call menu opens again.
-  **Repeat last** still re-runs the last call.
-- **EDIT PLAYBOOK** (on the bar) opens the editor on the practiced playbook over the paused field (practicing
-  Default makes a new offense playbook of that size first, as **NEW OFFENSE** does). Edits save as in the menu.
+  The rep lines up on the last play called (its current version, found by name), else the playbook's first play,
+  so Space re-runs it. **Repeat last** still works.
+- **EDIT PLAYBOOK** (on the bar) opens the editor on the practiced playbook and the called play over the paused
+  field (practicing Default makes a new offense playbook of that size first, as **NEW OFFENSE** does). Edits save
+  as in the menu.
   **BACK TO PRACTICE** (or Esc) reloads it and lines the rep up again on the same line, so the edited play is in the
   menu at once; an offense playbook of this size left open in the editor becomes the one practiced.
 - No "no defense" toggle yet (owner question on #544; default: the bot defense is on).

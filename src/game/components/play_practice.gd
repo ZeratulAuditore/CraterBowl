@@ -2,7 +2,8 @@ extends "res://src/game/component.gd"
 ## Playbook practice (#544): menu → PLAYBOOKS → PRACTICE, or `-- --practice=plays --size=N --book=ID`.
 ## Your offense playbook (Default when there's none) against a bot defense running its normal
 ## calls, from a line you pick. Every rep starts 1st and 10 from that line (main.next_play calls
-## respot()): no clock, score, downs or flags carry over; Repeat last still re-runs the last call.
+## respot()): no clock, score, downs or flags carry over. A rep lines up on the last play called
+## (its current version), else the playbook's first, so Space re-runs it; Repeat last still works.
 ## While the play-call menu is up, a bar at the top left moves the line and opens the playbook
 ## editor (src/ui/playbook_editor.gd) over the paused field. Closing it (BACK TO PRACTICE or Esc)
 ## reloads the saved playbook and lines the rep up again, so the edited play is in the menu at once.
@@ -11,6 +12,7 @@ const UITheme := preload("res://src/ui/ui_theme.gd")
 const Store := preload("res://src/ui/playbook_store.gd")
 const Editor := preload("res://src/ui/playbook_editor.gd")
 const PlayCallMenu := preload("res://src/game/play_call_menu.gd")
+const Caller := preload("res://src/game/components/playbook_caller.gd")
 const Drills := preload("res://src/sim/drills.gd")
 const STEPS := {"LineDown10": -10, "LineDown1": -1, "LineUp1": 1, "LineUp10": 10}
 
@@ -85,13 +87,18 @@ func _use_book() -> void:
 			book = b
 	ctx.playbooks.use_book("offense", book)
 
-## Line up a rep: 1st and 10 from the chosen line, nothing carried over but Repeat last.
+## Line up a rep: 1st and 10 from the chosen line, nothing carried over but the call.
 func respot(keep_last := true) -> void:
 	var w = ctx.world
 	los = clampf(los, 1.0, ctx.field.length - 1.0)
 	var last: Array = w.last_offensive_calls.duplicate()
-	ctx.series.start(0, los)
+	ctx.series.start(0, los)   # also calls the built-in default (Mesh), which may not be in the playbook
 	w.flags = []
+	var called = last[0]
+	var plays: Array = ctx.playbooks.plays("offense")
+	var i: int = plays.map(func(p): return p["name"]).find(called.get("name", "") if called is Dictionary else str(called))
+	if not plays.is_empty():
+		ctx.do_action(Caller.action_for(plays[maxi(i, 0)], "offense"))   # by name: an edited play's new version
 	if keep_last:
 		w.last_offensive_calls = last
 	line_l.text = line_text()
@@ -140,7 +147,7 @@ func open_editor() -> void:
 	scroll.add_child(editor)
 	bar.visible = false
 	_layer.add_child(_editor_root)
-	editor.open_book(book_id, _size())   # Default: a new offense playbook copied from the default plays
+	editor.open_book(book_id, _size(), ctx.world.play_name)   # Default: a new offense playbook copied from it
 	get_tree().paused = true
 
 ## Back to practice on the same line with the saved playbook. An offense playbook of this size
