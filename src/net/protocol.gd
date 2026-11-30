@@ -235,6 +235,10 @@ static func apply_athlete_state(ath, s: Dictionary, i: int) -> void:
 static func _finite_v(v) -> bool:
 	return v is Vector2 and is_finite(v.x) and is_finite(v.y)
 
+## Client -> host input packet. `block` is Grab, `low` the Low input (#517).
+static func input_packet(dir: Vector2, sprint: bool, seq: int, block: bool, low: bool) -> Dictionary:
+	return {"k": "in", "dir": dir, "spr": sprint, "seq": seq, "block": block, "low": low}
+
 ## Client input -> safe dict, or {} if malformed.
 static func sanitize_input(msg) -> Dictionary:
 	if not (msg is Dictionary):
@@ -245,7 +249,8 @@ static func sanitize_input(msg) -> Dictionary:
 	var seq = msg.get("seq", 0)
 	if not (seq is int) or seq < 0:
 		seq = 0
-	return {"dir": (dir as Vector2).limit_length(1.0), "sprint": _flag(msg, "spr"), "seq": seq, "block": _flag(msg, "block")}
+	return {"dir": (dir as Vector2).limit_length(1.0), "sprint": _flag(msg, "spr"), "seq": seq,
+		"block": _flag(msg, "block"), "low": _flag(msg, "low")}
 
 ## True only for a real bool `true`. `v == true` raises a script error when a peer sends a
 ## String/int there, so wire flags are type-checked first.

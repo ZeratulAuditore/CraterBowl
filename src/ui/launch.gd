@@ -184,7 +184,8 @@ func _input(e: InputEvent) -> void:
 		elif Controls.PAD_TRIGGERS.has(e.axis):
 			_pad(Controls.default_key(Controls.PAD_TRIGGERS[e.axis]), e.axis_value > Controls.TRIGGER_ON, PadSource.TRIGGER)
 
-## Press on the first source and release after the last, including LT and L3 for sprint.
+## Press on the first source and release after the last (a key two pad sources share, #404).
+## Repeated samples from one source are idempotent.
 func _pad(key: int, down: bool, source: PadSource) -> void:
 	var previous: int = _pad_held.get(key, 0)
 	var held := (previous | source) if down else (previous & ~source)

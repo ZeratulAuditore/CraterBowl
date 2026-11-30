@@ -455,7 +455,7 @@ func _initialize() -> void:
 			check([main.cam_zoom, main.aim_yaw, main.aim_pitch, main.charge, main.charging] == before, "wheel and middle click do nothing in POV aim (zoom, aim, charge unchanged)")
 			main.pov_enabled = false
 			main.mouse_captured_override = null
-			_key(KEY_C)
+			_key(KEY_X)
 			check(main.taunt_wheel.open and not main.pov_active(), "taunt wheel open on the follow camera")
 			_wheel(true); _middle_click()
 			check(is_equal_approx(main.cam_zoom, 1.1), "wheel and middle click do nothing while the taunt wheel is open")

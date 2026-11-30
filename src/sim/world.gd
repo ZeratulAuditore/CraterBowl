@@ -759,7 +759,7 @@ func carrier() -> Athlete:
 
 ## Input key that marks an athlete as human-controlled (#62). Callers set it on
 ## every human input (main.gd: local player and each remote peer); `ai.think`
-## never does. Humans block only while holding the shield and release when they
+## never does. Humans block only while holding Grab (`block`) and release when they
 ## let go; bots auto-engage. The flag is explicit so a `block` key on a bot
 ## input can't silently flip it to human rules.
 const HUMAN := "human"
