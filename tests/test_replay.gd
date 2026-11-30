@@ -272,6 +272,47 @@ func _synthetic() -> Replay:
 		{"start": 100, "end": 140, "label": "b"}, {"start": 150, "end": 199, "label": "c", "highlight": true}]
 	return r
 
+## #564: a fielded kick's return isn't a turnover, but losing the ball on one is.
+func test_real_turnovers_keep_their_labels() -> void:
+	var s := _rec()
+	var w: World = s[0]
+	var r: Replay = s[2]
+	var los := w.los_y
+	# a kick return that loses the ball back is still a turnover (#564)
+	w.event.emit("snap", {"qb": 1}); _play(w, r, 10)
+	w.event.emit("kick", {"by": 1, "kind": "kickoff"})
+	w.event.emit("kick_catch", {"by": 9, "team": 1 - w.offense_team, "at": Vector2(20, 90)})
+	w.event.emit("recovery", {"by": 1, "team": w.offense_team, "turnover": true})
+	w.event.emit("tackle", {"carrier": 1, "team": w.offense_team, "spot": Vector2(20, 70)})
+	assert_eq(r.plays[0]["summary"], "FUMBLE LOST: change of possession")
+	assert_true(r.plays[0]["highlight"])
+	# losing the ball with no kick fielded is still a turnover
+	w.event.emit("snap", {"qb": 1}); _play(w, r, 10)
+	w.event.emit("tackle", {"carrier": 9, "team": 1 - w.offense_team, "spot": Vector2(20, los)})
+	assert_eq(r.plays[1]["summary"], "TURNOVER: change of possession")
+	assert_true(r.plays[1]["highlight"])
+
+## #564: return yards count from the goal line at most, a return can lose yards, and a tackled
+## kicker (the snap's qb) isn't sacked.
+func test_kick_play_yards_and_no_sack() -> void:
+	var s := _rec()
+	var w: World = s[0]
+	var r: Replay = s[2]
+	var goal := w.field.goal_line_b()
+	for ret in [[goal + 1.0, goal - 10.0, "kickoff return for 10 yd"], [60.0, 60.0, "kickoff return for no gain"],
+			[60.0, 63.0, "kickoff return for a loss of 3"]]:
+		w.event.emit("snap", {"qb": 1}); _play(w, r, 10)
+		w.event.emit("kick", {"by": 1, "kind": "kickoff"})
+		w.event.emit("kick_catch", {"by": 9, "team": 1 - w.offense_team, "at": Vector2(20, ret[0])})
+		w.event.emit("tackle", {"carrier": 9, "team": 1 - w.offense_team, "spot": Vector2(20, ret[1])})
+		assert_eq(r.plays[-1]["summary"], ret[2])
+		assert_true(not r.plays[-1]["highlight"], ret[2])
+	w.event.emit("snap", {"qb": 1}); _play(w, r, 10)
+	w.event.emit("kick", {"by": 1, "kind": "punt"})
+	w.event.emit("kick_blocked", {"by": 9, "team": 1 - w.offense_team, "at": Vector2(20, w.los_y)})
+	w.event.emit("tackle", {"carrier": 1, "team": w.offense_team, "spot": Vector2(20, w.los_y - 7.0)})
+	assert_eq(r.plays[-1]["tags"], [], "the punter falls on his blocked punt: no SACK")
+
 func test_highlight_clip_slowmo_and_reel() -> void:
 	var r := _synthetic()
 	assert_true(r.clip_play(0, 1.0, true))

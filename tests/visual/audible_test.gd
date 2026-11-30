@@ -35,6 +35,8 @@ func _run() -> void:
 		finish()
 		return
 	_click(slants)
+	check(not game.play_picker_open, "the pick closes the menu")
+	_q(game)   # reopen it to audible
 	overlay._refresh_picker(game, false)
 	game._render()
 	check(game.world.play_name == "Slants" and slants.button_pressed, "click selects Slants")
@@ -44,6 +46,7 @@ func _run() -> void:
 	await capture("first-call")
 
 	_click(flood)
+	_q(game)
 	overlay._refresh_picker(game, false)
 	game._render()
 	check(game.world.play_name == "Flood" and flood.button_pressed and not slants.button_pressed, "second click audibles to Flood")
@@ -90,3 +93,10 @@ func _click(button: Button) -> void:
 		event.position = at
 		event.global_position = at
 		root.push_input(event)
+
+## Q: a pick closes the play-call menu; Q brings it back to audible.
+func _q(game) -> void:
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_Q
+	ev.pressed = true
+	game._unhandled_key_input(ev)

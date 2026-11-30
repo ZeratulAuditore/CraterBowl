@@ -172,8 +172,8 @@ func _input(e: InputEvent) -> void:
 		synth_key(_key_held[e.keycode], false)
 		_key_held.erase(e.keycode)
 		return
-	if _overlay and not e is InputEventJoypadMotion and not e is InputEventJoypadButton:
-		return   # menu open: let the GUI have everything (gamepad releases: see _pad)
+	if _menu_open() and not e is InputEventJoypadMotion and not e is InputEventJoypadButton:
+		return   # menu (or the practice editor, #544) open: let the GUI have everything (gamepad releases: see _pad)
 	if e is InputEventKey and _xlate.has(e.keycode):
 		get_viewport().set_input_as_handled()
 		if _xlate[e.keycode] != KEY_NONE:
@@ -197,7 +197,7 @@ func _input(e: InputEvent) -> void:
 ## Press on the first source and release after the last, including LT and L3 for sprint.
 ## With the menu open only releases count, so nothing pressed there leaks into the match.
 func _pad(key: int, down: bool, source: PadSource) -> void:
-	if down and _overlay:
+	if down and _menu_open():
 		return
 	var previous: int = _pad_held.get(key, 0)
 	var held := (previous | source) if down else (previous & ~source)
@@ -206,6 +206,10 @@ func _pad(key: int, down: bool, source: PadSource) -> void:
 	_pad_held[key] = held
 	if (previous != 0) != (held != 0):
 		synth_key(key, held != 0)
+
+## The Esc menu or a paused tree (the practice editor, #544) has the input: only releases reach the match.
+func _menu_open() -> bool:
+	return _overlay != null or (is_inside_tree() and get_tree().paused)
 
 ## Inject a key event the match code understands (default keys).
 static func synth_key(key: int, pressed: bool, echo: bool = false) -> void:
