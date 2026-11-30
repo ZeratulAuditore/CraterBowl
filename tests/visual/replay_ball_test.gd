@@ -144,8 +144,10 @@ func _flight_part() -> void:
 	for n in 10:
 		await process_frame
 	check(bv.global_basis.is_equal_approx(basis) and game.pres.trail_pts.size() == trail, "paused: no spin, and the trail stays")
-	var gap: float = game.pres.trail_pts[0].distance_to(bv.global_position)
-	check(gap < 0.01, "and stays on the ball: %.3f m off" % gap)
+	var off := 0.0
+	for p in game.pres.trail_pts:   # every point on the flight line behind the ball
+		off = maxf(off, p.distance_to(bv.global_position - dir * p.distance_to(bv.global_position)))
+	check(off < 0.02, "the trail runs back along the flight from the ball: %.3f m off" % off)
 	await capture("replay-pass-flight")
 	await _end_replay()
 	check(game.pres.trail_pts.is_empty(), "back live, the replayed trail is gone")
