@@ -44,6 +44,22 @@ func _run() -> void:
 	await _refresh()
 	check(overlay.down_l.text == "TRY FOR 1" and not overlay.field_strip.visible, "tries hide the line-to-gain strip")
 	await capture("scorebug-try")
+
+	# #485: at the final whistle the down cell empties next to FINAL (it kept the last down & distance).
+	series.start(0, 30.0)
+	series.downs.apply({"type": "tackle", "spot": 34.0})
+	series.clock.final = true
+	check(series.is_final(), "the match is over")
+	await _refresh()
+	check(overlay.clock_l.text == "FINAL" and overlay.down_l.text == "", "FINAL: no stale down & distance (%s)" % overlay.down_l.text)
+	check(not overlay.field_strip.visible, "FINAL: no line-to-gain strip")
+	game.scoreboard_held = true
+	await _refresh()
+	check(overlay.scoreboard_label.text.find("GAME OVER") >= 0 and overlay.scoreboard_label.text.find("2ND") < 0,
+		"the Tab board says the game is over, not a down")
+	game.scoreboard_held = false
+	await _refresh()
+	await capture("scorebug-final")
 	finish()
 
 func _refresh() -> void:

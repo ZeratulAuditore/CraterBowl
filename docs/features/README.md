@@ -5,6 +5,7 @@ Feature level: what the player experiences **today** on `main`, including rules,
 | Doc | Area label | Covers |
 |---|---|---|
 | `offense.md` | `area:offense` | Passing, catching, routes, play calling / huddle, run game |
+| `playbooks.md` | `area:offense`, `area:defense` | Custom playbooks: the editor, pre-match pick, the play-call menu, custom jobs (routes, blocks, pulls, pitch, coverage) |
 | `defense.md` | `area:defense` | Defensive playbook and calls, coverage, pre-snap roam, assignments and play art |
 | `line-play.md` | `area:line-play` | Blocking, pass protection, pass rush |
 | `movement.md` | `area:movement` | Running, sprint/stamina, dive, dash, spin and other moves |
