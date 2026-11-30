@@ -10,6 +10,7 @@ const AI := preload("res://src/sim/ai.gd")
 const Passing := preload("res://src/sim/passing.gd")
 const P := preload("res://src/net/protocol.gd")
 const T := preload("res://src/sim/tuning.gd")
+const Replay := preload("res://src/sim/replay.gd")
 const DT := 1.0 / 60.0
 const R := Athlete.Role
 
@@ -25,7 +26,11 @@ func _world() -> World:
 			w.add_two_way(t, p[0], cx + p[1], p[2], cx + p[3])
 	return w
 
+var replay: Replay   # records every kick (#565)
+
 func _listen(w) -> void:
+	replay = Replay.new()
+	replay.attach(w)
 	events.clear()
 	ev_data = {}
 	w.event.connect(func(n, d): events.append(n); ev_data[n] = d)
@@ -87,6 +92,8 @@ func test_punt_fair_catch_is_dead_at_the_catch() -> void:
 	_steps(w, 400)
 	assert_eq(w.phase, World.Phase.DEAD, "the catch ends the play")
 	assert_true(events.has("fair_catch") and not events.has("kick_catch"), "fair catch, no return (%s)" % str(events))
+	var p: Dictionary = replay.plays[-1]
+	assert_eq([p["summary"], p["yards"], p["highlight"]], ["punt, fair catch", 0.0, false], "the replay closes the play (#565)")
 	assert_eq(w.ball.holder_id, ret.id, "returner holds the caught (dead) ball")
 	var spot: float = w.dead_ball_spot.y
 	assert_near(spot, ret.position.y, 0.01, "dead at the catch spot")

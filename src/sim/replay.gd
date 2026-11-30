@@ -18,6 +18,9 @@ const F_STUMBLE_SHIFT := 5
 const F_STUMBLE_TICK_SHIFT := 7
 const F_STUMBLE_TICK_MAX := 63
 const END_EVENTS := ["tackle", "out_of_bounds", "touchdown", "incomplete", "explode"]
+## How a kick that nobody runs back ends its play (world.gd _kick_dead), and what the summary says (#565).
+const KICK_ENDS := {"field_goal": "", "touchback": "touchback", "kick_out_of_bounds": "out of bounds",
+	"kick_downed": "downed", "fair_catch": "fair catch"}
 const BIG_PLAY_YARDS := 20.0     # gains (or losses) this long are highlights
 const SLOWMO_TAIL := int(2.0 * FPS)  # frames (2 s) of slow motion at the end of a highlight clip
 const SLOWMO_SPEED := 0.35
@@ -64,7 +67,7 @@ func record_event(n: String, d: Dictionary) -> void:
 		"recovery":
 			if d.get("turnover", false) and not tags.has("FUMBLE LOST"):
 				tags.append("FUMBLE LOST")
-	if END_EVENTS.has(n):
+	if END_EVENTS.has(n) or KICK_ENDS.has(n):
 		p["end"] = frames.size()
 		_finish(_open, n, d)
 		_open = -1
@@ -82,7 +85,7 @@ func _finish(i: int, n: String, d: Dictionary) -> void:
 		tags.append("TURNOVER")
 	var spot = d.get("spot", d.get("at", null))
 	var yards := 0.0
-	if spot is Vector2 and n != "incomplete" and n != "explode" and not turnover:
+	if spot is Vector2 and n != "incomplete" and n != "explode" and not turnover and not KICK_ENDS.has(n):
 		var y: float = spot.y
 		if _world:
 			y = clampf(y, _world.field.goal_line_a(), _world.field.goal_line_b())
@@ -96,6 +99,10 @@ func _finish(i: int, n: String, d: Dictionary) -> void:
 		what = "pass incomplete"
 	elif n == "explode":
 		what = "ball exploded"
+	elif n == "field_goal":   # or an extra point: the event doesn't say which
+		what = "kick %s from %d yd" % ["good" if d.get("good", false) else "no good", int(round(float(d.get("distance", 0.0))))]
+	elif KICK_ENDS.has(n):
+		what = "%s, %s" % [p.get("kick", "kick"), KICK_ENDS[n]]
 	elif turnover:
 		what = "change of possession"
 	else:
