@@ -126,6 +126,14 @@ const CHOP_DOWN := 1.0             # s down: a MID rusher chopped by a LOW block
 const CHOP_MISS_DOWN := 0.75       # s down: a LOW blocker hurdled by a HIGH rusher
 const SHED_BURST := 1.25           # speed multiplier for a rusher who beats a block (slip, hurdle, shed)
 const SHED_BURST_TIME := 0.5       # s of SHED_BURST
+# Leverage bar (#519): the rusher jukes, the blocker mirrors. -1 = shed, +1 = pancake.
+const JUKE_MIN := 0.6              # stick across the blocker axis at least this far counts as a side
+const MIRROR_WINDOW := 0.2         # s the blocker has to match a juke (tune for ~100 ms RTT)
+const MIRROR_GAIN := 0.25          # leverage toward the blocker for a mirrored juke
+const JUKE_GAIN := 0.3             # leverage toward the rusher for a juke the window let through
+const PANCAKE_DOWN_MIN := 0.75     # s down for a pancake that took the whole hold to fill
+const PANCAKE_DOWN_MAX := 2.25     # s down for one filled in PANCAKE_FAST_FILL or less
+const PANCAKE_FAST_FILL := 0.5     # s engaged: a pancake this fast gets the full PANCAKE_DOWN_MAX
 
 # Blocking zone (#253): offensive C/OL may not be more than this far past the LOS when a pass is thrown
 const BLOCK_ZONE_DEPTH := 5.0            # yd past the LOS; exactly 5 is legal

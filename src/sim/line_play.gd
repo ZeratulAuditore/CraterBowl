@@ -79,6 +79,8 @@ static func apply(outcome: int, b, d) -> bool:
 	match outcome:
 		Outcome.WIN, Outcome.TIE:
 			d.leverage = start_leverage(outcome)
+			d.juke_side = -1
+			d.mirror_t = 0.0
 			return true
 		Outcome.CHOP:
 			d.recover_t = T.CHOP_DOWN
@@ -91,3 +93,72 @@ static func apply(outcome: int, b, d) -> bool:
 			if outcome == Outcome.HURDLE:
 				b.recover_t = T.CHOP_MISS_DOWN
 	return false
+
+# ---- #519 leverage bar: the rusher jukes, the blocker mirrors ----
+
+## What the bar did this tick.
+enum Bar { HOLD, SHED, PANCAKE }
+
+## Which side of the blocker axis a stick points, counting only a firm push (JUKE_MIN) across it.
+static func stick_side(dir: Vector2, axis: Vector2) -> int:
+	var across := dir.dot(Vector2(axis.y, -axis.x))
+	if absf(across) < T.JUKE_MIN:
+		return Side.MIDDLE
+	return Side.RIGHT if across > 0.0 else Side.LEFT
+
+## One tick of an engaged pair's bar (stored on the defender `d`). A juke is the rusher's stick
+## reaching a side it wasn't on last tick; it opens a MIRROR_WINDOW. The blocker's stick on the
+## same side inside the window: +MIRROR_GAIN. The window running out: -JUKE_GAIN. A new juke
+## while a window is open settles the old one as missed first. `bias` is the passive drift per
+## second (run/pass modes, #520). Returns SHED at -1, PANCAKE at +1, else HOLD.
+static func struggle(b, d, b_input: Dictionary, d_input: Dictionary, dt: float, bias: float = 0.0) -> int:
+	var axis: Vector2 = (d.position - b.position).normalized()
+	var r_side := stick_side(d_input.get("dir", Vector2.ZERO), axis)
+	var b_side := stick_side(b_input.get("dir", Vector2.ZERO), axis)
+	if d.juke_side >= 0 and r_side != Side.MIDDLE and r_side != d.juke_side:
+		if d.mirror_t > 0.0:
+			d.leverage -= T.JUKE_GAIN
+		d.mirror_t = T.MIRROR_WINDOW
+		d.mirror_side = r_side
+	d.juke_side = r_side
+	if d.mirror_t > 0.0:
+		if b_side == d.mirror_side:
+			d.leverage += T.MIRROR_GAIN
+			d.mirror_t = 0.0
+		else:
+			d.mirror_t = maxf(0.0, d.mirror_t - dt)
+			if d.mirror_t <= 0.0:
+				d.leverage -= T.JUKE_GAIN
+	d.leverage = clampf(d.leverage + bias * dt, -1.0, 1.0)
+	if d.leverage <= -1.0:
+		return Bar.SHED
+	if d.leverage >= 1.0:
+		return Bar.PANCAKE
+	return Bar.HOLD
+
+## Seconds down for a pancake that filled the bar in `fill_t` engaged seconds: faster = longer.
+static func pancake_down(fill_t: float) -> float:
+	var k := clampf(inverse_lerp(T.PANCAKE_FAST_FILL, T.BLOCK_HOLD, fill_t), 0.0, 1.0)
+	return lerpf(T.PANCAKE_DOWN_MAX, T.PANCAKE_DOWN_MIN, k)
+
+## End the block on a full bar. The caller (World) has already released a SHED the usual way
+## (immunity, BLOCKER_BEATEN); the rusher also gets the burst. A PANCAKE floors the rusher and
+## costs the blocker nothing: no BLOCKER_BEATEN, he can block again at once.
+static func finish(bar: int, b, d) -> void:
+	if bar == Bar.SHED:
+		d.burst_t = T.SHED_BURST_TIME
+	elif bar == Bar.PANCAKE:
+		d.recover_t = pancake_down(d.engage_t)
+		d.engaged_with = -1
+		b.engaged_with = -1
+		d.immune_t = T.BLOCK_IMMUNITY
+	d.mirror_t = 0.0
+
+## Leverage on the wire: 5 bits, 0..30 across [-1, 1] (#519); even steps so 0 and +-0.4 are exact.
+const LEVERAGE_STEPS := 30
+
+static func quantize_leverage(v: float) -> int:
+	return clampi(roundi((v + 1.0) * 0.5 * LEVERAGE_STEPS), 0, LEVERAGE_STEPS)
+
+static func dequantize_leverage(q: int) -> float:
+	return float(q) / LEVERAGE_STEPS * 2.0 - 1.0

@@ -29,6 +29,9 @@ const READ_SHIFT := 29         # flags bits 29-31: LinePlay.Outcome of the athle
 const READ_MASK := 7
 const BURST_SHIFT := 25        # team int bits 25-29: SHED_BURST ticks left (#518; 0.5 s = 30 ticks)
 const BURST_MASK := 31
+const LEVERAGE_SHIFT := 20     # team int bits 20-24: leverage bar, LinePlay.quantize_leverage (#519)
+const LEVERAGE_MASK := 31
+const LinePlay := preload("res://src/sim/line_play.gd")
 const Emotes := preload("res://src/sim/emotes.gd")
 
 static func encode_snapshot(m, tick: int, acks: Dictionary = {}) -> Dictionary:
@@ -50,7 +53,7 @@ static func encode_snapshot(m, tick: int, acks: Dictionary = {}) -> Dictionary:
 			stumble_ticks = mini(roundi(ath.stumble_t * Tick.HZ), TEAM_STUMBLE_MASK)
 		flags |= (ath.last_read & READ_MASK) << READ_SHIFT
 		r.append_array([ath.role, flags, ath.team | (stumble_ticks << TEAM_STUMBLE_SHIFT) | ((ath.engaged_with + 1) << ENGAGED_SHIFT)
-			| (_ticks(ath.burst_t, BURST_MASK) << BURST_SHIFT)])
+			| (_ticks(ath.burst_t, BURST_MASK) << BURST_SHIFT) | (LinePlay.quantize_leverage(ath.leverage) << LEVERAGE_SHIFT)])
 		moves.append_array([ath.move_charge, ath.move_t])
 	var b = w.ball
 	var pass_flags := (PASS_THROWN_FLAG if w.forward_pass_thrown else 0) | (CROSSED_LOS_FLAG if w.ball_crossed_los else 0)
@@ -239,6 +242,7 @@ static func apply_athlete_state(ath, s: Dictionary, i: int) -> void:
 	ath.stumble_t = float((r[i * 3 + 2] >> TEAM_STUMBLE_SHIFT) & TEAM_STUMBLE_MASK) / Tick.HZ if ath.stumble_tier != 0 else 0.0
 	ath.last_read = (flags >> READ_SHIFT) & READ_MASK
 	ath.burst_t = float((r[i * 3 + 2] >> BURST_SHIFT) & BURST_MASK) / Tick.HZ
+	ath.leverage = LinePlay.dequantize_leverage((r[i * 3 + 2] >> LEVERAGE_SHIFT) & LEVERAGE_MASK)
 
 static func _finite_v(v) -> bool:
 	return v is Vector2 and is_finite(v.x) and is_finite(v.y)
@@ -396,7 +400,7 @@ static func apply_action(m, athlete_id: int, action) -> bool:
 ## Wire/sim compatibility version. Bump it in the same PR as any change to the wire format
 ## (message keys or fields, snapshot layout, action shapes) or to sim rules a host and client
 ## must agree on (src/sim). Rule and reasons: docs/design/netcode.md "Version handshake".
-const VERSION := 18
+const VERSION := 19
 const VERSION_FILE := "res://VERSION"
 const VERSION_FLAG := "--protocol-version="   # debug: pretend to be another version (net_test.sh)
 

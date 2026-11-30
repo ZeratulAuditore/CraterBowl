@@ -206,3 +206,117 @@ func test_read_and_burst_ride_the_snapshot() -> void:
 	w.athletes[3].last_read = O.SLIP
 	w.athletes[3].burst_t = T.SHED_BURST_TIME
 	assert_eq(var_to_bytes(P.encode_snapshot(m, 1)).size(), plain, "the read and the burst cost no snapshot bytes (#193)")
+
+# ---- #519 leverage bar ----
+
+## A human OL holding Grab ties a standing DL: engaged, bar at 0.
+func _engaged() -> World:
+	var w := _pair_world()
+	w.step({2: _grab(Vector2.ZERO)}, DT)
+	assert_eq(w.athletes[3].engaged_with, 2, "engaged on a tie")
+	return w
+
+func _grab(dir: Vector2) -> Dictionary:
+	return {"dir": dir, "block": true, World.HUMAN: true}
+
+## Rusher flicks right / left every 6 ticks; `mirror` = the blocker follows each flick.
+func _juke_run(w: World, mirror: bool, ticks: int) -> int:
+	for t in ticks:
+		var s := 1.0 if floori(t / 6.0) % 2 == 0 else -1.0
+		w.step({2: _grab(Vector2(s, 0) if mirror else Vector2.ZERO), 3: {"dir": Vector2(s, -0.3)}}, DT)
+		if w.athletes[3].engaged_with < 0:
+			return t
+	return -1
+
+func _has_event(name: String) -> bool:
+	return events.any(func(e): return e[0] == name)
+
+func test_struggle_mirror_and_miss() -> void:
+	var b := Athlete.new(0, 0, Athlete.Role.OL, Vector2(40, 24.6))
+	var d := Athlete.new(1, 1, Athlete.Role.DL, Vector2(40, 25.5))
+	var right := {"dir": Vector2(1, 0)}
+	var none := {}
+	LinePlay.struggle(b, d, none, none, DT)   # first tick only records the stick
+	assert_eq(d.leverage, 0.0, "no juke yet")
+	LinePlay.struggle(b, d, none, right, DT)
+	assert_true(d.mirror_t > 0.0, "neutral -> side is a juke: window open")
+	LinePlay.struggle(b, d, right, right, DT)
+	assert_near(d.leverage, T.MIRROR_GAIN, 0.0001, "mirrored: +MIRROR_GAIN")
+	LinePlay.struggle(b, d, none, right, DT)
+	assert_near(d.leverage, T.MIRROR_GAIN, 0.0001, "holding the same side is no new juke")
+	var left := {"dir": Vector2(-1, 0)}
+	LinePlay.struggle(b, d, none, left, DT)
+	for i in int(ceil(T.MIRROR_WINDOW / DT)) + 1:
+		LinePlay.struggle(b, d, right, left, DT)   # blocker on the wrong side
+	assert_near(d.leverage, T.MIRROR_GAIN - T.JUKE_GAIN, 0.0001, "window ran out: -JUKE_GAIN")
+	LinePlay.struggle(b, d, none, {}, DT)
+	LinePlay.struggle(b, d, none, {"dir": Vector2(0.5, -1).normalized()}, DT)
+	assert_eq(d.mirror_t, 0.0, "a soft stick (< JUKE_MIN across) is no juke")
+
+func test_new_juke_settles_the_open_window() -> void:
+	var b := Athlete.new(0, 0, Athlete.Role.OL, Vector2(40, 24.6))
+	var d := Athlete.new(1, 1, Athlete.Role.DL, Vector2(40, 25.5))
+	LinePlay.struggle(b, d, {}, {}, DT)
+	LinePlay.struggle(b, d, {}, {"dir": Vector2(1, 0)}, DT)
+	LinePlay.struggle(b, d, {}, {"dir": Vector2(-1, 0)}, DT)
+	assert_near(d.leverage, -T.JUKE_GAIN, 0.0001, "the first juke counts as missed")
+	assert_eq(d.mirror_side, LinePlay.Side.LEFT, "the new window wants the left")
+
+func test_mirrored_jukes_pancake_the_rusher() -> void:
+	var w := _engaged()
+	var d: Athlete = w.athletes[3]
+	var ol: Athlete = w.athletes[2]
+	var at := _juke_run(w, true, 60)
+	assert_true(at >= 0 and _has_event("pancake"), "the bar filled: pancake (tick %d)" % at)
+	assert_true(not _has_event("leverage_shed"), "no shed")
+	assert_true(d.is_grounded() and absf(d.recover_t - T.PANCAKE_DOWN_MAX) < 0.05, "fast fill: down the longest (%.2f)" % d.recover_t)
+	assert_eq(ol.immune_t, 0.0, "the blocker pays no BLOCKER_BEATEN")
+	assert_eq(ol.engaged_with, -1, "block over")
+
+func test_unmirrored_jukes_shed_with_a_burst() -> void:
+	var w := _engaged()
+	var d: Athlete = w.athletes[3]
+	var at := _juke_run(w, false, 60)
+	assert_true(at >= 0 and _has_event("leverage_shed"), "the bar emptied: shed (tick %d)" % at)
+	assert_true(at < roundi(T.BLOCK_HOLD / DT), "before the hold ran out")
+	assert_true(d.burst_t > 0.0 and d.immune_t > 0.0, "burst and immunity")
+	assert_true(w.athletes[2].immune_t > T.BLOCK_IMMUNITY, "blocker beaten")
+
+func test_hold_timeout_is_a_neutral_release() -> void:
+	var w := _engaged()
+	var d: Athlete = w.athletes[3]
+	for i in roundi(T.BLOCK_HOLD / DT) + 2:
+		w.step({2: _grab(Vector2.ZERO)}, DT)
+	assert_eq(d.engaged_with, -1, "released at BLOCK_HOLD")
+	assert_true(_has_event("shed") and not _has_event("pancake") and not _has_event("leverage_shed"), "neutral release")
+	assert_eq(d.leverage, 0.0, "nobody moved the bar")
+	assert_eq(d.burst_t, 0.0, "no burst on a timeout")
+
+func test_spin_and_dash_still_shed() -> void:
+	for spin in [true, false]:
+		var w := _engaged()
+		var d: Athlete = w.athletes[3]
+		assert_true(w.evade(d.id, spin, Vector2(1, 0)), "move starts")
+		assert_eq(d.engaged_with, -1, "%s sheds" % ("spin" if spin else "dash"))
+		assert_eq(d.move_charge, 1.0, "at one charge")
+
+func test_pancake_down_scales_with_fill_speed() -> void:
+	assert_near(LinePlay.pancake_down(0.2), T.PANCAKE_DOWN_MAX, 0.0001, "fast fill: max")
+	assert_near(LinePlay.pancake_down(T.BLOCK_HOLD), T.PANCAKE_DOWN_MIN, 0.0001, "whole hold: min")
+	assert_true(LinePlay.pancake_down(0.8) < LinePlay.pancake_down(0.6), "slower fill, shorter down")
+
+func test_leverage_rides_the_snapshot() -> void:
+	for v in [-1.0, -0.3, 0.0, 0.4, 1.0]:
+		assert_near(LinePlay.dequantize_leverage(LinePlay.quantize_leverage(v)), v, 1.0 / LinePlay.LEVERAGE_STEPS, "%.2f quantizes" % v)
+	assert_eq(LinePlay.dequantize_leverage(LinePlay.quantize_leverage(0.0)), 0.0, "0 exact")
+	var w := _engaged()
+	w.athletes[3].leverage = 0.4
+	w.athletes[3].burst_t = T.SHED_BURST_TIME
+	w.athletes[3].last_read = O.SLIP
+	var m := preload("res://src/sim/match.gd").new(w)
+	var copy := Athlete.new(3, 1, Athlete.Role.DL)
+	P.apply_athlete_state(copy, bytes_to_var(var_to_bytes(P.encode_snapshot(m, 1))), 3)
+	assert_near(copy.leverage, 0.4, 0.0001, "leverage round-trips")
+	assert_eq(copy.last_read, O.SLIP, "read bits untouched")
+	assert_true(copy.burst_t > 0.45, "burst bits untouched")
+	assert_eq(copy.engaged_with, 2, "partner bits untouched")
