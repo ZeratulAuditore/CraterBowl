@@ -941,7 +941,7 @@ func _step_blocks(prev: Array, inputs: Dictionary, dt: float) -> void:
 			continue
 		var d_delta: Vector2 = d.position - prev[d.id]
 		var b_delta: Vector2 = b.position - prev[b.id]
-		var slide := LinePlay.slide(b, d, mode, dt)
+		var slide := LinePlay.slide(b, d, inputs.get(d.id, {}), mode, dt)
 		d.position = field.clamp_playable(prev[d.id] + d_delta.lerp(b_delta, LinePlay.drive(mode)) + slide)
 		b.position = field.clamp_playable(b.position + slide)
 		d.velocity = d.velocity.lerp(b.velocity, LinePlay.drive(mode))

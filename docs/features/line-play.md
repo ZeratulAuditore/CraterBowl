@@ -102,13 +102,17 @@ and the pair's movement; the numbers live in `LinePlay` (`hold`, `drive`, `bar_b
 |---|---|---|
 | Hold | `DRIVE_HOLD` 1.2 s | `ANCHOR_HOLD` 1.8 s |
 | Rusher's step taken from the blocker | `DRIVE_BLOCK_DRIVE` 0.8 | `BLOCK_DRIVE` 0.7 |
-| Pair slide along the blocker->rusher axis | rusher driven back `DRIVE_PUSH` 0.6 yd/s | blocker gives ground `ANCHOR_GIVE` 0.3 yd/s |
+| Pair slide along the blocker->rusher axis | rusher driven back `DRIVE_PUSH` 0.6 yd/s | blocker gives ground `ANCHOR_GIVE` 0.3 yd/s to a rusher pushing into him |
 | Chop (LOW) | allowed | reads as MID |
 | Bar drift | `DRIVE_BAR_BIAS` +0.15/s toward the pancake | none |
 
 - The slide moves both athletes the same amount, so the pair keeps its spacing (a human blocker standing still on a
   run call stays inside the `ENGAGE_DIST` + 0.12 leash). In 0.5 s a run block moves the pair 0.3 yd into the
-  defense; a pass block gives up 0.15 yd.
+  defense; a pass block gives up 0.15 yd to a full rush.
+- ANCHOR gives ground in proportion to the rusher's stick pushing into the blocker (`-axis . dir`, clamped to
+  [0, 1]); a rusher standing still or working sideways moves nobody. Giving ground unconditionally walked passive
+  defenders into the passing lane (the scripted lead pass in `tests/game_flow.gd` got broken up). DRIVE always pushes:
+  that is the blocker's effort, not the rusher's.
 - No wire change: the client already has the play call (`pl`) and `kick_play` (`kp`) in the snapshot, so it derives
   the same mode.
 - Bots block the same way they did; they just get the mode's numbers. Bot reads (chop on runs) are #521.

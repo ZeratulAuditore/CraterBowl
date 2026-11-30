@@ -181,8 +181,13 @@ static func drive(mode: int) -> float:
 static func bar_bias(mode: int) -> float:
 	return T.DRIVE_BAR_BIAS if mode == Mode.DRIVE else 0.0
 
-## This tick's slide of an engaged pair along the blocker->rusher axis: DRIVE pushes the rusher
-## back DRIVE_PUSH yd/s, ANCHOR gives ground ANCHOR_GIVE yd/s. The caller moves both by it.
-static func slide(b, d, mode: int, dt: float) -> Vector2:
-	var speed := T.DRIVE_PUSH if mode == Mode.DRIVE else -T.ANCHOR_GIVE
-	return (d.position - b.position).normalized() * speed * dt
+## This tick's slide of an engaged pair along the blocker->rusher axis; the caller moves both by
+## it. DRIVE: the blocker drives the rusher back DRIVE_PUSH yd/s. ANCHOR: the blocker gives
+## ANCHOR_GIVE yd/s, scaled by how hard the rusher's stick pushes into him (a rusher who isn't
+## rushing doesn't move him).
+static func slide(b, d, d_input: Dictionary, mode: int, dt: float) -> Vector2:
+	var axis: Vector2 = (d.position - b.position).normalized()
+	if mode == Mode.DRIVE:
+		return axis * T.DRIVE_PUSH * dt
+	var push := clampf(-axis.dot(d_input.get("dir", Vector2.ZERO)), 0.0, 1.0)
+	return axis * -T.ANCHOR_GIVE * push * dt

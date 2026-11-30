@@ -350,8 +350,12 @@ func test_mode_table() -> void:
 	assert_eq([LinePlay.bar_bias(D), LinePlay.bar_bias(A)], [0.15, 0.0], "bar bias: +0.15/s DRIVE, none ANCHOR")
 	var b := Athlete.new(0, 0, Athlete.Role.OL, Vector2(40, 24.6))
 	var d := Athlete.new(1, 1, Athlete.Role.DL, Vector2(40, 25.5))
-	assert_near(LinePlay.slide(b, d, D, 1.0).y, 0.6, 0.0001, "DRIVE: rusher driven back 0.6 yd/s")
-	assert_near(LinePlay.slide(b, d, A, 1.0).y, -0.3, 0.0001, "ANCHOR: blocker gives ground 0.3 yd/s")
+	var rush := {"dir": Vector2(0, -1)}
+	assert_near(LinePlay.slide(b, d, {}, D, 1.0).y, 0.6, 0.0001, "DRIVE: rusher driven back 0.6 yd/s")
+	assert_near(LinePlay.slide(b, d, rush, D, 1.0).y, 0.6, 0.0001, "DRIVE: even when he pushes")
+	assert_near(LinePlay.slide(b, d, rush, A, 1.0).y, -0.3, 0.0001, "ANCHOR: blocker gives ground 0.3 yd/s")
+	assert_eq(LinePlay.slide(b, d, {}, A, 1.0), Vector2.ZERO, "ANCHOR: no ground to a rusher who isn't pushing")
+	assert_eq(LinePlay.slide(b, d, {"dir": Vector2(1, 0)}, A, 1.0), Vector2.ZERO, "ANCHOR: nor to one working sideways")
 
 func test_hold_follows_the_mode() -> void:
 	for play in [RUN, "Verticals"]:
@@ -367,17 +371,19 @@ func test_hold_follows_the_mode() -> void:
 
 func test_drive_pushes_the_rusher_back_and_anchor_gives_ground() -> void:
 	var moved := {}
-	for play in [RUN, "Verticals"]:
-		var w := _engaged(play)
+	for key in [[RUN, false], ["Verticals", false], ["Verticals", true]]:
+		var w := _engaged(key[0])
 		var y0: float = w.athletes[3].position.y
 		var b0: float = w.athletes[2].position.y
+		var d_in := {"dir": Vector2(0, -1)} if key[1] else {}
 		for i in 30:
-			w.step({2: _grab(Vector2.ZERO)}, DT)
-		assert_eq(w.athletes[3].engaged_with, 2, "%s: still engaged" % play)
-		moved[play] = w.athletes[3].position.y - y0
-		assert_near(w.athletes[2].position.y - b0, moved[play], 0.05, "%s: the pair moves together" % play)
-	assert_near(moved[RUN], 0.3, 0.05, "DRIVE: rusher driven back ~0.6 yd/s (%.2f in 0.5 s)" % moved[RUN])
-	assert_near(moved["Verticals"], -0.15, 0.05, "ANCHOR: blocker gives ~0.3 yd/s (%.2f in 0.5 s)" % moved["Verticals"])
+			w.step({2: _grab(Vector2.ZERO), 3: d_in}, DT)
+		assert_eq(w.athletes[3].engaged_with, 2, "%s: still engaged" % str(key))
+		moved[key] = w.athletes[2].position.y - b0
+		assert_near(w.athletes[3].position.y - y0, moved[key], 0.06, "%s: the pair moves together" % str(key))
+	assert_near(moved[[RUN, false]], 0.3, 0.05, "DRIVE: rusher driven back ~0.6 yd/s (%.2f in 0.5 s)" % moved[[RUN, false]])
+	assert_near(moved[["Verticals", false]], 0.0, 0.01, "ANCHOR: a rusher who doesn't push doesn't move him")
+	assert_true(moved[["Verticals", true]] <= -0.14, "ANCHOR: blocker gives ground to a rush (%.2f in 0.5 s)" % moved[["Verticals", true]])
 
 func test_drive_takes_more_of_the_rushers_step() -> void:
 	# A rusher pushing across a set blocker (one steady side, so one juke at most) keeps 20% of

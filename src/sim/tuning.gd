@@ -140,7 +140,7 @@ const DRIVE_BLOCK_DRIVE := 0.8     # run block: fraction of the rusher's displac
 const DRIVE_PUSH := 0.6            # yd/s a run-blocked pair slides toward the rusher (he's driven back)
 const DRIVE_BAR_BIAS := 0.15       # leverage per second toward the pancake on a run block
 const ANCHOR_HOLD := 1.8           # s a pass block lasts (BLOCK_DRIVE applies)
-const ANCHOR_GIVE := 0.3           # yd/s a pass-blocked pair slides toward the blocker (he gives ground)
+const ANCHOR_GIVE := 0.3           # yd/s a pass-blocked pair slides toward the blocker (he gives ground to a rusher pushing in)
 
 # Blocking zone (#253): offensive C/OL may not be more than this far past the LOS when a pass is thrown
 const BLOCK_ZONE_DEPTH := 5.0            # yd past the LOS; exactly 5 is legal
