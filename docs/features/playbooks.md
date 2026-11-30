@@ -93,9 +93,10 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
   that side, never one across the formation.
 - **Pulls:** the lineman steps back, runs behind the line to the hole (the called lane on a run toward his pull
   side, else 6 yd over), turns up into it (`Playbook.pull_points`), then lead-blocks the nearest defender.
-- **Pitch:** the QB (G, or the bot QB as soon as he has the ball) tosses it to the back within `PITCH_REACH`
+- **Pitch:** the QB (G or H, or the bot QB as soon as he has the ball) tosses it to the back within `PITCH_REACH`
   (7 yd) if the back is level with or behind him: a pitch never goes forward. It flies like the snap for
-  `PITCH_TIME` (0.3 s), homing on the back, and counts as a handoff for stats. A bot back waits for it level with
+  `PITCH_TIME` (0.3 s), leading the back (at where he'll be when it lands, #556), and counts as a handoff for
+  stats. H also pitches on calls that aren't drawn pitches ([offense.md](offense.md#run-game)). A bot back waits for it level with
   the QB toward the lane, then runs the path. A handoff keeps `HANDOFF_REACH` (1.6 yd).
 - **Defense:** rush and QB spy (shadow the QB 6 yd off, attack when he runs or holds it 3.5 s) work for any
   player, DL included; zone players drop to the spot (deep from 14 yd past the line); man defenders trail the
@@ -176,3 +177,4 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
 
 ## Open issues
 - #10 C09 Offense depth: formations, audibles, hot routes, pre-snap motion
+- #555 Playbook editor: handoff side, end arounds to a WR, pre-snap motion and a snap cue

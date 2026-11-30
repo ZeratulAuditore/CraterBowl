@@ -1588,6 +1588,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			do_action({"a": "spin", "s": 1})
 		KEY_G:
 			do_action({"a": "handoff"})
+		KEY_H:
+			do_action({"a": "pitch"})
 		KEY_C:
 			open_taunt_wheel()
 		KEY_T:

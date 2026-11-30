@@ -882,39 +882,72 @@ func _prepare_assignments() -> void:
 		var a := get_athlete(id)
 		route_paths[id] = Routes.path_for(route_of[id], a.position, field.width)
 
-## The back the QB can give the ball to now: within HANDOFF_REACH, or on a pitch call within
-## PITCH_REACH and level with or behind the QB (a pitch is a backward toss, never a forward pass).
-func handoff_receiver(id: int) -> Athlete:
+## The QB `id` if he may hand off or pitch now (live, holding it at or behind the line, no pass yet), else null.
+func _exchanger(id: int) -> Athlete:
 	if phase != Phase.LIVE or is_chaos() or handoff_cooldown > 0.0 or forward_pass_thrown or not ball.is_held_by(id):
 		return null
 	var qb := get_athlete(id)
 	if qb == null or qb.team != offense_team or qb.role != Athlete.Role.QB or not qb.can_act() or qb.is_jumping() or qb.position.y > los_y:
 		return null
-	var back := find_role(offense_team, Athlete.Role.RB)
-	var reach := T.PITCH_REACH if is_pitch() else T.HANDOFF_REACH
-	if back == null or not back.can_act() or back.position.y > los_y or back.position.distance_to(qb.position) > reach:
-		return null
-	if is_pitch() and back.position.y > qb.position.y + 0.5:
+	return qb
+
+## The back the QB can give the ball to now: the RB within HANDOFF_REACH, or on a pitch call
+## whoever pitch_receiver picks.
+func handoff_receiver(id: int) -> Athlete:
+	if is_pitch():
+		return pitch_receiver(id)
+	var qb := _exchanger(id)
+	var back := find_role(offense_team, Athlete.Role.RB) if qb else null
+	if back == null or not back.can_act() or back.position.y > los_y or back.position.distance_to(qb.position) > T.HANDOFF_REACH:
 		return null
 	return back
 
+## Who a pitch goes to now (#556): the RB if he can take it, else the nearest back or receiver.
+## Within PITCH_REACH, behind the line and level with or behind the QB (a pitch is a backward
+## toss, never a forward pass).
+func pitch_receiver(id: int) -> Athlete:
+	var qb := _exchanger(id)
+	if qb == null:
+		return null
+	var best: Athlete = null
+	var best_d := INF
+	for a in athletes:
+		if a.team != qb.team or a.role not in [Athlete.Role.RB, Athlete.Role.WR] or not a.can_act() \
+				or a.position.y > minf(los_y, qb.position.y + 0.5):
+			continue
+		var d: float = a.position.distance_to(qb.position)
+		var score: float = d + (0.0 if a.role == Athlete.Role.RB else T.PITCH_REACH)   # the RB first
+		if d <= T.PITCH_REACH and score < best_d:
+			best = a
+			best_d = score
+	return best
+
+## Toss it to pitch_receiver on any call (H). The toss flies like the snap (_step_snap), leading
+## the runner, and lands in his hands; the "handoff" event fires on the catch so stats credit
+## the carry from there.
+func pitch(id: int) -> bool:
+	var to := pitch_receiver(id)
+	if to == null:
+		return false
+	handoff_cooldown = T.HANDOFF_COOLDOWN
+	ball.state = Ball.State.IN_FLIGHT
+	ball.holder_id = -1
+	_snap_t = 0.0
+	_snap_dur = T.PITCH_TIME
+	_pitch_by = id
+	_snap_from = ball.position
+	_snap_to_id = to.id
+	event.emit("pitch", {"by": id, "to": to.id})
+	return true
+
+## G: the call's exchange. A handoff to the RB, or on a pitch call the pitch.
 func handoff(id: int) -> bool:
+	if is_pitch():
+		return pitch(id)
 	var back := handoff_receiver(id)
 	if back == null:
 		return false
 	handoff_cooldown = T.HANDOFF_COOLDOWN
-	if is_pitch():
-		# The toss flies like the snap (_step_snap) and lands in the back's hands; the
-		# "handoff" event fires on the catch so stats credit the carry from there.
-		ball.state = Ball.State.IN_FLIGHT
-		ball.holder_id = -1
-		_snap_t = 0.0
-		_snap_dur = T.PITCH_TIME
-		_pitch_by = id
-		_snap_from = ball.position
-		_snap_to_id = back.id
-		event.emit("pitch", {"by": id, "to": back.id})
-		return true
 	ball.hold(back.id)
 	_sync_ball()
 	event.emit("handoff", {"by": id, "to": back.id})
@@ -1674,8 +1707,11 @@ func _step_snap(dt: float) -> void:
 		return
 	_snap_t += dt
 	var qb := get_athlete(_snap_to_id)
-	var to := Vector3(qb.position.x, qb.position.y, T.BALL_CARRY_HEIGHT)
 	var k := clampf(_snap_t / maxf(_snap_dur, 0.01), 0.0, 1.0)
+	# A pitch leads the runner (#556): it heads for where he'll be when it lands, so it flies
+	# straight at a running back instead of curving after him. The snap homes (the QB stands).
+	var at := qb.position + (qb.velocity * _snap_dur * (1.0 - k) if _pitch_by >= 0 else Vector2.ZERO)
+	var to := Vector3(at.x, at.y, T.BALL_CARRY_HEIGHT)
 	ball.position = _snap_from.lerp(to, k)
 	if k >= 1.0:
 		ball.hold(_snap_to_id)
