@@ -52,6 +52,12 @@ func record_event(n: String, d: Dictionary) -> void:
 	match n:
 		"throw":
 			p["kind"] = "pass"
+		"kick":
+			p["kick"] = d.get("kind", "")
+		"kick_catch":   # fielded: the other team having it is the return, not a turnover (#564)
+			p["kind"] = "%s return" % ("kick" if p.get("kick", "") in ["", "fg"] else p["kick"])
+			if d.get("at") is Vector2:
+				p["return_from"] = d["at"].y
 		"interception":
 			if not tags.has("INTERCEPTION"):
 				tags.append("INTERCEPTION")
@@ -64,11 +70,14 @@ func record_event(n: String, d: Dictionary) -> void:
 		_open = -1
 
 ## Fill summary/yards/highlight/label for play `i`, which just ended with event `n`.
-## Offense always attacks +y, so yards = end spot - line of scrimmage.
+## Offense always attacks +y, so yards = end spot - line of scrimmage. A kick's returner runs
+## toward -y, so its yards = where he fielded it - end spot. They alone don't make a highlight.
 func _finish(i: int, n: String, d: Dictionary) -> void:
 	var p: Dictionary = plays[i]
 	var tags: Array = p["tags"]
-	var turnover: bool = tags.has("INTERCEPTION") or tags.has("FUMBLE LOST") or int(d.get("team", p["off"])) != int(p["off"])
+	var returned: bool = str(p["kind"]).ends_with(" return")
+	var turnover: bool = tags.has("INTERCEPTION") or tags.has("FUMBLE LOST") \
+		or (not returned and int(d.get("team", p["off"])) != int(p["off"]))
 	if turnover and not (tags.has("INTERCEPTION") or tags.has("FUMBLE LOST")):
 		tags.append("TURNOVER")
 	var spot = d.get("spot", d.get("at", null))
@@ -77,7 +86,7 @@ func _finish(i: int, n: String, d: Dictionary) -> void:
 		var y: float = spot.y
 		if _world:
 			y = clampf(y, _world.field.goal_line_a(), _world.field.goal_line_b())
-		yards = y - float(p["los"])
+		yards = float(p.get("return_from", y)) - y if returned else y - float(p["los"])
 	if n == "touchdown":
 		tags.append("TOUCHDOWN")
 	if n == "tackle" and p["kind"] == "run" and int(d.get("carrier", -2)) == int(p["qb"]) and yards < 0.0:
@@ -98,7 +107,7 @@ func _finish(i: int, n: String, d: Dictionary) -> void:
 		what = "loss of %d" % int(round(-yards))
 	p["yards"] = yards
 	p["summary"] = what if tags.is_empty() else ("%s: %s" % [" + ".join(tags), what])
-	p["highlight"] = not tags.is_empty() or absf(yards) >= BIG_PLAY_YARDS
+	p["highlight"] = not tags.is_empty() or (not returned and absf(yards) >= BIG_PLAY_YARDS)
 	p["label"] = "Play %d%s: %s" % [i + 1, (" (%s)" % p["context"]) if p["context"] != "" else "", p["summary"]]
 
 ## `view_bits[i]` holds athlete i's F_PUSH / F_CATCH bits. Push and catch windows are view

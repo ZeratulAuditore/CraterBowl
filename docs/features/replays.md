@@ -13,6 +13,8 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 
 ### Automatic highlight replays (offline)
 - Highlights are plays tagged TOUCHDOWN, INTERCEPTION, FUMBLE LOST, TURNOVER or SACK, plus any gain or loss of 20+ yards.
+  A normal kick return is "kickoff return for 23 yd" (or "punt return"), not a TURNOVER. Its yards count from where
+  it was fielded, and length alone doesn't make it a highlight. A touchdown or lost fumble does (#564).
 - About 1 s after the whistle (`AUTO_REPLAY_DELAY`), a highlight replays once at 1×, and its last 2 s run at 0.35×.
   A touchdown celebration plays out first: the replay and the next play wait while any view still has one to play (`main.celebrating()`, #450). `tests/visual/td_celebration_test.gd` runs a TD in and checks no celebration frame is under the replay (capture `td-celebration-finishes`; on main the replay cut in at 61 of 89 frames).
   The match is paused while it shows. V or Enter skips it, and a skipped play never auto-replays again.
