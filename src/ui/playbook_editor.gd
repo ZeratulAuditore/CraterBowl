@@ -197,6 +197,15 @@ func _open(i: int) -> void:
 		name_edit.text = book["name"]
 	_refresh()
 
+## Open playbook `id`; no such playbook (practicing Default) starts a new offense one of `size` (#544).
+func open_book(id: String, size: int) -> void:
+	var i := books.map(func(b): return b["id"]).find(id)
+	if i < 0:
+		new_size = size
+		_new_book("offense")
+	else:
+		_open(i)
+
 func _new_book(side: String) -> void:
 	var w := World.new()
 	Roster.new().build(w, new_size)

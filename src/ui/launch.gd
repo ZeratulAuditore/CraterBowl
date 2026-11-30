@@ -164,8 +164,8 @@ func _input(e: InputEvent) -> void:
 		else:
 			open_overlay()
 		return
-	if _overlay:
-		return   # menu open: let the GUI have everything
+	if _overlay or (is_inside_tree() and get_tree().paused):
+		return   # menu (or the practice editor, #544) open: let the GUI have everything
 	if e is InputEventKey and _xlate.has(e.keycode):
 		get_viewport().set_input_as_handled()
 		if _xlate[e.keycode] != KEY_NONE:
