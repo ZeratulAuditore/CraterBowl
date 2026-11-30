@@ -222,13 +222,26 @@ func _assert_return_replay(replay: Replay, kick: String) -> void:
 	assert_eq(p["tags"], [])
 	assert_true(not p["highlight"], "not a highlight, however long")
 
+## #565: a kick nobody runs back closes its play at the whistle, with its own summary, no yards and
+## no highlight. The dead time after it isn't in the clip.
+func _assert_kick_end(replay: Replay, w, summary: String) -> void:
+	var p: Dictionary = replay.plays[-1]
+	assert_eq(p["summary"], summary)
+	assert_eq([p["yards"], p["tags"], p["highlight"]], [0.0, [], false])
+	var end: int = p["end"]
+	for i in 20:
+		replay.capture(w)
+	assert_eq(replay.plays[-1]["end"], end, "no dead time in the clip")
+
 func test_kickoff_touchback() -> void:
 	var m := _kickoff_match(0)
 	var w := m.world
+	var replay := _replay(w)
 	_park_all_but(w, [])
 	w.kick(w.kicker().id, Vector2(w.field.width / 2.0, 100.0), 1.0)
 	_run_until_dead(w)
 	assert_true(events.has("touchback"), "deep kick into the end zone")
+	_assert_kick_end(replay, w, "kickoff, touchback")
 	var out := m.next_play()
 	assert_eq(out["outcome"], "touchback")
 	assert_eq(w.offense_team, 1)
@@ -252,10 +265,12 @@ func test_kickoff_fielded_in_end_zone_is_touchback() -> void:
 func test_kickoff_out_of_bounds() -> void:
 	var m := _kickoff_match(0)
 	var w := m.world
+	var replay := _replay(w)
 	_park_all_but(w, [])
 	w.kick(w.kicker().id, Vector2(w.field.width + 40.0, 60.0), 0.6)
 	_run_until_dead(w)
 	assert_true(events.has("kick_out_of_bounds"), "kick out of bounds (%s)" % str(events))
+	_assert_kick_end(replay, w, "kickoff, out of bounds")
 	var out := m.next_play()
 	assert_eq(w.offense_team, 1)
 	assert_near(w.los_y, 40.0, 0.01, "kickoff OOB: ball at the receiving 40 (%s)" % out["outcome"])
@@ -352,6 +367,7 @@ func test_punt_call_and_alignment() -> void:
 func test_punt_lands_rolls_downed() -> void:
 	var m := _match(30.0)
 	var w := m.world
+	var replay := _replay(w)
 	_fourth_down(m, 30.0)
 	m.call_kick("punt")
 	_park_all_but(w, [w.find_role(0, R.C).id, w.kicker().id])
@@ -364,6 +380,7 @@ func test_punt_lands_rolls_downed() -> void:
 	_run_until_dead(w)
 	assert_true(events.has("kick_land"), "landed")
 	assert_true(events.has("kick_downed"), "rolled dead")
+	_assert_kick_end(replay, w, "punt, downed")
 	var spot: float = w.dead_ball_spot.y
 	var out := m.next_play()
 	assert_eq(out["outcome"], "punt")
@@ -487,6 +504,7 @@ func _fg(m, los: float) -> void:
 func test_field_goal_good() -> void:
 	var m := _match(80.0)
 	var w := m.world
+	var replay := _replay(w)
 	_fg(m, 80.0)
 	var k := w.kicker()
 	var dist := w.field.posts_y() - k.position.y
@@ -494,6 +512,7 @@ func test_field_goal_good() -> void:
 	assert_true(w.kick(k.id, Vector2(w.field.width / 2.0, w.field.posts_y()), p), "kick")
 	_run_until_dead(w)
 	assert_true(events.has("field_goal") and ev_data["field_goal"]["good"], "through the uprights")
+	_assert_kick_end(replay, w, "kick good from %d yd" % int(round(dist)))
 	var out := m.next_play()
 	assert_eq(m.score[0], 3, "+3")
 	assert_eq(out["outcome"], "kickoff")
@@ -502,11 +521,13 @@ func test_field_goal_good() -> void:
 func test_field_goal_wide() -> void:
 	var m := _match(88.0)
 	var w := m.world
+	var replay := _replay(w)
 	_fg(m, 88.0)
 	var k := w.kicker()
 	w.kick(k.id, Vector2(w.field.width / 2.0 + 8.0, w.field.posts_y()), 0.8)
 	_run_until_dead(w)
 	assert_true(events.has("field_goal") and not ev_data["field_goal"]["good"], "wide")
+	_assert_kick_end(replay, w, "kick no good from %d yd" % int(round(ev_data["field_goal"]["distance"])))
 	var out := m.next_play()
 	assert_eq(m.score[0], 0)
 	assert_eq(out["outcome"], "missed_field_goal")
