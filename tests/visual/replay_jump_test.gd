@@ -78,6 +78,16 @@ func _run() -> void:
 		"the ball rides the jump in his hands (%.2f)" % game.ball_view.global_position.y)
 	check(view.pose.secure > 0.9, "he hugs it as live (%.2f)" % view.pose.secure)
 	await capture("replay-jump-peak")
+	game.replay.time = float(jump_frame - 3)   # back before the takeoff
+	await _frames(3)
+	await process_frame
+	check(view.jump_pose.land_t == 0.0 and view._cur != "Jump_Land", "a step back out of the air doesn't land him (%s)" % view._cur)
+	game.replay.time = float(jump_frame + T.JUMP_TIME * game.Replay.FPS + 2.0)   # just landed, standing
+	await _frames(20)   # longer than the landing pose: a pause must hold it
+	await process_frame
+	check(view._cur == "Jump_Land", "paused just after the landing, he holds the landing pose (%s)" % view._cur)
+	game.replay.time = float(peak)
+	await _frames(3)
 	_key(KEY_V)
 	check(not game.replay_active, "V closes the replay mid-jump")
 	await physics_frame

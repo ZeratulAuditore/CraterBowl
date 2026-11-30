@@ -26,15 +26,11 @@ func update(athlete, delta: float) -> void:
 		vis_t = maxf(0.001, vis_t - delta)
 	land_t = maxf(0.0, land_t - delta)
 
-## A replayed view (#380): the recorded jump time as is. The replay sets the pace, so slow motion,
-## a pause and frame steps stay on the arc. `spd` is the view's speed.
-## shortcut: the landing pose runs on wall-clock time, so slow motion cuts it short; use the replay
-## clock if that shows.
-func show_replay(left: float, spd: float, delta: float) -> void:
-	if left <= 0.0 and vis_t > 0.0 and spd < LAND_SQUAT_MAX_SPEED:
-		land_t = LAND_POSE_TIME
+## A replayed view (#380): the recorded jump time and landing (Replay.sample) as they are, with no
+## clock here, so slow motion, a pause, frame steps and seeks all stay on the arc.
+func show_replay(left: float, landed: Vector2) -> void:
 	vis_t = left
-	land_t = maxf(0.0, land_t - delta)
+	land_t = maxf(0.0, LAND_POSE_TIME - landed.x) if landed.y < LAND_SQUAT_MAX_SPEED else 0.0
 
 ## Leaving a replay: its jump must not land in live play.
 func reset() -> void:

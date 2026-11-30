@@ -7,6 +7,7 @@ const Replay := preload("res://src/sim/replay.gd")
 const AI := preload("res://src/sim/ai.gd")
 const PlayerNode := preload("res://src/game/player.gd")
 const Ball := preload("res://src/sim/ball.gd")
+const T := preload("res://src/sim/tuning.gd")
 const DT := 1.0 / 60.0
 
 func _rec() -> Array:
@@ -270,6 +271,23 @@ func test_capture_records_the_jump() -> void:
 		r.capture(w)
 	r.time = float(r.frames.size() - 1)
 	assert_eq(r.sample()["jump"][wr.id], 0.0, "landed")
+	assert_eq(r.sample()["landed"][wr.id].x, INF, "a while ago")
+	var down := 0   # the first frame back on the ground
+	for f in range(1, r.frames.size()):
+		if Replay.jump_left_of(_flags(r, wr.id, f - 1)) > 0.0 and Replay.jump_left_of(_flags(r, wr.id, f)) == 0.0:
+			down = f
+	r.time = down + 3.0
+	assert_near(r.sample()["landed"][wr.id].x, 3.0 / Replay.FPS, 0.001, "time since the landing, on the replay clock")
+	r.time = down - 1.0
+	assert_eq(r.sample()["landed"][wr.id].x, INF, "not landed while in the air, whatever was shown before")
+	var o: int = Replay.HEADER + wr.id * Replay.PER_ATHLETE
+	var fr: PackedFloat32Array = r.frames[down]
+	fr[o + 1] += 6.0 / Replay.FPS
+	r.frames[down] = fr
+	r.time = down + 1.0
+	r.speed = 0.25
+	assert_near(r.sample()["landed"][wr.id].y, 6.0 + wr.speed(), 0.5, "the recorded speed, whatever the playback speed")
+	assert_true(roundi(T.JUMP_TIME * 60.0) <= Replay.F_JUMP_MAX, "a whole jump fits its bits")
 	var all := Replay.stumble_bits(3, 1.0) | Replay.F_JUMP_MAX << Replay.F_JUMP_SHIFT | 15 << 13 | 31
 	assert_eq(int(PackedFloat32Array([float(all)])[0]), all, "every flag bit survives the frame's float32")
 

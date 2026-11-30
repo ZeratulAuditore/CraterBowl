@@ -32,6 +32,7 @@ const F_STUMBLE_TICK_MAX := 63
 ## Bit 22 is the highest used; a float32 holds whole numbers exactly up to bit 23.
 const F_JUMP_SHIFT := 17
 const F_JUMP_MAX := 63
+const LANDED_FRAMES := 6         # how far back sample() looks for a landing (0.2 s: longer than the landing pose)
 const END_EVENTS := ["tackle", "out_of_bounds", "touchdown", "incomplete", "explode"]
 const BIG_PLAY_YARDS := 20.0     # gains (or losses) this long are highlights
 const SLOWMO_TAIL := int(2.0 * FPS)  # frames (2 s) of slow motion at the end of a highlight clip
@@ -292,8 +293,8 @@ func athlete_count() -> int:
 	return 0 if frames.is_empty() else (frames[0].size() - HEADER) / PER_ATHLETE
 
 ## {"ball": Vector3, "pos": Array[Vector2], "flags": Array[int], "phase": int,
-## "jump": Array[float] (s left in the air, 0 = on the ground), "moves": active_moves()} at the
-## current time.
+## "jump": Array[float] (s left in the air, 0 = on the ground), "landed": Array[Vector2] (see
+## _landed), "moves": active_moves()} at the current time.
 func sample() -> Dictionary:
 	if frames.is_empty():
 		return {}
@@ -305,6 +306,7 @@ func sample() -> Dictionary:
 	var pos := []
 	var flags := []
 	var jump := []
+	var landed := []
 	for n in athlete_count():
 		var o := HEADER + n * PER_ATHLETE
 		pos.append(Vector2(lerpf(a[o], b[o], k), lerpf(a[o + 1], b[o + 1], k)))
@@ -312,8 +314,22 @@ func sample() -> Dictionary:
 		var left := jump_left_of(int(a[o + 2]))
 		var next := jump_left_of(int(b[o + 2]))
 		jump.append(lerpf(left, next, k) if left > 0.0 and next > 0.0 else left)   # smooth in the air
+		landed.append(_landed(n, i))
 	return {"ball": Vector3(lerpf(a[1], b[1], k), lerpf(a[2], b[2], k), lerpf(a[3], b[3], k)), "pos": pos, "flags": flags, "phase": int(a[0]) & PHASE_MASK,
-		"jump": jump, "moves": active_moves()}
+		"jump": jump, "landed": landed, "moves": active_moves()}
+
+## Athlete `n`'s last landing as of frame `i`: (s since it, his speed then in yd/s), or INF s when
+## he is in the air or hasn't landed in LANDED_FRAMES. Read from the frames, so a seek, a pause or
+## slow motion can't make or miss one.
+func _landed(n: int, i: int) -> Vector2:
+	var o := HEADER + n * PER_ATHLETE
+	if jump_left_of(int(frames[i][o + 2])) <= 0.0:
+		for f in range(i, maxi(i - LANDED_FRAMES, 0), -1):
+			var before: PackedFloat32Array = frames[f - 1]
+			if jump_left_of(int(before[o + 2])) > 0.0:
+				var moved := Vector2(frames[f][o] - before[o], frames[f][o + 1] - before[o + 1])
+				return Vector2((time - f) / FPS, moved.length() * FPS)
+	return Vector2(INF, 0.0)
 
 ## athlete id -> {"name", "t": s of recorded time since it started, "dir"}: each athlete's latest
 ## move within MOVE_WINDOW. Keyed to the playback time, so pause, slow motion and seeks all work.

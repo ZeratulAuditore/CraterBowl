@@ -143,6 +143,7 @@ var _catch_wanted := false        # last decision: a pass is coming down near th
 ## turf, a celebration) is not what's on screen, so it must not pick clips or arm poses.
 var replay_flags := -1
 var replay_jump := 0.0   # the replayed jump's time left (s, #380)
+var replay_landed := Vector2(INF, 0.0)   # and landing, as Replay.sample()["landed"]
 var _skel: Skeleton3D
 var _ball_xf := Transform3D()   # palm socket (world), cached at each skeleton update
 var _ball_xf_ok := false
@@ -672,7 +673,7 @@ func _process(delta: float) -> void:
 	if live:
 		jump_pose.update(athlete, delta)
 	else:
-		jump_pose.show_replay(replay_jump, spd, delta)
+		jump_pose.show_replay(replay_jump, replay_landed)
 	if live:   # a replay sets it from the recording (place_replay)
 		_release_t = maxf(0.0, _release_t - delta)
 	var fc: bool = (live and world != null and world.get("fair_catch_id") == athlete.id and int(world.phase) == 1) \
@@ -888,8 +889,8 @@ func _locomotion(spd: float, presnap: bool, backward := false) -> void:
 		_play("Sprint", BLEND, clampf(spd / 6.8, 0.8, 1.7))
 
 ## The first replay frame takes over from the live body even on a short rewind.
-## move: this athlete's entry in Replay.active_moves(), if any. jump: s left in the air.
-func place_replay(p: Vector3, flags: int, move := {}, jump := 0.0) -> void:
+## move: this athlete's entry in Replay.active_moves(), if any. jump, landed: from sample().
+func place_replay(p: Vector3, flags: int, move := {}, jump := 0.0, landed := Vector2(INF, 0.0)) -> void:
 	if replay_flags < 0:
 		if is_falling():
 			fall.stop()
@@ -901,6 +902,7 @@ func place_replay(p: Vector3, flags: int, move := {}, jump := 0.0) -> void:
 		_vel = Vector3.ZERO
 	replay_flags = flags
 	replay_jump = jump
+	replay_landed = landed
 	_release_t = 0.0
 	if move.get("name") == "throw":
 		_start_throw(move["t"], move["dir"])

@@ -78,8 +78,9 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - bits 5-6 the stumble tier and bits 7-12 its ticks left (`Replay.stumble_bits` / `stumble_of`): the stumble lean (#389).
     The view rebuilds the moment from any frame, so seeks, pauses and slow motion show it right without events.
   - bits 17-22 the jump's ticks left (`Replay.jump_left_of`): the lift and the jump clips (#380). `sample()["jump"]`
-    smooths it between frames, and the view shows it as is (`jump_pose.show_replay`), so slow motion, a pause and
-    frame steps stay on the arc. A carrier hugs the ball in the air as live, and it rises with his hands. Bits 13-16
+    smooths it between frames, and `sample()["landed"]` finds the landing and its speed in the frames. The view shows
+    both as they are (`jump_pose.show_replay`), so slow motion, a pause, frame steps and seeks stay on the arc and
+    never add or miss a landing. A carrier hugs the ball in the air as live, and it rises with his hands. Bits 13-16
     are kept for Line Play (#522).
 - Plays: a snap opens a play, and tackle, out of bounds, touchdown, incomplete or explosion closes it. Each play stores:
   - the line of scrimmage, the offense and the QB at the snap
