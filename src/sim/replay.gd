@@ -56,8 +56,8 @@ func record_event(n: String, d: Dictionary) -> void:
 			p["kick"] = d.get("kind", "")
 		"kick_catch":   # fielded: the other team having it is the return, not a turnover (#564)
 			p["kind"] = "%s return" % ("kick" if p.get("kick", "") in ["", "fg"] else p["kick"])
-			if d.get("at") is Vector2:
-				p["return_from"] = d["at"].y
+			if d.get("at") is Vector2:   # a catch can be a bit past the goal line
+				p["return_from"] = clampf(d["at"].y, _world.field.goal_line_a(), _world.field.goal_line_b()) if _world else d["at"].y
 		"interception":
 			if not tags.has("INTERCEPTION"):
 				tags.append("INTERCEPTION")
@@ -89,7 +89,7 @@ func _finish(i: int, n: String, d: Dictionary) -> void:
 		yards = float(p.get("return_from", y)) - y if returned else y - float(p["los"])
 	if n == "touchdown":
 		tags.append("TOUCHDOWN")
-	if n == "tackle" and p["kind"] == "run" and int(d.get("carrier", -2)) == int(p["qb"]) and yards < 0.0:
+	if n == "tackle" and p["kind"] == "run" and not p.has("kick") and int(d.get("carrier", -2)) == int(p["qb"]) and yards < 0.0:
 		tags.append("SACK")
 	var what: String
 	if n == "incomplete":
