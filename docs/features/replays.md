@@ -126,6 +126,8 @@ post-game overview or the command line. Online skip votes, a free camera and cli
     lean from the V instant replay's flags alone)
   - `tests/visual/replay_poses_test.gd`: a staged block, catch and fair catch, recorded and replayed: captures
     `replay-block-push`, `replay-catch-reach`, `replay-fair-catch`
+  - `tests/test_kicking.gd` (real kickoff and punt returns), `tests/test_replay.gd` and
+    `tests/visual/replay_kick_return_label_test.gd` (a long kickoff return, replayed with V): capture `replay-kick-return-label`
   - `tests/visual/replay_arms_test.gd`: replayed views run, not the live sim's clips
   - `tests/game_flow.gd` (real keys): V replay, auto highlight after a TD, overlay, camera, frame-step, skip,
     no re-trigger, widgets restored, final whistle ends an auto highlight, the reel at FINAL with postgame waiting
