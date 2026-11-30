@@ -13,6 +13,8 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 
 ### Automatic highlight replays (offline)
 - Highlights are plays tagged TOUCHDOWN, INTERCEPTION, FUMBLE LOST, TURNOVER or SACK, plus any gain or loss of 20+ yards.
+  A normal kick return is "kickoff return for 23 yd" (or "punt return"), not a TURNOVER. Its yards count from where
+  it was fielded, and length alone doesn't make it a highlight. A touchdown or lost fumble does (#564).
 - About 1 s after the whistle (`AUTO_REPLAY_DELAY`), a highlight replays once at 1×, and its last 2 s run at 0.35×.
   A touchdown celebration plays out first: the replay and the next play wait while any view still has one to play (`main.celebrating()`, #450). `tests/visual/td_celebration_test.gd` runs a TD in and checks no celebration frame is under the replay (capture `td-celebration-finishes`; on main the replay cut in at 61 of 89 frames).
   The match is paused while it shows. V or Enter skips it, and a skipped play never auto-replays again.
@@ -69,7 +71,9 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - 16 signalling a fair catch: the raised arm and the FAIR CATCH label (#198)
   - bits 5-6 the stumble tier and bits 7-12 its ticks left (`Replay.stumble_bits` / `stumble_of`): the stumble lean (#389).
     The view rebuilds the moment from any frame, so seeks, pauses and slow motion show it right without events.
-- Plays: a snap opens a play, and tackle, out of bounds, touchdown, incomplete or explosion closes it. Each play stores:
+- Plays: a snap opens a play, and tackle, out of bounds, touchdown, incomplete or explosion closes it. So does a kick
+  that nobody runs back (#565): "kick good from 37 yd" (a field goal or extra point), or "punt, fair catch" and the
+  like for a touchback, out of bounds, downed or fair catch. These have 0 yards and are never highlights. Each play stores:
   - the line of scrimmage, the offense and the QB at the snap
   - pass or run (a throw makes it a pass)
   - tags from interception, recovery-turnover and sack events
@@ -124,6 +128,10 @@ post-game overview or the command line. Online skip votes, a free camera and cli
     lean from the V instant replay's flags alone)
   - `tests/visual/replay_poses_test.gd`: a staged block, catch and fair catch, recorded and replayed: captures
     `replay-block-push`, `replay-catch-reach`, `replay-fair-catch`
+  - `tests/test_kicking.gd` and `tests/test_fair_catch.gd` (kicks nobody runs back) and
+    `tests/visual/replay_field_goal_test.gd` (a field goal, replayed with V): capture `replay-field-goal-label`
+  - `tests/test_kicking.gd` (real kickoff and punt returns), `tests/test_replay.gd` and
+    `tests/visual/replay_kick_return_label_test.gd` (a long kickoff return, replayed with V): capture `replay-kick-return-label`
   - `tests/visual/replay_arms_test.gd`: replayed views run, not the live sim's clips
   - `tests/game_flow.gd` (real keys): V replay, auto highlight after a TD, overlay, camera, frame-step, skip,
     no re-trigger, widgets restored, final whistle ends an auto highlight, the reel at FINAL with postgame waiting

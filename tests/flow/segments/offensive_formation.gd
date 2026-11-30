@@ -24,10 +24,12 @@ func steps() -> Array:
 			var w = main.world
 			check(main.pres.overlay.formation_select.selected == w.Formation.TWINS_RIGHT, "the QB picker reflects the selected formation")
 			var rx = w.receivers_in_order()
-			check(rx[0].position.x > w.field.width * 0.5 and rx[1].position.x > rx[0].position.x, "both receivers are set on the right")
+			# Still in the huddle: their spots on the line move; they walk out at the break or the snap.
+			check(w.spot(rx[0]).x > w.field.width * 0.5 and w.spot(rx[1]).x > w.spot(rx[0]).x, "both receivers are set on the right")
 			check(main.route_art._route_key != balanced_route_key and main.route_mesh.get_surface_count() > 0, "the picker choice rebuilds route art")
 			flow._key(KEY_SPACE)
-			check(w.phase == w.Phase.LIVE, "Space snaps from Twins Right")],
+			check(w.phase == w.Phase.LIVE, "Space snaps from Twins Right")
+			check(rx[0].position.x > w.field.width * 0.5 and rx[1].position.x > rx[0].position.x, "they snap lined up on the right")],
 		[36, func():
 			flow._force_dead_if_live()
 			flow._key(KEY_ENTER)
