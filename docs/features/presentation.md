@@ -27,7 +27,8 @@ match starts, the screens show the score and the configured game clock.
 from the offense’s end toward the goal it attacks. Its cyan marker is the line of scrimmage and
 its gold marker is the line to gain. The mini field appears during Classic scrimmage. Conversion
 attempts read `TRY FOR N`. Kickoffs and the coin toss leave the down cell empty: they have no down
-(#131). The period label follows the match rules, which use halves today. The play clock turns
+(#131). At FINAL the cell empties too, beside the clock's `FINAL`, and the Tab board reads `GAME OVER`
+(#485). The period label follows the match rules, which use halves today. The play clock turns
 orange-red at 5 s only when your team has the ball (#168). Training and practice show their drill
 title under the bug, and the queue search shows there while you warm up.
 
