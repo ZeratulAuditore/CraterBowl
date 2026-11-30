@@ -68,8 +68,10 @@ holding right mouse (a "shield"). Rushers beat blocks by waiting out the hold or
 - A bot QB drifts away from any rusher within 4 yd (never past the LOS) and throws early under `AI_QB_PRESSURE` (3 yd).
 
 ## Design decisions
-- Sim circles plus engagement pairs over Godot physics (non-deterministic) or a rock-paper-scissors minigame
-  (that is #15).
+- Sim circles plus engagement pairs over Godot physics (non-deterministic). The earlier "no rock-paper-scissors
+  minigame" call is superseded by Line Play 2.0 ([design](../design/line-play-v2.md), #15). It keeps the
+  engagement pairs and adds a read at contact, resolved from live inputs rather than a blind pre-snap pick. Until
+  #517-#523 ship, the shield below is what plays.
 - A timed shed plus immunity makes a block buy a fixed, readable amount of time.
 - The world clears engagement pairs as it enters DEAD, so every play-ending path releases them before
   the ruling reaches the view. This cleanup does not award a shed.
