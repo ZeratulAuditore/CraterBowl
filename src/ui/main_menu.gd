@@ -625,6 +625,13 @@ func _screen_playbooks() -> void:
 	content.add_child(UITheme.heading("Playbooks"))
 	var ed := PlaybookEditor.new()
 	ed.name = "PlaybookEditor"
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 16)
+	content.add_child(row)
+	# #544: practice the offense playbook open below (the default plays when it's a defense one or none).
+	_button("Practice", func(): launch.start_game({"practice": "plays", "size": str(ed.book.get("size", 7)),
+		"book": ed.book["id"] if ed.book.get("side") == "offense" else ""}), row).name = "PracticePlays"
+	_text("Run its plays from a yard line you pick, and edit them between reps.", row).size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	content.add_child(ed)
 
 func _playbook_pickers() -> void:
