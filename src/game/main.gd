@@ -163,9 +163,11 @@ var fd_marker: MeshInstance3D
 ## state through `ctx` and get main's per-tick, per-frame, configure and event hooks.
 const GameContext := preload("res://src/game/game_context.gd")
 const RouteArt := preload("res://src/game/components/route_art.gd")
+const LineHud := preload("res://src/game/components/line_hud.gd")
 var ctx = GameContext.new(self)
 var components: Array = []
 var route_art: RouteArt
+var line_hud: LineHud   # leverage bars + contact cues (#523); audio binds line_hud.cue
 var route_mesh: ImmediateMesh:   # tests read the route art's mesh
 	get: return route_art.mesh
 var input_override = null   # tests/bots: Vector2 replaces keyboard movement
@@ -246,6 +248,7 @@ func _ready() -> void:
 	if args.has("replay"):
 		open_replay(str(args["replay"]))
 	route_art = add_component(RouteArt.new())
+	line_hud = add_component(LineHud.new())
 	for v in views:
 		v.sync()
 	camera = Camera3D.new()
