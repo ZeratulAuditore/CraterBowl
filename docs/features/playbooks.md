@@ -125,7 +125,10 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
   `Match` (unit tests, simulations) lines up as before.
 - **A down set up while still huddled first hands every facing back.** Without it the ring's inward facing leaked
   into the next lineup (a QB facing his own end zone, and a tackle that became a fumble in
-  `tests/flow/segments/tackle_getup.gd`).
+  `tests/flow/segments/tackle_getup.gd`). Likewise an athlete view takes the sim's facing on the snap's tick
+  (`player.gd sync`): a snap from the huddle lines up and snaps in one tick, and a view standing still kept its
+  last wanted facing (#422), so the QB stayed turned into the huddle (`tests/flow/segments/huddle_snap_facing.gd`,
+  and `tests/visual/dive_reach_test.gd` caught it on a receiver).
 - **The menu owns the mouse only while it is up**, rather than for the whole pre-snap: Q gives the QB his
   pre-snap look and aim back, and the snap closes the menu anyway.
 

@@ -572,6 +572,11 @@ func sync() -> void:
 	# interpolated from the targets) fed the view's own facing into the next target and shook it (#422).
 	var yaw := _want_yaw if _has_pose else rotation.y
 	var to_foe := _to_foe()
+	# The snap's tick and a jump to a new spot take the sim's facing too: a snap from the huddle
+	# lines everyone up and snaps in one tick, so a player standing still would keep facing the
+	# huddle's middle. Without a huddle it is the facing the view already had.
+	var jumped: bool = (world != null and int(world.phase) == 1 and _phase == 0) \
+		or (_has_pose and Vector3(athlete.position.x, 0, -athlete.position.y).distance_to(_cur_pos) > TELEPORT_DIST)
 	if athlete.blocking:
 		yaw = atan2(-athlete.facing.x, athlete.facing.y)
 	elif _release_t > 0.0 and _throw_aim:
@@ -580,7 +585,7 @@ func sync() -> void:
 		yaw = atan2(-to_foe.x, to_foe.y)   # a block faces its opponent, even while driven back
 	elif athlete.speed() > 0.1:
 		yaw = atan2(-athlete.velocity.x, athlete.velocity.y)
-	elif athlete.facing.length() > 0.1 and world != null and int(world.phase) == 0:
+	elif athlete.facing.length() > 0.1 and world != null and (int(world.phase) == 0 or jumped):
 		yaw = atan2(-athlete.facing.x, athlete.facing.y)
 	_want_yaw = yaw
 	place(Vector3(athlete.position.x, 0, -athlete.position.y), yaw)

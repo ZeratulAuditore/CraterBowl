@@ -36,6 +36,15 @@ func _run() -> void:
 		_settle(game)
 		var w = game.world
 		var wideouts = w.receivers_in_order()
+		check(menu.selected == 1 and w.spot(wideouts[0]).x > w.field.width * 0.5 and w.spot(wideouts[1]).x > w.spot(wideouts[0]).x,
+			"in the huddle, both wideouts' spots move to the right")
+		# The huddle (src/sim/huddle.gd): calling the play breaks it and they jog out to those spots.
+		game.do_action({"a": "play", "p": w.play_name})
+		for i in 400:
+			if w.huddle == w.Huddle.NONE:
+				break
+			w.step({}, 1.0 / 60.0)
+		_settle(game)
 		check(menu.selected == 1 and wideouts[0].position.x > w.field.width * 0.5 and wideouts[1].position.x > wideouts[0].position.x,
 			"both wideouts line up on the right and the picker shows the choice")
 		check(game.route_mesh.get_surface_count() > 0, "route art is visible from the selected lineup")
