@@ -192,7 +192,7 @@ static func menu_theme() -> Theme:
 ## Per overlay refresh. Cards, tabs and diagrams are rebuilt only when what they show changes.
 func refresh(main, final: bool) -> void:
 	var w = main.world
-	var training: bool = main.drill != null
+	var training: bool = main.drill != null and main.drill.kind != "plays"   # #544: play practice calls plays
 	coaching_text.visible = training
 	grid.visible = not training
 	if training:

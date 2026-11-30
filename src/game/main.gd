@@ -165,11 +165,13 @@ const GameContext := preload("res://src/game/game_context.gd")
 const RouteArt := preload("res://src/game/components/route_art.gd")
 const PlaybookCaller := preload("res://src/game/components/playbook_caller.gd")
 const Sfx := preload("res://src/game/components/sfx.gd")
+const PlayPractice := preload("res://src/game/components/play_practice.gd")
 var ctx = GameContext.new(self)
 var components: Array = []
 var route_art: RouteArt
 var playbooks: PlaybookCaller   # your custom playbooks in this match (the play-call menu reads them)
 var sfx: Sfx   # in-match sound cues (#543)
+var play_practice: PlayPractice   # playbook practice (#544): yard line, reps, in-place editor
 var route_mesh: ImmediateMesh:   # tests read the route art's mesh
 	get: return route_art.mesh
 var input_override = null   # tests/bots: Vector2 replaces keyboard movement
@@ -252,6 +254,7 @@ func _ready() -> void:
 	route_art = add_component(RouteArt.new())
 	playbooks = add_component(PlaybookCaller.new())
 	sfx = add_component(Sfx.new())
+	play_practice = add_component(PlayPractice.new())
 	for v in views:
 		v.sync()
 	camera = Camera3D.new()
@@ -296,7 +299,7 @@ func configure(size: int, practice: String = "", mode: String = "classic") -> vo
 	if practice != "":
 		drill = Drills.new()
 		drill.load_bests(training_path)
-		match_size = 7
+		match_size = match_size if practice == "plays" else 7   # #544: the playbook's size
 	for r in [field_root, athlete_root]:
 		if r:
 			remove_child(r)
@@ -1107,9 +1110,9 @@ func _practice_kind() -> String:
 var _pending_practice := ""
 
 ## Start an offline practice session (also used by tests).
-func start_practice(kind: String) -> void:
+func start_practice(kind: String, size: int = 7) -> void:
 	_pending_practice = kind
-	configure(7, kind)
+	configure(size, kind)
 	_pending_practice = ""
 
 func _local_ipv4() -> String:
@@ -1419,7 +1422,10 @@ func roam_hint_key() -> String:
 	return Controls.key_name(Controls.key_for("snap", launch.settings.bindings if launch else {})).to_upper()
 
 func next_play() -> void:
-	series.next_play()
+	if drill != null and drill.kind == "plays":
+		play_practice.respot()   # #544: every rep from the chosen line
+	else:
+		series.next_play()
 	dead_t = 0.0
 	last_whistle = ""
 	play_picker_open = true
@@ -1663,7 +1669,7 @@ func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 		return
 	if drill == null:
 		series.tick(delta, _clock_snap)   # practice never runs the clocks
-	if drill != null and drill.kind != "scrimmage":
+	if drill != null and drill.kind not in ["scrimmage", "plays"]:
 		if drill.tick(world, delta):
 			drill.start_rep(world)
 			last_whistle = ""
