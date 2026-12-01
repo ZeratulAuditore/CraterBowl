@@ -25,7 +25,11 @@ a binary outside `PATH`. The Ubuntu 24.04 PR workflow installs renderer packages
 archives and runs `bash tests/ci_setup_test.sh` to check setup and headless boot failure reporting without
 changing system APT state. Smoke reports a boot timeout, nonzero exit or logged engine error before
 starting gameplay flow (#444).
-The PR tests job has a 30-minute limit to give the rendered suite and full gate room on slower runners (#430).
+CI (`.github/workflows/pr-tests.yml`) runs three jobs side by side, each with a 30-minute limit (#430, #533):
+`visual (1/2)` and `visual (2/2)` split `scripts/visual_test.sh` with `VISUAL_SHARD=k/n` (every n-th case from the
+k-th), and `check` runs the setup, case-filter and before/after script tests, then `./scripts/check.sh`. A final `test` job merges
+their captures into the one `visual-test-evidence` artifact and fails unless all of them passed. Before the split the
+rendered suite alone took 15-26 min, so one shared job got cancelled on slow runners.
 
 | Tier | Steps | Catches |
 |---|---|---|
@@ -127,8 +131,9 @@ It prints the output directory, and `VISUAL_OUTPUT=/absolute/path` lets you choo
 With no arguments it runs every `tests/visual/*_test.gd` (what CI runs). Name
 cases to run only those, in the order given: `./scripts/visual_test.sh kick_meter scorebug`. A case
 can be written `kick_meter`, `kick_meter_test` or `tests/visual/kick_meter_test.gd`. An unknown name
-fails before anything runs and lists the available cases (#290). `tests/visual_test_filter_test.sh`
-covers the filter with stub Godot and `xvfb-run`.
+fails before anything runs and lists the available cases (#290). `VISUAL_SHARD=k/n` keeps every n-th
+case from the k-th, which is how CI splits the suite (#533). `tests/visual_test_filter_test.sh`
+covers the filter and the shards with stub Godot and `xvfb-run`.
 Each case gets `VISUAL_CASE_TIMEOUT` seconds (default 180); a case that runs out prints
 `VISUAL FAIL: <case> timed out after Ns` and stops the run (#281).
 Each test gets its own output subdirectory and its own fresh, empty Godot user data

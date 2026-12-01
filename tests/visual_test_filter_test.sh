@@ -36,6 +36,18 @@ for test in tests/visual/*_test.gd; do all+=$'\n'"res://$test"; done
 run "$all"
 echo "VISUAL FILTER PASS: no argument runs every case"
 
+odd="import"; even="import"; i=0
+for test in tests/visual/*_test.gd; do
+  i=$((i + 1))
+  if (( i % 2 )); then odd+=$'
+'"res://$test"; else even+=$'
+'"res://$test"; fi
+done
+export VISUAL_SHARD=1/2; run "$odd"
+export VISUAL_SHARD=2/2; run "$even"
+unset VISUAL_SHARD
+echo "VISUAL FILTER PASS: VISUAL_SHARD 1/2 and 2/2 split every case between them (#533)"
+
 for form in kick_meter kick_meter_test tests/visual/kick_meter_test.gd; do
   run $'import\nres://tests/visual/kick_meter_test.gd' "$form"
 done
