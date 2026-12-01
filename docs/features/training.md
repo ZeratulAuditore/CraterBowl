@@ -13,6 +13,8 @@ match. Practice never runs the game clock and personal bests are saved locally.
 ### Entry points
 - **Main menu → Training** lists Training ground, the three stations, then "Classic drills". CLI: `-- --practice=KIND`
   (`hub`, `blocking`, `field`, `catching`, `passing`, `tackling`, `scrimmage`).
+- **Main menu → Playbooks → PRACTICE:** playbook practice (`--practice=plays`), your offense plays from a yard line you
+  pick, reset after every rep, editable in place. Lives in [playbooks](playbooks.md#practice-544).
 - **Queue waiting lobby:** see below.
 
 ### Training ground (hub)

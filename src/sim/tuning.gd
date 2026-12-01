@@ -40,6 +40,13 @@ const BALL_CARRY_HEIGHT := 1.1 # yards above turf when held
 const HANDOFF_REACH := 1.6
 const HANDOFF_COOLDOWN := 0.8
 const AI_HANDOFF_WINDOW := 1.5
+const PITCH_REACH := 7.0        # custom pitch plays: how far the QB can toss it to the back
+const PITCH_TIME := 0.3         # seconds the pitch is in the air (it flies like the snap)
+const HUDDLE_DEPTH := 7.0       # the offense huddles this far behind the ball (src/sim/huddle.gd)
+const HUDDLE_JOG_SPEED := 8.0   # yd/s breaking the huddle to the line (a 7v7 wideout: ~2.4 s)
+const HUDDLE_BREAK_MAX := 5.0   # s: anyone not set by then (bodies in the way) is placed on his spot
+const AI_HUDDLE_TIME := 1.2     # a bot offense huddles this long before it calls the play
+const DEF_HUDDLE_TIME := 6.0    # s a defense may keep its huddle once the offense breaks (#542), then it breaks on its call
 const RUN_BLOCK_LANE_WEIGHT := 0.55
 
 # Passing
@@ -134,6 +141,13 @@ const JUKE_GAIN := 0.3             # leverage toward the rusher for a juke the w
 const PANCAKE_DOWN_MIN := 0.75     # s down for a pancake that took the whole hold to fill
 const PANCAKE_DOWN_MAX := 2.25     # s down for one filled in PANCAKE_FAST_FILL or less
 const PANCAKE_FAST_FILL := 0.5     # s engaged: a pancake this fast gets the full PANCAKE_DOWN_MAX
+# Run / pass block modes (#520) from the play call: DRIVE on runs, ANCHOR on everything else.
+const DRIVE_HOLD := 1.2            # s a run block lasts before the neutral release
+const DRIVE_BLOCK_DRIVE := 0.8     # run block: fraction of the rusher's displacement taken from the blocker
+const DRIVE_PUSH := 0.6            # yd/s a run-blocked pair slides toward the rusher (he's driven back)
+const DRIVE_BAR_BIAS := 0.15       # leverage per second toward the pancake on a run block
+const ANCHOR_HOLD := 1.8           # s a pass block lasts (BLOCK_DRIVE applies)
+const ANCHOR_GIVE := 0.3           # yd/s a pass-blocked pair slides toward the blocker (he gives ground to a rusher pushing in)
 
 # Blocking zone (#253): offensive C/OL may not be more than this far past the LOS when a pass is thrown
 const BLOCK_ZONE_DEPTH := 5.0            # yd past the LOS; exactly 5 is legal

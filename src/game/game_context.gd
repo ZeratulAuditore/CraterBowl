@@ -33,3 +33,28 @@ func in_lobby() -> bool:
 
 func pov_active() -> bool:
 	return _main.pov_active()
+
+func in_drill() -> bool:
+	return _main.drill != null
+
+## The practice kind (src/sim/drills.gd KINDS), "" in a match.
+func practice_kind() -> String:
+	return _main.drill.kind if _main.drill != null else ""
+
+var playbooks:   # components/playbook_caller.gd
+	get: return _main.playbooks
+
+## The pre-snap play-call menu is up (it owns the mouse).
+func picking_play() -> bool:
+	return _main.picking_play()
+
+## A launch option: a CLI flag or the menu's pick (main._cli_args), "" when missing.
+func arg(key: String) -> String:
+	return str(_main._cli_args().get(key, ""))
+
+## A human action (local authority offline or as host, sent to the host as a client).
+func do_action(action: Dictionary) -> bool:
+	return _main.do_action(action)
+
+func is_client() -> bool:
+	return _main.is_client()

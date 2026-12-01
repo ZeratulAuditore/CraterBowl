@@ -164,10 +164,16 @@ var fd_marker: MeshInstance3D
 const GameContext := preload("res://src/game/game_context.gd")
 const RouteArt := preload("res://src/game/components/route_art.gd")
 const LineHud := preload("res://src/game/components/line_hud.gd")
+const PlaybookCaller := preload("res://src/game/components/playbook_caller.gd")
+const Sfx := preload("res://src/game/components/sfx.gd")
+const PlayPractice := preload("res://src/game/components/play_practice.gd")
 var ctx = GameContext.new(self)
 var components: Array = []
 var route_art: RouteArt
 var line_hud: LineHud   # leverage bars + contact cues (#523); audio binds line_hud.cue
+var playbooks: PlaybookCaller   # your custom playbooks in this match (the play-call menu reads them)
+var sfx: Sfx   # in-match sound cues (#543)
+var play_practice: PlayPractice   # playbook practice (#544): yard line, reps, in-place editor
 var route_mesh: ImmediateMesh:   # tests read the route art's mesh
 	get: return route_art.mesh
 var input_override = null   # tests/bots: Vector2 replaces keyboard movement
@@ -249,6 +255,9 @@ func _ready() -> void:
 		open_replay(str(args["replay"]))
 	route_art = add_component(RouteArt.new())
 	line_hud = add_component(LineHud.new())
+	playbooks = add_component(PlaybookCaller.new())
+	sfx = add_component(Sfx.new())
+	play_practice = add_component(PlayPractice.new())
 	for v in views:
 		v.sync()
 	camera = Camera3D.new()
@@ -293,7 +302,7 @@ func configure(size: int, practice: String = "", mode: String = "classic") -> vo
 	if practice != "":
 		drill = Drills.new()
 		drill.load_bests(training_path)
-		match_size = 7
+		match_size = match_size if practice == "plays" else 7   # #544: the playbook's size
 	for r in [field_root, athlete_root]:
 		if r:
 			remove_child(r)
@@ -317,6 +326,7 @@ func configure(size: int, practice: String = "", mode: String = "classic") -> vo
 	if drill != null:
 		TrainingArt.build(field_root, drill, field)
 	series = Match.new(world)
+	series.huddles = drill == null   # the offense huddles before each scrimmage down (src/sim/huddle.gd)
 	if debug_playclock > 0.0:
 		series.clock.play_clock_length = debug_playclock
 	_start_series()
@@ -1023,7 +1033,7 @@ func _queue_up(args: Dictionary) -> void:
 	var advertise := str(args.get("advertise", _local_ipv4()))
 	mm_client.host_match.connect(func(m):
 		_end_warmup(args)
-		ranked_match = m.get("mode", "") == "competitive"
+		ranked_match = Matchmaker.is_ranked(str(m.get("mode", "")))   # coop vs bots never ranks (#263)
 		pending_teams = m.get("teams", {}) if m.get("teams") is Dictionary else {}
 		pending_seats = m.get("seats", {}) if m.get("seats") is Dictionary else {}
 		var port := int(args.get("host-port", 25000 + randi() % 5000))
@@ -1103,9 +1113,9 @@ func _practice_kind() -> String:
 var _pending_practice := ""
 
 ## Start an offline practice session (also used by tests).
-func start_practice(kind: String) -> void:
+func start_practice(kind: String, size: int = 7) -> void:
 	_pending_practice = kind
-	configure(7, kind)
+	configure(size, kind)
 	_pending_practice = ""
 
 func _local_ipv4() -> String:
@@ -1115,6 +1125,11 @@ func _local_ipv4() -> String:
 	return "127.0.0.1"
 
 ## True while the private lobby is open (server) / we haven't been placed yet (client).
+## The pre-snap play-call menu is up: the mouse belongs to it (visible, no mouse-look or
+## camera turn), not to the QB's pre-snap aim view. Q closes it to look around.
+func picking_play() -> bool:
+	return world.phase == World.Phase.PRESNAP and play_picker_open and pres != null and pres.overlay.picker.visible
+
 func in_lobby() -> bool:
 	if searching():
 		return drill == null   # queued + warming up on the training ground = playable
@@ -1241,6 +1256,9 @@ func _unhandled_input(e: InputEvent) -> void:
 	if e is InputEventMouseMotion and taunt_wheel.open:
 		taunt_wheel.drag(e.relative)   # #139: the mouse picks a taunt; camera and aim hold still
 		return
+	if picking_play() and ((e is InputEventMouseMotion and not Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE))
+			or (e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT)):
+		return   # the mouse is picking a play (the menu got the click): no aim, camera turn or throw
 	if e is InputEventMouseMotion and pov_active() and mouse_captured():
 		look(e.relative)   # passer: mouse X = direction, mouse Y = loft
 	elif e is InputEventMouseMotion and (mouse_captured()
@@ -1407,7 +1425,10 @@ func roam_hint_key() -> String:
 	return Controls.key_name(Controls.key_for("snap", launch.settings.bindings if launch else {})).to_upper()
 
 func next_play() -> void:
-	series.next_play()
+	if drill != null and drill.kind == "plays":
+		play_practice.respot()   # #544: every rep from the chosen line
+	else:
+		series.next_play()
 	dead_t = 0.0
 	last_whistle = ""
 	play_picker_open = true
@@ -1576,6 +1597,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			do_action({"a": "spin", "s": 1})
 		KEY_G:
 			do_action({"a": "handoff"})
+		KEY_H:
+			do_action({"a": "pitch"})
 		KEY_X:
 			open_taunt_wheel()   # C is Low (#517), read as a held key in _physics_process
 		KEY_T:
@@ -1652,7 +1675,7 @@ func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 		return
 	if drill == null:
 		series.tick(delta, _clock_snap)   # practice never runs the clocks
-	if drill != null and drill.kind != "scrimmage":
+	if drill != null and drill.kind not in ["scrimmage", "plays"]:
 		if drill.tick(world, delta):
 			drill.start_rep(world)
 			last_whistle = ""
@@ -1807,7 +1830,7 @@ func stop_replay() -> void:
 func open_replay(path: String) -> bool:
 	var r := Replay.new()
 	if not r.load_file(path):
-		print("REPLAY load failed: %s" % path)
+		print("REPLAY load failed: %s: %s" % [path, r.load_error])
 		return false
 	configure(int(r.meta.get("size", 7)), "", str(r.meta.get("mode", "classic")))
 	replay = r
@@ -1918,7 +1941,8 @@ func _process(delta: float) -> void:
 		_last_phase = int(world.phase)
 	var pov := pov_active()
 	if DisplayServer.get_name() != "headless":
-		var capture: bool = (world.phase == World.Phase.LIVE or pov or taunt_wheel.open) and not menu_open and not in_lobby() and not replay_active
+		var capture: bool = (world.phase == World.Phase.LIVE or pov or taunt_wheel.open) and not menu_open and not in_lobby() \
+			and not replay_active and not picking_play()
 		var mode := Input.MOUSE_MODE_CAPTURED if capture else Input.MOUSE_MODE_VISIBLE
 		if Input.mouse_mode != mode:
 			Input.mouse_mode = mode

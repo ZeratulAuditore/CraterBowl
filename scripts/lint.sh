@@ -19,5 +19,9 @@ hits=$(grep -nE "extends Node|get_tree\(\)|RenderingServer|Input\.|OS\.get_ticks
 if [ -n "$hits" ]; then echo "$hits"; echo "LINT FAIL: src/sim must be pure RefCounted, deterministic, no engine/time/random calls"; fail=1; fi
 # Rule 3: file-size ratchet. Big shared files are where merge conflicts come from (scripts/size_budget.txt).
 bash scripts/size_check.sh || fail=1
+# Rule 4: .import files are committed (#260). The --import above writes one for every asset, so an
+# untracked one is a new asset whose import settings would silently reset on other machines.
+hits=$(git ls-files --others --exclude-standard -- '*.import' 2>/dev/null || true)
+if [ -n "$hits" ]; then echo "$hits"; echo "LINT FAIL: commit these .import files with their assets (#260)"; fail=1; fi
 [ $fail -eq 0 ] && echo "LINT RULES PASS"
 exit $fail

@@ -1,9 +1,8 @@
 .godot/
 .test-output.log
 .smoke-output.log
-*.import
-# Team logos need mipmaps (drawn at 34 px from 512 px): keep their import settings (#233, #260).
-!assets/teams/*.import
+# *.import files are committed (Godot's recommendation): they carry per-asset import
+# settings like the team logos' mipmaps (#233) and stable uids. .godot/ is the cache (#260).
 .flow-output.log
 .net-host.log
 .net-client.log
@@ -14,6 +13,11 @@
 .mm-a.log
 .mm-b.log
 .mm-test.log
+.mm-coop-test.log
+.mmc-server.log
+.mmc-a.log
+.mmc-b.log
+.coop-flow.log
 .parity-*.log
 .menu-flow.log
 build/

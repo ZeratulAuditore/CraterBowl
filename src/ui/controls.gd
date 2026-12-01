@@ -13,7 +13,8 @@ const ACTIONS := [
 	["throw", "Throw (QB: hold to charge)", KEY_J], ["lob", "Lob modifier", KEY_CTRL],
 	["tackle", "Dive / tackle (pre-snap: cycle route)", KEY_F],
 	["spin_left", "Spin left (pre-snap: play picker)", KEY_Q], ["spin_right", "Spin right", KEY_E],
-	["dash", "Dash (when charged)", KEY_R], ["handoff", "Handoff", KEY_G], ["timeout", "Team timeout", KEY_T],
+	["dash", "Dash (when charged)", KEY_R], ["handoff", "Handoff", KEY_G], ["pitch", "Pitch", KEY_H],
+	["timeout", "Team timeout", KEY_T],
 	["low", "Low: chop (blocker) / dip (rusher) at contact, hold", KEY_C],
 	["taunt", "Taunt wheel (hold, drag, release)", KEY_X],
 	["scoreboard", "Show scoreboard (hold)", KEY_TAB],
@@ -37,7 +38,8 @@ const PAGE_KEYBOARD := [
 		["Aim / look", ["@Mouse"], "Passer: look higher to throw higher"],
 		["Snap", ["snap"], "Starts the play (offense)"],
 		["Throw", ["@L-Click", "throw"], "Passer: hold to charge distance, release to throw"],
-		["Handoff", ["handoff"], ""],
+		["Handoff", ["handoff"], "QB: hand it to the back beside you. On a pitch call it pitches"],
+		["Pitch", ["pitch"], "QB: toss it back to the runner, up to 7 yd, never forward"],
 	]],
 	["Line", [
 		["Grab", ["@R-Click"], "Hold to grab the rusher in front of you"],
@@ -76,7 +78,7 @@ const PAGE_GAMEPAD := [
 	]],
 	["Ball", [
 		["Aim", ["@R-Stick"], "Passer aim"], ["Snap", ["snap"], ""], ["Throw", ["throw"], ""],
-		["Lob", ["lob"], ""], ["Handoff", ["handoff"], ""],
+		["Lob", ["lob"], ""], ["Handoff", ["handoff"], "On a pitch call it pitches"],
 	]],
 	["Line", [
 		["Grab", ["grab"], "Hold to grab"], ["Low", ["low"], "Hold at contact: chop / dip"],
