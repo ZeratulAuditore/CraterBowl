@@ -37,6 +37,7 @@ const LEVERAGE_SHIFT := 20     # team int bits 20-24: leverage bar, LinePlay.qua
 const LEVERAGE_MASK := 31
 const LinePlay := preload("res://src/sim/line_play.gd")
 const Emotes := preload("res://src/sim/emotes.gd")
+const Wire := preload("res://src/net/wire_check.gd")   # wire value checks
 
 static func encode_snapshot(m, tick: int, acks: Dictionary = {}) -> Dictionary:
 	var w = m.world
@@ -115,23 +116,23 @@ static func valid_snapshot(s: Dictionary, athletes: int) -> bool:
 	if s["ph"] not in [0, 1, 2] or s["off"] not in [0, 1] or s["ms"] not in [0, 1, 2, 3]:
 		return false
 	var pass_flags = s.get("pf")
-	if not _finite_number(s.get("los")) or not (pass_flags is int):
+	if not Wire.finite_number(s.get("los")) or not (pass_flags is int):
 		return false
 	if pass_flags & ~(PASS_THROWN_FLAG | CROSSED_LOS_FLAG | HUDDLE_FLAG | HUDDLE_TWINS_FLAG | DEF_HUDDLE_FLAG):
 		return false
-	if not _float_fields(s.get("a"), athletes * 7) or not _float_fields(s.get("b"), 8):
+	if not Wire.float_fields(s.get("a"), athletes * 7) or not Wire.float_fields(s.get("b"), 8):
 		return false
-	if not _float_fields(s.get("d"), 4) or not _float_fields(s.get("c"), 4, 6):
+	if not Wire.float_fields(s.get("d"), 4) or not Wire.float_fields(s.get("c"), 4, 6):
 		return false
-	if not _int_fields(s.get("r"), athletes * 3) or not _int_fields(s.get("s"), 2):
+	if not Wire.int_fields(s.get("r"), athletes * 3) or not Wire.int_fields(s.get("s"), 2):
 		return false
-	if s.has("moves") and not _float_fields(s["moves"], athletes * 2):
+	if s.has("moves") and not Wire.float_fields(s["moves"], athletes * 2):
 		return false
-	if s.has("cs") and not _float_fields(s["cs"], 2):
+	if s.has("cs") and not Wire.float_fields(s["cs"], 2):
 		return false
-	if s.has("rt") and not _int_fields(s["rt"], athletes):
+	if s.has("rt") and not Wire.int_fields(s["rt"], athletes):
 		return false
-	if s.has("to") and not _int_fields(s["to"], 2):
+	if s.has("to") and not Wire.int_fields(s["to"], 2):
 		return false
 	if s["b"][0] not in [0.0, 1.0, 2.0, 3.0] or s["b"][1] < -1 or s["b"][1] >= athletes:
 		return false
@@ -150,7 +151,7 @@ static func valid_snapshot(s: Dictionary, athletes: int) -> bool:
 	var toss = s.get("tw", -1)
 	if not (possession is int and possession in [0, 1] and toss is int and toss in [-1, 0, 1]):
 		return false
-	if not _finite_number(s.get("hc", 0.0)):
+	if not Wire.finite_number(s.get("hc", 0.0)):
 		return false
 	var fc = s.get("fc", -1)
 	if not (fc is int and fc >= -1 and fc < athletes):
@@ -162,20 +163,6 @@ static func valid_snapshot(s: Dictionary, athletes: int) -> bool:
 		if not (aid is int and aid >= 0 and aid < athletes and acks[aid] is int and acks[aid] >= 0):
 			return false
 	return true
-
-static func _float_fields(values, count: int, max_count := -1) -> bool:
-	if not (values is PackedFloat32Array) or values.size() < count or values.size() > maxi(count, max_count):
-		return false
-	for value in values:
-		if not is_finite(value):
-			return false
-	return true
-
-static func _int_fields(values, count: int) -> bool:
-	return values is PackedInt32Array and values.size() == count
-
-static func _finite_number(value) -> bool:
-	return (value is float or value is int) and is_finite(float(value))
 
 static func apply_snapshot(m, s: Dictionary) -> void:
 	var w = m.world
@@ -286,9 +273,6 @@ static func apply_athlete_state(ath, s: Dictionary, i: int) -> void:
 	ath.burst_t = float((r[i * 3 + 2] >> BURST_SHIFT) & BURST_MASK) / Tick.HZ
 	ath.leverage = LinePlay.dequantize_leverage((r[i * 3 + 2] >> LEVERAGE_SHIFT) & LEVERAGE_MASK)
 
-static func _finite_v(v) -> bool:
-	return v is Vector2 and is_finite(v.x) and is_finite(v.y)
-
 ## Client -> host input packet. `block` is Grab, `low` the Low input (#517).
 static func input_packet(dir: Vector2, sprint: bool, seq: int, block: bool, low: bool) -> Dictionary:
 	return {"k": "in", "dir": dir, "spr": sprint, "seq": seq, "block": block, "low": low}
@@ -298,7 +282,7 @@ static func sanitize_input(msg) -> Dictionary:
 	if not (msg is Dictionary):
 		return {}
 	var dir = msg.get("dir", Vector2.ZERO)
-	if not _finite_v(dir):
+	if not Wire.finite_v(dir):
 		dir = Vector2.ZERO
 	var seq = msg.get("seq", 0)
 	if not (seq is int) or seq < 0:
@@ -330,7 +314,7 @@ static func sanitize_action(act) -> Dictionary:
 				var side = act["s"]
 				return {"a": "spin", "s": side} if side is int and (side == -1 or side == 1) else {}
 			var dir = act.get("dir", Vector2.ZERO)
-			return {"a": act["a"], "dir": dir.limit_length(1.0)} if _finite_v(dir) else {}
+			return {"a": act["a"], "dir": dir.limit_length(1.0)} if Wire.finite_v(dir) else {}
 		"throw":
 			var p = act.get("p", 0.0)
 			if not (p is float or p is int) or not is_finite(float(p)):
@@ -338,12 +322,12 @@ static func sanitize_action(act) -> Dictionary:
 			if act.has("d"):   # POV throw: view direction + launch angle
 				var d = act["d"]
 				var ang = act.get("ang", 0.0)
-				if not _finite_v(d) or (d as Vector2).length_squared() < 0.0001 or not (ang is float or ang is int) or not is_finite(float(ang)):
+				if not Wire.finite_v(d) or (d as Vector2).length_squared() < 0.0001 or not (ang is float or ang is int) or not is_finite(float(ang)):
 					return {}
 				return {"a": "throw", "d": (d as Vector2).normalized(), "ang": clampf(float(ang), T.POV_ANGLE_MIN, T.POV_ANGLE_MAX),
 					"p": clampf(float(p), 0.0, 1.0)}
 			var t = act.get("t", Vector2.ZERO)
-			if not _finite_v(t):
+			if not Wire.finite_v(t):
 				return {}
 			return {"a": act["a"], "t": t, "p": clampf(float(p), 0.0, 1.0), "lob": _flag(act, "lob")}
 		"emote":
@@ -352,7 +336,7 @@ static func sanitize_action(act) -> Dictionary:
 		"kick":
 			var kt = act.get("t", Vector2.ZERO)
 			var kp = act.get("p", 0.0)
-			if not _finite_v(kt) or not (kp is float or kp is int) or not is_finite(float(kp)):
+			if not Wire.finite_v(kt) or not (kp is float or kp is int) or not is_finite(float(kp)):
 				return {}
 			return {"a": "kick", "t": kt, "p": clampf(float(kp), 0.0, 1.0)}
 		"kick_call":
