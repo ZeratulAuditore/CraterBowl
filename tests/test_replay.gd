@@ -139,6 +139,66 @@ func test_v2_file_loads_with_new_bits_off() -> void:
 	assert_eq(_flags(r, 0, 1), Replay.F_DIVING)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
+## #557: frames record who has the ball, a passer's two-hand hold and the flight direction, so
+## playback seats the ball in the carrier's hand. The phase still reads back unchanged.
+func test_capture_records_the_ball_holder_and_flight() -> void:
+	var s := _rec()
+	var w: World = s[0]
+	var r: Replay = s[2]
+	var qb := w.find_role(w.offense_team, 0)
+	var rb := w.find_role(w.offense_team, 3)
+	w.phase = World.Phase.LIVE
+	w.ball.hold(qb.id)
+	qb.position = Vector2(10.0, w.los_y - 5.0)
+	w.ball.position = Vector3(10.0, w.los_y - 5.0, 1.0)
+	for i in 2: r.capture(w)
+	w.ball.hold(rb.id)
+	for i in 2: r.capture(w)
+	w.ball.state = Ball.State.IN_FLIGHT
+	w.ball.holder_id = -1
+	for step in 2:
+		w.ball.position = Vector3(10.0 + step, w.los_y, 2.0)
+		for i in 2: r.capture(w)
+	w.ball.state = Ball.State.DEAD
+	w.ball.position = Vector3(30.0, w.los_y, 0.0)
+	w.phase = World.Phase.DEAD
+	for i in 2: r.capture(w)
+
+	r.time = 0.5
+	assert_eq([r.ball_state()["state"], r.ball_state()["holder_id"], r.ball_state()["two_hand"]],
+		[Ball.State.HELD, qb.id, true], "a passer holds it in both hands")
+	assert_eq(r.sample()["phase"], World.Phase.LIVE, "the ball bits leave the phase alone")
+	r.time = 1.0
+	assert_eq([r.ball_state()["state"], r.ball_state()["holder_id"], r.ball_state()["two_hand"]],
+		[Ball.State.HELD, rb.id, false], "a runner tucks it")
+	for t in [2.5, 3.5]:   # the second is between the last flight frame and the dead ball
+		r.time = t
+		assert_eq([r.ball_state()["state"], r.ball_state()["holder_id"]], [Ball.State.IN_FLIGHT, -1])
+		assert_eq(r.ball_state()["velocity"], Vector3(Replay.FPS, 0.0, 0.0), "flight direction at frame %.1f" % t)
+	assert_eq(r.flight_trail(22).size(), 4, "the trail goes back to the launch")
+	r.time = 2.0
+	assert_eq(r.flight_trail(22), [Vector3(10.0, w.los_y, 2.0)], "and is shorter after a step back")
+	r.time = 4.0
+	assert_eq(r.flight_trail(3).size(), 2, "after the flight it runs out, oldest first")
+	assert_eq([r.ball_state()["state"], r.sample()["phase"]], [Ball.State.DEAD, World.Phase.DEAD])
+	r.speed = 0.5
+	assert_near(r.play_delta(0.1), 0.05)
+	r.paused = true
+	assert_eq(r.play_delta(0.1), 0.0, "nothing moves on while paused")
+
+## Files from before v5 hold only the phase there: no holder, and the ball flies free as it did.
+func test_v4_file_loads_without_a_ball_holder() -> void:
+	var path := "user://test_replay_v4.replay"
+	var f := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+	f.store_var({"version": 4, "meta": {}, "plays": [],
+		"frames": [PackedFloat32Array([2, 1, 2, 3, 5.0, 6.0, 0.0]), PackedFloat32Array([2, 1, 2, 3, 5.0, 6.0, 0.0])]})
+	f.close()
+	var r := Replay.new()
+	assert_true(r.load_file(path))
+	assert_eq([r.ball_state()["state"], r.ball_state()["holder_id"], r.ball_state()["two_hand"]], [-1, -1, false])
+	assert_eq(r.sample()["phase"], World.Phase.DEAD)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
 ## #382: a file stamped above Replay.VERSION came from a newer build whose layout this one may
 ## misread, so it's refused with a reason and the loaded replay stays as it was. The current
 ## version, older ones and unstamped (pre-version) files still load.

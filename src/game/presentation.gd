@@ -13,7 +13,6 @@ const LosBarrier := preload("res://src/game/art/los_barrier.gd")
 const FieldArt := preload("res://src/game/art/field_art.gd")
 const ImpactDust := preload("res://src/game/art/impact_dust.gd")
 const KickArt := preload("res://src/game/kick_art.gd")
-const Athlete := preload("res://src/sim/athlete.gd")
 const Passing := preload("res://src/sim/passing.gd")
 const BallExchange := preload("res://src/game/art/ball_exchange.gd")
 const TRAIL_LEN := 22
@@ -27,6 +26,7 @@ var landing: MeshInstance3D
 var trail_mesh := ImmediateMesh.new()
 var trail: MeshInstance3D
 var trail_pts: Array = []
+var _replay_trail := false   # trail_pts came from a replay
 var chains: Node3D
 var impact_dust: ImpactDust
 var down_box: Label3D
@@ -320,7 +320,7 @@ func _process(delta: float) -> void:
 	if not main.replay_active:
 		_update_ball(delta, w)
 	else:
-		_set_carrier(null, false)   # replays don't record the holder: the ball flies free
+		_update_ball(main.replay.play_delta(delta), w, main.replay.ball_state())
 	_update_rings(w)
 	_update_chains()
 	if barrier:
@@ -368,28 +368,31 @@ func _set_carrier(view, two_hand: bool) -> void:
 	if view != null:
 		view.set_carry(main.ball_view, two_hand)
 
-func _update_ball(delta: float, w) -> void:
+## rec: a replay's recorded ball (Replay.ball_state, #557), drawn instead of the live one.
+func _update_ball(delta: float, w, rec := {}) -> void:
 	var bv: Node3D = main.ball_view
 	if bv == null:
 		return
-	if exchange.update(delta, w, main.views, bv):   # a handoff on screen places the ball itself
+	var live := rec.is_empty()
+	if not live:   # replays carry no handoff events, so a live exchange mustn't pose replayed hands
+		exchange.stop(main.views)
+	elif exchange.update(delta, w, main.views, bv):   # a handoff on screen places the ball itself
 		_set_carrier(null, false)
 		return
-	var b = w.ball
+	var b = w.ball if live else rec
 	var st := int(b.state)
-	var unheld_dead_ball: bool = st == 3 and b.holder_id < 0
-	if not unheld_dead_ball:
+	var unheld_dead_ball: bool = live and st == 3 and b.holder_id < 0
+	if live and not unheld_dead_ball:
 		_dead_ball_start_y = -1.0
 	var held_view = main.views[b.holder_id] if st in [0, 3] and b.holder_id >= 0 and b.holder_id < main.views.size() else null
-	if held_view != null and held_view.is_celebrating():
+	if live and held_view != null and held_view.is_celebrating():
 		held_view = null
-	if held_view != null and KickArt.ball_on_tee(w):   # #68: on the tee, not in his hand
+	if live and held_view != null and KickArt.ball_on_tee(w):   # #68: on the tee, not in his hand
 		held_view = null   # so the kicker's arm lets go of it below
 		bv.global_transform = kick_art.ball_transform()
 		spin = 0.0
 		st = -1   # placed; only the trail bookkeeping below still runs
-	var holder = w.get_athlete(b.holder_id) if held_view != null else null
-	_set_carrier(held_view, holder != null and holder.role == Athlete.Role.QB and w.can_throw(b.holder_id))
+	_set_carrier(held_view, held_view != null and (Passing.two_hand_hold(w) if live else rec.two_hand))
 	if held_view != null:
 		# Seated in the carrier's palm; the view re-pins it after its skeleton updates (#244).
 		bv.global_transform = held_view.ball_transform()
@@ -417,6 +420,13 @@ func _update_ball(delta: float, w) -> void:
 			var fall: float = 0.5 * w.gravity() * _dead_ball_fall_time * _dead_ball_fall_time
 			bv.position.y = _dead_ball_start_y - fall
 		bv.position.y = maxf(bv.position.y, Football.RADIUS)
+	if not live:
+		trail_pts = main.replay.flight_trail(TRAIL_LEN).map(func(p): return Vector3(p.x, p.z, -p.y))
+		if st == 1:
+			trail_pts[0] = bv.global_position   # drawn up to a tick behind
+	elif _replay_trail:
+		trail_pts = []   # back live: no streak from the replayed pass
+	_replay_trail = not live
 	# Trail while airborne. (Skip the GPU re-upload when there's no trail at all.)
 	if trail_pts.is_empty() and st != 1:
 		if trail_mesh.get_surface_count() > 0:
@@ -424,7 +434,9 @@ func _update_ball(delta: float, w) -> void:
 		landing.visible = false
 		return
 	trail_mesh.clear_surfaces()
-	if st == 1:
+	if not live:
+		pass   # read from the recording above
+	elif st == 1:
 		trail_pts.push_front(bv.global_position)
 		if trail_pts.size() > TRAIL_LEN:
 			trail_pts.pop_back()
@@ -444,7 +456,7 @@ func _update_ball(delta: float, w) -> void:
 			trail_mesh.surface_set_color(Color(1.0, 0.95, 0.75, 0.55 * f))
 			trail_mesh.surface_add_vertex(p - side * wdt)
 		trail_mesh.surface_end()
-	landing.visible = st == 1 and (not w.forward_pass_thrown or _can_see_pass_marker(w))
+	landing.visible = live and st == 1 and (not w.forward_pass_thrown or _can_see_pass_marker(w))
 	if landing.visible:
 		var p := Passing.ground_landing(b.position, b.velocity, w.gravity())
 		landing.position = Vector3(p.x, 0.04, -p.y)

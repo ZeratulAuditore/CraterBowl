@@ -2,9 +2,20 @@ extends RefCounted
 ## Match recording + playback. Pure (file I/O via save/load only).
 
 const Tick := preload("res://src/sim/tick.gd")
+const Passing := preload("res://src/sim/passing.gd")
+const Ball := preload("res://src/sim/ball.gd")
 const FRAME_EVERY := 2           # physics ticks per frame (60 Hz -> 30 Hz)
 const FPS := Tick.HZ / FRAME_EVERY
-const HEADER := 4                # phase, ball x, y, z
+const HEADER := 4                # phase + ball bits, ball x, y, z
+## The header's first float. Bits 0-1: the phase. Since v5 (#557), bits 2-4: the ball's state + 1
+## (0 = an older file, not recorded), bits 5-10: its holder's id + 1 (0 = nobody), and bit 11: the
+## holder is a passer holding it in both hands.
+const PHASE_MASK := 3
+const BALL_STATE_SHIFT := 2
+const BALL_STATE_MASK := 7
+const HOLDER_SHIFT := 5
+const HOLDER_MASK := 63
+const TWO_HAND := 1 << 11
 const PER_ATHLETE := 3           # x, y, flags
 ## Per-athlete flag bits. 1 and 2 since v1; 4, 8 and 16 since v3; 32+ since v4 (older files: off).
 const F_DIVING := 1
@@ -17,7 +28,7 @@ const F_FAIR_CATCH := 16         # the returner signalling a fair catch (raised 
 const F_STUMBLE_SHIFT := 5
 const F_STUMBLE_TICK_SHIFT := 7
 const F_STUMBLE_TICK_MAX := 63
-## Line Play clip (#522), since v5: bits 13-16 the view's line_pose.gd Kind (grab, chop, hurdle,
+## Line Play clip (#522), since v6: bits 13-16 the view's line_pose.gd Kind (grab, chop, hurdle,
 ## flip, pancake, shed...), set by the caller like F_PUSH, so a replay shows the same clip as live.
 const F_LINE_SHIFT := 13
 const F_LINE_MASK := 15
@@ -30,7 +41,7 @@ const SLOWMO_TAIL := int(2.0 * FPS)  # frames (2 s) of slow motion at the end of
 const SLOWMO_SPEED := 0.35
 ## File format version save() stamps. Bump it when the file layout or a field's meaning changes:
 ## load_file refuses a file stamped higher, which a newer build wrote and this one may misread (#382).
-const VERSION := 5
+const VERSION := 6
 
 var frames: Array = []           # Array[PackedFloat32Array]
 ## [{start, end, label, summary, highlight, yards, los, off, kind, tags, context}]. Files from
@@ -132,7 +143,7 @@ func capture(world, view_bits := PackedInt32Array()) -> void:
 	_tick += 1
 	if _tick % FRAME_EVERY != 0:
 		return
-	var f := PackedFloat32Array([world.phase, world.ball.position.x, world.ball.position.y, world.ball.position.z])
+	var f := PackedFloat32Array([float(_header_bits(world)), world.ball.position.x, world.ball.position.y, world.ball.position.z])
 	var fair: int = world.fair_catch_id if int(world.phase) == 1 else -1
 	for i in world.athletes.size():
 		var a = world.athletes[i]
@@ -144,6 +155,11 @@ func capture(world, view_bits := PackedInt32Array()) -> void:
 	frames.append(f)
 	if _open >= 0:
 		plays[_open]["end"] = frames.size()
+
+static func _header_bits(world) -> int:
+	var b = world.ball
+	return int(world.phase) | (int(b.state) + 1) << BALL_STATE_SHIFT | (b.holder_id + 1) << HOLDER_SHIFT \
+		| (TWO_HAND if Passing.two_hand_hold(world) else 0)
 
 ## Replay flag bits for a stumble of `tier` with `t` s left (0 when not stumbling).
 static func stumble_bits(tier: int, t: float) -> int:
@@ -295,7 +311,46 @@ func sample() -> Dictionary:
 		var o := HEADER + n * PER_ATHLETE
 		pos.append(Vector2(lerpf(a[o], b[o], k), lerpf(a[o + 1], b[o + 1], k)))
 		flags.append(int(a[o + 2]))
-	return {"ball": Vector3(lerpf(a[1], b[1], k), lerpf(a[2], b[2], k), lerpf(a[3], b[3], k)), "pos": pos, "flags": flags, "phase": int(a[0])}
+	return {"ball": Vector3(lerpf(a[1], b[1], k), lerpf(a[2], b[2], k), lerpf(a[3], b[3], k)), "pos": pos, "flags": flags, "phase": int(a[0]) & PHASE_MASK}
+
+## The recorded ball at the current time, in the terms presentation.gd draws the live one (#557).
+## state: a Ball.State, or -1 when the file doesn't say (before v5; then nobody holds it).
+## velocity: yd/s between frames of the same state, so a flight ending doesn't bend it.
+func ball_state() -> Dictionary:
+	if frames.is_empty():
+		return {"state": -1, "holder_id": -1, "two_hand": false, "velocity": Vector3.ZERO}
+	var i := clampi(int(floor(time)), 0, frames.size() - 1)
+	var bits := int(frames[i][0])
+	var st := _ball_state_at(i)
+	var to := i + 1 if i + 1 < frames.size() and _ball_state_at(i + 1) == st else i
+	var a: PackedFloat32Array = frames[maxi(to - 1, 0)]
+	var b: PackedFloat32Array = frames[to]
+	return {"state": st, "holder_id": (bits >> HOLDER_SHIFT & HOLDER_MASK) - 1, "two_hand": bits & TWO_HAND != 0,
+		"velocity": Vector3(b[1] - a[1], b[2] - a[2], b[3] - a[3]) * FPS}
+
+func _ball_state_at(frame: int) -> int:
+	return (int(frames[frame][0]) >> BALL_STATE_SHIFT & BALL_STATE_MASK) - 1
+
+## Where the ball flew over the last `n` ticks, newest first (sim space). Read from the frames, so
+## a pause, a seek or a step back shows the right trail. Runs out n ticks after the flight ends.
+func flight_trail(n: int) -> Array:
+	var out := []
+	for k in n:
+		var t := time - float(k) / FRAME_EVERY
+		if t < 0.0 or frames.is_empty():
+			break
+		var i := mini(int(t), frames.size() - 1)
+		if _ball_state_at(i) == Ball.State.IN_FLIGHT:
+			var a: PackedFloat32Array = frames[i]
+			var b: PackedFloat32Array = frames[mini(i + 1, frames.size() - 1)]
+			out.append(Vector3(a[1], a[2], a[3]).lerp(Vector3(b[1], b[2], b[3]), clampf(t - i, 0.0, 1.0)))
+		elif not out.is_empty():
+			break   # the launch
+	return out
+
+## `delta` s on screen as seconds of recorded time (0 while paused).
+func play_delta(delta: float) -> float:
+	return 0.0 if paused else delta * effective_speed()
 
 # --- persistence ---
 func save(path: String) -> bool:
