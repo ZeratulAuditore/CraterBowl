@@ -51,7 +51,7 @@ func _run() -> void:
 		finish()
 		return
 	_check_status(menu, Replay.version_problem(Replay.VERSION + 1))
-	_settle_lobby(menu.lobby)
+	_settle(menu)
 	await _frames(3)
 	await capture("replay-load-failed-menu-status")
 
@@ -89,11 +89,20 @@ func _check_status(menu, want: String) -> void:
 	check(menu.status_label.text == want and menu.status_label.is_visible_in_tree(),
 		"status tab says why: '%s' (got '%s')" % [want, menu.status_label.text])
 
-func _settle_lobby(lobby) -> void:
+## Same freeze as team_stats_scrollbar_test.gd: lobby camera, idle animations and the music clock (#124).
+func _settle(menu) -> void:
+	var lobby = menu.lobby
 	lobby.set_process(false)
 	lobby._t = 0.0
 	lobby._shift = lobby._shift_to
 	lobby._process(0.0)
+	for animation in lobby.find_children("*", "AnimationPlayer", true, false):
+		if animation.is_playing():
+			animation.seek(0.0, true)
+			animation.pause()
+	menu.music.set_process(false)
+	menu.music.player.stop()
+	menu.music._process(0.0)
 
 func _frames(n: int) -> void:
 	for i in n:
