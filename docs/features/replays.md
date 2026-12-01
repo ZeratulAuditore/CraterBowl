@@ -64,6 +64,14 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 ### What is recorded
 - 30 frames per second (`Replay.FRAME_EVERY` = every 2nd 60 Hz tick): phase, ball x/y/z, and each athlete's
   x/y plus a flags value. Facing, score and HUD state are not recorded.
+- The phase value also holds the ball (#557), in higher bits: its state, its holder, and whether a passer has it in
+  both hands (`Replay.ball_state`). A replayed carrier holds the ball in the same pose as live. A replayed pass points
+  along its flight and spirals at the replay's speed. `Replay.flight_trail` reads its trail from the frames, so the
+  trail is right after a pause, a seek or a step back. The landing marker is for live play only.
+- Moves that no frame shows are stored beside the frames as `moves` (#558): the frame each starts on, the event name,
+  the athlete and the direction. Only throws are recorded so far. `Replay.active_moves` gives the time since the move
+  started, on the replay's clock. The passer plays the live release animation from that point and turns to face the
+  throw. A pause holds the pose, slow motion slows it, and a seek shows the right part.
 - Flags (`Replay.F_*` bits) drive the replayed view's clips and poses (`player.gd` `_choose_replay_anim`), never the live sim:
   - 1 diving, 2 grounded: the dive and lying clips
   - 4 pushing in a block (engaged, below `PUSH_MAX_SPEED` in the sim): the upper-body push, and a backpedal when driven back (#374)
@@ -71,6 +79,20 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - 16 signalling a fair catch: the raised arm and the FAIR CATCH label (#198)
   - bits 5-6 the stumble tier and bits 7-12 its ticks left (`Replay.stumble_bits` / `stumble_of`): the stumble lean (#389).
     The view rebuilds the moment from any frame, so seeks, pauses and slow motion show it right without events.
+  - bits 17-22 the jump's ticks left (`Replay.jump_left_of`): the lift and the jump clips (#380). `sample()["jump"]`
+    smooths it between frames, and `sample()["landed"]` finds the landing and its speed in the frames. The view shows
+    both as they are (`jump_pose.show_replay`), so slow motion, a pause, frame steps and seeks stay on the arc and
+    never add or miss a landing. A carrier hugs the ball in the air as live, and it rises with his hands. Bits 13-16
+    are kept for Line Play (#522).
+- Replayed animation runs on the replay's clock, not in real time (#562):
+  - `sample()["vel"]` is each athlete's recorded speed. It picks idle, jog or sprint, so slow motion doesn't turn a
+    sprint into a jog. He also faces the way he ran, so stepping back doesn't turn him around.
+  - `Replay.view_rate` sets the clip speed: the playback speed, or 0 while paused. A frame step while paused moves the
+    clips by that step (looping clips go backward too). A new clip shows at once while paused, because a cross-fade
+    can't run.
+  - `sample()["down"]` finds when a dive or a fall began. The dive, lying and push-up timing come from it, so a pause
+    can't get a player up early and a seek shows the right moment.
+  - Arm and head poses still ease in real time, so they reach the right pose while paused.
 - Opening or closing a replay hands each view over at once (`player.gd` `_hand_over`, #569): the next clip starts
   without a cross-fade, the view snaps to its new spot, and its run speed starts from the new side's. A live diver
   still lying prone when the replay closes lies prone again and pushes up (his live dive is kept aside while the
@@ -84,13 +106,14 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - yards (end spot minus LOS, clamped to the goal lines; the offense always attacks +y)
   - a summary, a highlight flag, and the clock/down context
   Label: `Play 7 (Q2 1:12, 3rd & 4 at OWN 30): TOUCHDOWN: pass for 31 yd`.
-- File: zstd-compressed Godot `store_var` of `{version: Replay.VERSION (4), meta: {size, mode}, plays, frames}`. Loading never decodes objects.
-  Version 3 only adds flag bits 4, 8 and 16 in the same float, and version 4 the stumble bits; the frame layout is
-  unchanged. Older files load with those bits off (no push, reach, signal or stumble). Version-1 files still load; their plays have no tags, so they have no highlights.
+- File: zstd-compressed Godot `store_var` of `{version: Replay.VERSION (7), meta: {size, mode}, plays, moves, frames}`. Loading never decodes objects.
+  Version 3 only adds flag bits 4, 8 and 16 in the same float, version 4 the stumble bits, version 5 the
+  ball bits in the phase value, version 6 `moves`, and version 7 the jump bits. The frame layout is unchanged. Older files load with those bits off (no push, reach,
+  signal or stumble; before version 5 nobody holds the ball, so it's drawn at its recorded spot; before version 6 nobody throws, and before version 7 nobody jumps). Version-1 files still load; their plays have no tags, so they have no highlights.
   A file with no `version` key counts as version 1 and loads.
 - A file stamped above `Replay.VERSION` came from a newer build and is refused (#382): `load_file` returns false, keeps
-  what was loaded, and sets `load_error` ("This replay is from a newer version of Crater Bowl (replay v5, this build reads
-  up to v4). Update the game to watch it."). Picking one in **Main menu → Replays** keeps you on the menu with that reason
+  what was loaded, and sets `load_error` ("This replay is from a newer version of Crater Bowl (replay v8, this build reads
+  up to v7). Update the game to watch it."). Picking one in **Main menu → Replays** keeps you on the menu with that reason
   in the status tab. `--replay=FILE` prints `REPLAY load failed: <path>: <reason>` (it then starts a normal match: #501).
   The list doesn't show versions yet (#502).
 
@@ -110,12 +133,15 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   (`fair_catch_id` while live).
 - Facing isn't recorded (#209): a replayed view turns to its motion, except while the recording has it pushing, when it holds
   its facing (as live).
+- The handoff exchange on screen (#556, `ball_exchange.gd`) is live-only. It is driven by live sim events that a
+  replay doesn't record, and it reads the live ball's holder, so in playback the ball goes straight to the recorded
+  holder's hand. Opening a replay mid-handoff ends the live exchange so it can't pose the replayed hands.
 - Playback hides dust from live tackles and breakups. Live contacts can emit dust again as soon
   as you return to the match (#438).
 - Newer replay files are refused, not loaded with a warning (#382). Every version so far shares one frame layout, but a
   newer one may not, and a misread layout plays garbage with nothing to say why. Refusing is the one behaviour that can't
   mislead. Bump `Replay.VERSION` whenever the file layout or a field's meaning changes; additive flag bits that older
-  builds can safely ignore (v3, v4) still bumped it, which means an older build now refuses those files too.
+  builds can safely ignore (v3 to v7) still bumped it, which means an older build now refuses those files too.
 - Only highlights auto-replay. Replaying every play would train players to skip.
 - No director AI picking cuts per frame: it needs a lot of tuning and belongs with the free-cam theater (#36).
 - The replay overlay is its own CanvasLayer (`process_priority` 100, after the match overlay). It finds match-overlay
@@ -145,6 +171,17 @@ post-game overview or the command line. Online skip votes, a free camera and cli
     lean from the V instant replay's flags alone)
   - `tests/visual/replay_poses_test.gd`: a staged block, catch and fair catch, recorded and replayed: captures
     `replay-block-push`, `replay-catch-reach`, `replay-fair-catch`
+  - `tests/test_replay.gd` also covers the recorded holder, two-hand hold, flight direction and trail, and v4 files;
+    `tests/visual/replay_ball_test.gd` compares each hold with live and checks the pass: captures `replay-carry-live`,
+    `replay-carry`, `replay-passer-live`, `replay-passer`, `replay-pass-flight`
+  - `tests/test_replay.gd` (a throw is recorded, follows the replay clock, and survives saving) and
+    `tests/visual/replay_throw_test.gd`: a real rollout throw, live and replayed (pause, step back, exit): captures
+    `replay-throw-live`, `replay-throw`
+  - `tests/test_replay.gd::test_capture_records_the_jump` and `tests/visual/replay_jump_test.gd`: a real Space jump
+    replayed with V and paused at the peak: captures `replay-jump-live`, `replay-jump-peak`
+  - `tests/test_replay.gd` (recorded speed and time down, `view_rate`) and `tests/visual/replay_clock_test.gd`: a
+    sprint at half speed, paused and stepped both ways, and a dive paused and seeked: captures `replay-paused-sprint`,
+    `replay-paused-prone`
   - `tests/test_kicking.gd` and `tests/test_fair_catch.gd` (kicks nobody runs back) and
     `tests/visual/replay_field_goal_test.gd` (a field goal, replayed with V): capture `replay-field-goal-label`
   - `tests/test_kicking.gd` (real kickoff and punt returns), `tests/test_replay.gd` and

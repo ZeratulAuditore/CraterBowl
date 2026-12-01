@@ -158,8 +158,9 @@ func _on_event(n: String, _d: Dictionary) -> void:
 		got_grounding_flag = true
 	if n == "awards":
 		got_awards = true
-		check(main.player_name == "Ann" and not _d["xp"].has("Ann"),
-			"same-named players receive seat awards without a shared name entry")
+		var id_keys := func(m): return m is Dictionary and m.keys().all(func(k): return k is int)
+		check(main.player_name == "Ann" and id_keys.call(_d["xp"]) and id_keys.call(_d.get("ctx")),
+			"awards carry only athlete-id keys, no display-name entry (#156, #257)")
 		var line: Dictionary = _d["ctx"].get(aid, {}).get("line", {})
 		check(line.get("comp", 0.0) == 0.0 and line.get("pass_yds", 0.0) == 0.0,
 			"replacement QB's network award excludes the previous player's completion and passing yards")
