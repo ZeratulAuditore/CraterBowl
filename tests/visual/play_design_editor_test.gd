@@ -29,6 +29,7 @@ func _run() -> void:
 	check(ed._play().exchange == "option" and not ed.side_select.visible, "an option run (no handoff side to pick)")
 	var qb_lines: Array = ed.board.geo.lines.filter(func(l): return l.slot == 0)
 	check(qb_lines.size() == 1, "the board draws the option QB's own path")
+	await _frame_board(menu, ed)
 	await capture("playbook-editor-option")
 
 	ed.add_run.pressed.emit()
@@ -57,8 +58,15 @@ func _run() -> void:
 	var dashed: Array = ed.board.geo.lines.filter(func(l): return l.get("dash", false) and l.slot == 1)
 	var run: Array = ed.board.geo.lines.filter(func(l): return l.c == ed.board.RUN and l.slot == 1)
 	check(dashed.size() == 1 and run.size() == 1, "the board draws the motion (dashed) and WR L's run")
+	await _frame_board(menu, ed)
 	await capture("playbook-editor-jet-sweep")
 	finish()
+
+## Scroll the whole board into view (a new options row moves it down), so captures show the backfield.
+func _frame_board(menu, ed) -> void:
+	await _frames(2)
+	menu.content_scroll.ensure_control_visible(ed.board)
+	await _frames(2)
 
 ## Board pixels of slot `slot`'s dot, plus `off` yards.
 func _px(ed, slot: int, off := Vector2.ZERO) -> Vector2:
