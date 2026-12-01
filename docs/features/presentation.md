@@ -27,7 +27,8 @@ match starts, the screens show the score and the configured game clock.
 from the offense’s end toward the goal it attacks. Its cyan marker is the line of scrimmage and
 its gold marker is the line to gain. The mini field appears during Classic scrimmage. Conversion
 attempts read `TRY FOR N`. Kickoffs and the coin toss leave the down cell empty: they have no down
-(#131). The period label follows the match rules, which use halves today. The play clock turns
+(#131). At FINAL the cell empties too, beside the clock's `FINAL`, and the Tab board reads `GAME OVER`
+(#485). The period label follows the match rules, which use halves today. The play clock turns
 orange-red at 5 s only when your team has the ball (#168). Training and practice show their drill
 title under the bug, and the queue search shows there while you warm up.
 
@@ -111,7 +112,7 @@ lobby, match intro and game overview are #235, and on the jumbotron #135.
 
 - Both skinned uniforms use a small culling margin around the imported bounds. The margin keeps the body visible when a close camera follows the knockback pose (#173).
 - **Original look only.** It's a sci-fi lunar dome, never Gridiron's art or UI. Assets must be CC0 or compatible-license, logged in `ASSETS.md`.
-- **Team logos are generated art (#233).** The owner asked for codex-made art, so Codex CLI image generation drew all eight from one shared style prompt (`tools/brand/team_logos_prompt.md`): circular flat badge, thick dark outline, no text, no real-team likeness. `tools/brand/team_logos.gd` keys out the white background and crops them to 512 px. SELENE was regenerated because a crescent with a star reads as a flag or religious symbol. A hand-drawn SVG set was the fallback and was not needed. Provenance is in `ASSETS.md`. The names avoid real pro and college nicknames: `tests/test_teams.gd` checks them against a deny list of space-themed ones (ROCKETS, ASTROS, COMETS, GALAXY…). Teams are pure data in `src/sim/teams.gd` (logo *paths* only), and `src/game/art/team_logos.gd` loads each texture once and caches it for every view. The PNGs are 512 px and imported with mipmaps. Their `.import` files are committed through a `.gitignore` exception (#260); a fresh checkout would otherwise re-import them without mipmaps. Without mipmaps the 34 px scorebug copy shimmers, and a 128 px copy would just be a second file to keep in sync. The scorebug's fixed width (#116) grows from 660 to 744 px for the two logos and their gaps. The movement meters still fit to its left at 1280×720. The overlay's `TEAM_NAMES`/`TEAM_ABBR` now come from the roster, and `set_teams(ids)` swaps them for #234. The end-zone text, POTG and game overview still hard-code HELIOS/NEBULA until #234 routes them through `Teams`; `test_teams.gd` checks they agree with the roster defaults.
+- **Team logos are generated art (#233).** The owner asked for codex-made art, so Codex CLI image generation drew all eight from one shared style prompt (`tools/brand/team_logos_prompt.md`): circular flat badge, thick dark outline, no text, no real-team likeness. `tools/brand/team_logos.gd` keys out the white background and crops them to 512 px. SELENE was regenerated because a crescent with a star reads as a flag or religious symbol. A hand-drawn SVG set was the fallback and was not needed. Provenance is in `ASSETS.md`. The names avoid real pro and college nicknames: `tests/test_teams.gd` checks them against a deny list of space-themed ones (ROCKETS, ASTROS, COMETS, GALAXY…). Teams are pure data in `src/sim/teams.gd` (logo *paths* only), and `src/game/art/team_logos.gd` loads each texture once and caches it for every view. The PNGs are 512 px and imported with mipmaps. Their `.import` files are committed (every asset's are, #260; `scripts/lint.sh` fails on an untracked one), since a fresh checkout would otherwise re-import them without mipmaps. Without mipmaps the 34 px scorebug copy shimmers, and a 128 px copy would just be a second file to keep in sync. The scorebug's fixed width (#116) grows from 660 to 744 px for the two logos and their gaps. The movement meters still fit to its left at 1280×720. The overlay's `TEAM_NAMES`/`TEAM_ABBR` now come from the roster, and `set_teams(ids)` swaps them for #234. The end-zone text, POTG and game overview still hard-code HELIOS/NEBULA until #234 routes them through `Teams`; `test_teams.gd` checks they agree with the roster defaults.
 - **The tackle fall is a ragdoll, not clips (#362).** The owner asked for these:
   - the hit has impact;
   - the carrier goes down protecting the ball;
@@ -133,6 +134,17 @@ lobby, match intro and game overview are #235, and on the jumbotron #135.
     (0.48 yd in a frame). It is now a weight that eases into the carry.
   - LayToIdle starts on his back. A prone body rolls over during the 0.3 s blend, which reads as
     pushing up.
+- **No hands in the turf through the `LayToIdle` get-up (#457).** The clip alone plants each palm
+  with the wrist bone about 0.03 m up, but what blends into it did not: the 0.15 s cross-fade from
+  `Slide` (a knockdown that isn't a tackle, such as a Chaosball blow-up) swung a wrist 0.086 m under
+  the turf, and `tackle_fall.gd`'s Hold (the lying pose fading into the clip joint by joint) up to
+  0.05 m on a fumble's early get-up. `src/game/art/hand_floor.gd` is the last skeleton modifier; while
+  `LayToIdle` plays, a wrist under `HAND_FLOOR` (0.025 m, the clip's own planted palm at the
+  smallest scale) swings its whole arm up about the shoulder just far enough, so the elbow keeps
+  its bend and the body and feet don't move. Rejected: lifting the whole body as the prone dive
+  hold does (`_prone_lift`), which would float the feet and pelvis mid get-up; two-bone IK, more
+  than a few centimetres of correction needs; shorter blends, which only shrink the dip. Not
+  covered: the ragdoll's lying pose before the get-up (#487).
 - **A thrower faces the throw (#467).** The `throw` event carries the target; while the release plays (`_release_t`) `sync()` aims the body at it, turning at `TURN_K_THROW` (45, about 0.07 s) instead of `TURN_K`, so a QB rolling out throws upfield instead of facing the way he ran (144° off before). The throw clip blends in over 0.1 s (0.05 s jumped the hands). `tests/visual/throw_facing_test.gd` (capture `throw-facing`).
 - **Bodies turn, they don't snap; a standing body holds still (#423, #422).** The sim turns an athlete at once. Each tick `place()` moves the drawn facing `1 - exp(-TURN_K * DT)` (`TURN_K` 16) of the way to the sim's, so a 180° cut turns over about 0.2 s (an all-AI match had about 450 single-frame turns over 34°, 150 over 90°). A teleport (new play, replay seek) still snaps. Standing, `sync()` keeps aiming at the last wanted facing (`_want_yaw`): it used to read back the drawn rotation, which `interpolate()` had itself blended from the two targets, so a stopped player flipped between two facings every frame for as long as he stood (0.64 rad per frame in `facing_test`). `_process`'s own velocity turn now runs only for replays (no recorded facing, #209) and the jog back after a fall, where `interpolate()` doesn't set the facing. Tests: `tests/test_render_perf.gd` (a stop mid-turn settles and finishes the turn; a reversal turns at most 45° per tick and faces the new way within 20 ticks; a teleport snaps), `tests/visual/facing_test.gd` (captures `facing-mid-turn`, `facing-standing`; red on the old code with 180° in one frame and 0.64 rad per frame standing).
 - **Presentation never owns rules.** Views mirror sim state and are interpolated per render frame, so the sim stays deterministic and testable headless.
@@ -197,6 +209,7 @@ lobby, match intro and game overview are #235, and on the jumbotron #135.
 - `src/game/art/stumble_pose.gd`: the stumble lean and catch-step after it (#389, #390; tests `tests/test_stumble_pose.gd`, `tests/visual/stumble_test.gd`)
 - `src/game/art/stumble_ragdoll.gd`: the loose upper body while stumbling, high quality (#390; `tests/visual/stumble_ragdoll_test.gd`: `stumble-ragdoll-peak`, `stumble-ragdoll-settled`)
 - `src/game/art/ragdoll_rig.gd`: physical bones and joints, shared by `tackle_fall.gd` and `stumble_ragdoll.gd`
+- `src/game/art/hand_floor.gd`: keeps the wrists out of the turf through the `LayToIdle` get-up (#457; `tests/visual/layto_idle_hands_test.gd` reads both wrists every get-up frame of a knockdown, a tackle and a fumble and wants them at least 0.02 m up; main had -0.086 m and -0.05 m. Captures `layto-idle-hands-knockdown`, `-dead`, `-fumble`)
 - `src/game/art/football.gd`, `football.gdshader`: the football mesh and its seams, laces and stripes (#159)
 - `src/game/art/`: stadium, field, materials, shaders, quality presets
 - `src/game/render_cache.gd`: shared low-poly meshes and materials (lint forbids default-tessellation meshes)

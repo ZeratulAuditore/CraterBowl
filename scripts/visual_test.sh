@@ -1,10 +1,31 @@
 #!/usr/bin/env bash
 # Run each rendered integration test with isolated saves and output.
+#   ./scripts/visual_test.sh                      # every tests/visual/*_test.gd (what CI runs)
+#   ./scripts/visual_test.sh kick_meter scorebug  # just these cases, in this order (#290)
+# A case may be named kick_meter, kick_meter_test or tests/visual/kick_meter_test.gd.
 set -euo pipefail
 # VISUAL_OUTPUT=/abs/dir keeps the captures. VISUAL_CASE_TIMEOUT=N (seconds, default 180) is the
 # per-case budget: camera_framing_test alone took ~132 s on llvmpipe at load 12-15 (#281).
 cd "$(dirname "$0")/.."
 GODOT="${GODOT:-godot}"
+# Resolve every requested case before anything runs, so a typo fails instead of passing on zero cases.
+tests=()
+unknown=()
+for arg in "$@"; do
+  name="$(basename "$arg" .gd)"
+  name="${name%_test}"
+  if [ -f "tests/visual/${name}_test.gd" ]; then
+    tests+=("tests/visual/${name}_test.gd")
+  else
+    unknown+=("$arg")
+  fi
+done
+if [ "${#unknown[@]}" -ne 0 ]; then
+  echo "VISUAL FAIL: unknown case(s): ${unknown[*]}. Nothing was run. Cases:" >&2
+  for test in tests/visual/*_test.gd; do echo "  $(basename "$test" _test.gd)" >&2; done
+  exit 2
+fi
+[ "$#" -ne 0 ] || tests=(tests/visual/*_test.gd)
 command -v xvfb-run >/dev/null || { echo "Install Xvfb and xauth to run visual tests." >&2; exit 2; }
 output="$(realpath -m "${VISUAL_OUTPUT:-$(mktemp -d)}")"
 mkdir -p "$output"
@@ -23,7 +44,7 @@ fresh_userdata() {
 fresh_userdata import
 timeout 180 "$GODOT" --headless --path . --import
 
-for test in tests/visual/*_test.gd; do
+for test in "${tests[@]}"; do
   name="$(basename "$test" .gd)"
   export VISUAL_CASE_OUTPUT="$(mktemp -d "$output/$name.XXXXXX")"
   fresh_userdata "$name"

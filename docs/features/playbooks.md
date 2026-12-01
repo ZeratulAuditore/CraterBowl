@@ -85,6 +85,23 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
 - Flip play mirrors drawn routes point by point and swaps left/right block jobs; library routes swap sides as
   before. A receiver's route dropdown still overrides his route with a library route.
 
+### Practice (#544)
+- **PLAYBOOKS → PRACTICE** practices the offense playbook open in the editor (a defense one practices the
+  default plays at its size; none, at 7v7) in an offline session: a full roster of its size, you at QB, a bot
+  defense making its normal calls (`DefensivePlaybook.suggest()`). CLI: `-- --practice=plays --size=N --book=ID`.
+- **The line:** while the play-call menu is up, a bar at the top left (LINE OF SCRIMMAGE, -10 / -1 / +1 / +10,
+  "OWN 30" / "MIDFIELD" / "OPP 20") moves the ball, own 1 to opponent 1. A session starts on the own 30.
+- **Every rep resets** to the chosen line `NEXT_PLAY_DELAY` (2 s) after the whistle (Enter skips the wait), whatever
+  ended it: 1st and 10, no clock, score, downs or flags carried over, and the play-call menu opens again.
+  The rep lines up on the play called (the one just run or picked since; its current version, found by name),
+  else the playbook's first play, so Space re-runs it. **Repeat last** still works.
+- **EDIT PLAYBOOK** (on the bar) opens the editor on the practiced playbook and the called play over the paused
+  field (practicing Default makes a new offense playbook of that size first, as **NEW OFFENSE** does). Edits save
+  as in the menu.
+  **BACK TO PRACTICE** (or Esc) reloads it and lines the rep up again on the same line, so the edited play is in the
+  menu at once; an offense playbook of this size left open in the editor becomes the one practiced.
+- No "no defense" toggle yet (owner question on #544; default: the bot defense is on).
+
 ### What custom jobs do on the field
 - **Drawn routes:** bot receivers run the points in order, then keep the last direction (a route that ends
   coming back settles, like CURL). The bot QB reads and leads them like any route.
@@ -93,9 +110,10 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
   that side, never one across the formation.
 - **Pulls:** the lineman steps back, runs behind the line to the hole (the called lane on a run toward his pull
   side, else 6 yd over), turns up into it (`Playbook.pull_points`), then lead-blocks the nearest defender.
-- **Pitch:** the QB (G, or the bot QB as soon as he has the ball) tosses it to the back within `PITCH_REACH`
+- **Pitch:** the QB (G or H, or the bot QB as soon as he has the ball) tosses it to the back within `PITCH_REACH`
   (7 yd) if the back is level with or behind him: a pitch never goes forward. It flies like the snap for
-  `PITCH_TIME` (0.3 s), homing on the back, and counts as a handoff for stats. A bot back waits for it level with
+  `PITCH_TIME` (0.3 s), leading the back (at where he'll be when it lands, #556), and counts as a handoff for
+  stats. H also pitches on calls that aren't drawn pitches ([offense.md](offense.md#run-game)). A bot back waits for it level with
   the QB toward the lane, then runs the path. A handoff keeps `HANDOFF_REACH` (1.6 yd).
 - **Defense:** rush and QB spy (shadow the QB 6 yd off, attack when he runs or holds it 3.5 s) work for any
   player, DL included; zone players drop to the spot (deep from 14 yd past the line); man defenders trail the
@@ -150,6 +168,10 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
   and `tests/visual/dive_reach_test.gd` caught it on a receiver).
 - **The menu owns the mouse only while it is up**, rather than for the whole pre-snap: Q gives the QB his
   pre-snap look and aim back, and the snap closes the menu anyway.
+- **Practice is a drill kind (`plays`), not a match option**, so it inherits everything a practice skips (clock, toss,
+  huddles, replays, leaderboard, XP). A rep re-runs `Match.start` on the chosen line instead of `Match.next_play`, so no
+  scoring or down logic needs a practice exception. The editor pauses the tree instead of blocking keys one by one:
+  the play name field takes letters the match would read as moves.
 
 ## Code and tests
 - `src/sim/playbook.gd` — the data model, validation, formations (`resolve`, `spots_of`), defaults as data, pull geometry.
@@ -165,14 +187,18 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
 - `src/ui/playbook_editor.gd` — the editor, formation mode. `src/ui/playbook_pickers.gd` — the pre-match pickers.
   `src/ui/playbook_store.gd` — save/load and picks. `src/ui/play_diagram.gd` — the chalkboard drawing.
 - `src/game/play_call_menu.gd` — the in-match menu and formation picker. `src/game/components/playbook_caller.gd` —
-  picked playbooks in a match, the first-play call, receiving custom calls online. `src/game/components/route_art.gd`
+  picked playbooks in a match, the first-play call, receiving custom calls online. `src/game/components/play_practice.gd`
+  — practice: the line bar, reps (`respot`), the in-game editor. `src/game/components/route_art.gd`
   — pulls, pitch, spy art, routes drawn from the line during the huddle. `src/game/main.gd picking_play()` — the mouse.
 - Tests: `tests/test_playbook.gd` (validation, formations, sim, AI, wire, storage), `tests/test_huddle.gd`,
   `tests/flow/segments/playbook_call.gd` (real keys: the first-play call, RUN tab, a card, Space, G pitches),
   `tests/flow/segments/huddle_play_call.gd` (the huddle, the mouse on the menu, a card breaks it, Q, Space),
+  `tests/flow/segments/practice_plays.gd` (PLAYBOOKS → PRACTICE, the line bar, a rep and its reset, edit, save, re-run),
   `tests/visual/play_call_menu_test.gd` (`play-menu-*`), `tests/visual/playbook_editor_test.gd` (`playbook-editor-*`,
-  `bots-playbook-pickers`), `tests/visual/huddle_test.gd` (`huddle-play-call`, `huddle-break`, `huddle-lined-up`,
+  `bots-playbook-pickers`), `tests/visual/practice_plays_test.gd` (`playbooks-practice-button`, `practice-plays-hud`, `practice-plays-editor`),
+  `tests/visual/huddle_test.gd` (`huddle-play-call`, `huddle-break`, `huddle-lined-up`,
   `huddle-defense-picking`).
 
 ## Open issues
 - #10 C09 Offense depth: formations, audibles, hot routes, pre-snap motion
+- #555 Playbook editor: handoff side, end arounds to a WR, pre-snap motion and a snap cue
