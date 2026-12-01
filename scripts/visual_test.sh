@@ -30,6 +30,8 @@ command -v xvfb-run >/dev/null || { echo "Install Xvfb and xauth to run visual t
 output="$(realpath -m "${VISUAL_OUTPUT:-$(mktemp -d)}")"
 mkdir -p "$output"
 case_timeout="${VISUAL_CASE_TIMEOUT:-180}"
+# VISUAL_SHARD=k/n runs every n-th case from the k-th, so CI splits the suite over parallel jobs (#533).
+shard_n="${VISUAL_SHARD:-1/1}"; shard_k="${shard_n%/*}"; shard_n="${shard_n#*/}"
 # Fresh user:// per process: each case gets its own empty XDG_DATA_HOME (Godot's user:// lives
 # there) and XDG_CONFIG_HOME, so nothing one case saves (settings, profile, replays) can leak into
 # a later case, whatever the order (#236). XDG_CACHE_HOME stays shared: it only holds Mesa's
@@ -46,6 +48,7 @@ timeout 180 "$GODOT" --headless --path . --import
 
 for test in "${tests[@]}"; do
   name="$(basename "$test" .gd)"
+  i=$(( ${i:-0} + 1 )); [ $(( (i - 1) % shard_n + 1 )) -eq "$shard_k" ] || continue
   export VISUAL_CASE_OUTPUT="$(mktemp -d "$output/$name.XXXXXX")"
   fresh_userdata "$name"
   log="$VISUAL_CASE_OUTPUT/run.log"
