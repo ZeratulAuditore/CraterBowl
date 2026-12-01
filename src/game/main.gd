@@ -163,12 +163,14 @@ var fd_marker: MeshInstance3D
 ## state through `ctx` and get main's per-tick, per-frame, configure and event hooks.
 const GameContext := preload("res://src/game/game_context.gd")
 const RouteArt := preload("res://src/game/components/route_art.gd")
+const HotRoute := preload("res://src/game/components/hot_route.gd")
 const PlaybookCaller := preload("res://src/game/components/playbook_caller.gd")
 const Sfx := preload("res://src/game/components/sfx.gd")
 const PlayPractice := preload("res://src/game/components/play_practice.gd")
 var ctx = GameContext.new(self)
 var components: Array = []
 var route_art: RouteArt
+var hot_route: HotRoute   # #347: the QB's H/F hot route
 var playbooks: PlaybookCaller   # your custom playbooks in this match (the play-call menu reads them)
 var sfx: Sfx   # in-match sound cues (#543)
 var play_practice: PlayPractice   # playbook practice (#544): yard line, reps, in-place editor
@@ -252,6 +254,7 @@ func _ready() -> void:
 	if args.has("replay"):
 		open_replay(str(args["replay"]))
 	route_art = add_component(RouteArt.new())
+	hot_route = add_component(HotRoute.new())
 	playbooks = add_component(PlaybookCaller.new())
 	sfx = add_component(Sfx.new())
 	play_practice = add_component(PlayPractice.new())
@@ -735,7 +738,7 @@ func _on_match_event(n: String, data: Dictionary) -> void:
 		c.on_match_event(n, data)
 	if n in ["timeout", "clock_warning", "penalty"]:   # #253: penalty rulings reach the HUD and clients
 		_on_world_event(n, data)
-	if n in ["quarter", "halftime"]:
+	if n in ["quarter", "halftime", "overtime"]:
 		ai.reset_presnap()
 	if n == "final" and drill == null:
 		saved_replay = _save_replay()
@@ -1031,7 +1034,7 @@ func _queue_up(args: Dictionary) -> void:
 	var advertise := str(args.get("advertise", _local_ipv4()))
 	mm_client.host_match.connect(func(m):
 		_end_warmup(args)
-		ranked_match = m.get("mode", "") == "competitive"
+		ranked_match = Matchmaker.is_ranked(str(m.get("mode", "")))   # coop vs bots never ranks (#263)
 		pending_teams = m.get("teams", {}) if m.get("teams") is Dictionary else {}
 		pending_seats = m.get("seats", {}) if m.get("seats") is Dictionary else {}
 		var port := int(args.get("host-port", 25000 + randi() % 5000))
@@ -1576,10 +1579,13 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			do_action({"a": "toss", "c": "receive"} if series.state == Match.State.TOSS else {"a": "try", "n": 1})
 		KEY_2:
 			do_action({"a": "toss", "c": "kick"} if series.state == Match.State.TOSS else {"a": "try", "n": 2})
-		# Live play: Q/E spin, F dive, R dash. Before the snap: Q play picker, F cycle route.
+		# Live play: Q/E spin, F dive, R dash. Before the snap: Q play picker, F cycle route,
+		# and the QB's H picks a receiver for F to hot-route (#347).
 		KEY_F:
 			if world.phase == World.Phase.LIVE:
 				do_action({"a": "tackle"})      # dive: tackle on defense, dive for yards with the ball
+			elif not hot_route.next_route_action().is_empty():
+				do_action(hot_route.next_route_action())
 			elif world.route_of.has(my_id):
 				var j := (Routes.ROUTE_NAMES.find(world.route_of[my_id]) + 1) % Routes.ROUTE_NAMES.size()
 				do_action({"a": "route", "r": Routes.ROUTE_NAMES[j]})
@@ -1595,8 +1601,9 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			do_action({"a": "spin", "s": 1})
 		KEY_G:
 			do_action({"a": "handoff"})
-		KEY_H:
-			do_action({"a": "pitch"})
+		KEY_H:   # pre-snap QB on a pass play: pick the hot-route receiver (#347); live: pitch (#556)
+			if not hot_route.cycle_target():
+				do_action({"a": "pitch"})
 		KEY_C:
 			open_taunt_wheel()
 		KEY_T:
@@ -1825,7 +1832,7 @@ func stop_replay() -> void:
 func open_replay(path: String) -> bool:
 	var r := Replay.new()
 	if not r.load_file(path):
-		print("REPLAY load failed: %s" % path)
+		print("REPLAY load failed: %s: %s" % [path, r.load_error])
 		return false
 	configure(int(r.meta.get("size", 7)), "", str(r.meta.get("mode", "classic")))
 	replay = r

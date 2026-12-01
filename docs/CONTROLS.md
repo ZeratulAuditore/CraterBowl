@@ -7,7 +7,8 @@
 | Space | Snap (offense). Defense: **double-tap** to break stance (LB, CB, S). The offense can't move before the snap. | **Jump** (stamina; more when chained). Returner while a kick is in the air: fair catch |
 | **Q** | Open / close the play picker | **Spin left** |
 | **E** | | **Spin right** |
-| **F** | Cycle your route | **Dive**: tackle attempt on D; with the ball, dive for yards, down where you land (score if you cross the goal line) |
+| **H** | QB: pick a receiver to hot-route (left WR, right WR, RB, none) | |
+| **F** | Cycle your route. QB: change the picked receiver's route (hot route, #347) | **Dive**: tackle attempt on D; with the ball, dive for yards, down where you land (score if you cross the goal line) |
 | **R** | | **Dash** forward, only with a move charge (no charge: nothing happens) |
 | Hold RMB | | Block (shield) |
 | LMB / J | | Throw. Passer: **hold to charge distance, release to throw** |
