@@ -52,6 +52,7 @@ func _ready() -> void:
 	impact_dust = ImpactDust.new()
 	add_child(impact_dust)
 	ring = _ground_quad("PlayerRing", 2.2, "res://src/game/art/ring.gdshader")
+	main.add_component(preload("res://src/game/components/team_rings.gd").new())   # #503: every athlete
 	carrier_glow = _ground_quad("CarrierGlow", 1.8, "res://src/game/art/ring.gdshader")
 	(carrier_glow.material_override as ShaderMaterial).set_shader_parameter("color", Color(1.0, 0.8, 0.3, 0.7))
 	(carrier_glow.material_override as ShaderMaterial).set_shader_parameter("dashes", 0.0)
@@ -227,8 +228,8 @@ func on_event(n: String, d: Dictionary) -> void:
 			_pass_thrower = int(d.get("by", -1))
 			if _pass_thrower >= 0 and _pass_thrower < main.views.size():
 				main.views[_pass_thrower].throw_release(d.get("target"))
-		"kick":   # the kicker's leg swing (#424)
-			if int(d.get("by", -1)) in range(main.views.size()): main.views[int(d["by"])].kick_swing()
+		"kick":   # the kicker's leg swing (#424) and the ball leaving his foot (#469)
+			kick_art.on_kick(main, int(d.get("by", -1)), str(d.get("kind", "")))
 		"breakup":
 			impact_dust.spawn(_athlete_pos(int(d.get("by", -1))), 8, main.replay_active)
 		"handoff", "pitch":
@@ -353,7 +354,10 @@ func _update_ends(s, w) -> void:
 	var period: int = s.clock.period()
 	if period != _period:
 		if period > _period and not s.is_final() and main.drill == null:
-			overlay.show_banner("SWITCH ENDS", s.clock.label().get_slice(" ", 0), overlay.ACCENT, 2.4)
+			if s.clock.overtime():   # #16
+				overlay.show_banner("OVERTIME", "SUDDEN DEATH", overlay.ACCENT, 2.4)
+			else:
+				overlay.show_banner("SWITCH ENDS", s.clock.label().get_slice(" ", 0), overlay.ACCENT, 2.4)
 		_period = period
 
 ## Hand the ball view to the athlete carrying it (null: nobody), so its arm tucks it.

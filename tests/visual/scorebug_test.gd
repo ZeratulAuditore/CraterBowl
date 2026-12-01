@@ -34,8 +34,12 @@ func _run() -> void:
 
 	series.start_match(0, false)
 	series.choose_toss(series.toss_winner, "receive")   # #129: bots pick after the coin lands; skip ahead
+	# #331: the Q4 jump above fired a 2.4 s SWITCH ENDS banner that would outlive these few frames.
+	# A real new match starts long after it fades, so expire it rather than wait out wall time.
+	overlay.banner_t = 0.0
 	await _refresh()
 	check(overlay.down_l.text == "" and not overlay.field_strip.visible, "kickoffs: no KICKOFF chip (#131) and no line-to-gain strip")
+	check(not overlay.banner.visible and not overlay.banner_sub.visible, "kickoff capture has no stale SWITCH ENDS banner (#331)")
 	await capture("scorebug-kickoff")
 
 	series.start(1)
