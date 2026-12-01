@@ -116,6 +116,77 @@ and the pair's movement; the numbers live in `LinePlay` (`hold`, `drive`, `bar_b
 - No wire change: the client already has the play call (`pl`) and `kick_play` (`kp`) in the snapshot, so it derives
   the same mode.
 - Bots block the same way they did; they just get the mode's numbers. Bot reads (chop on runs) are #521.
+### Feedback: leverage bar and contact cue (#523)
+`src/game/components/line_hud.gd` (a main-scene component) draws world-space HUD over the line; the cue logic is
+`src/game/line_cues.gd`.
+- **Leverage bar**: a billboard pill over every engaged pair. Your own pair (you are the blocker or the rusher) gets
+  the full bar (1.5 yd wide, 2.75 yd up); every other pair gets a thin one. It fills from a centre notch toward whoever
+  leads the pair's `leverage`, in that side's team colour, and each end carries a dim cap in its team's colour.
+  **Your team's end is always on the right**, so "filling right" means your side is winning; a spectator sees the
+  blocker's end on the right. Shader `src/game/art/leverage_bar.gdshader`; uniforms are pushed only when the
+  (quantised) value or colours change.
+- **Contact cue**: a pop label over the pair (Teko, overshoot to 1.3x in 0.12 s, drifts up and fades over 0.9 s):
+  `WIN`, `TIE`, `BEAT` (a slip), `CHOP`, `FLIP`, `HURDLE`, `PANCAKE`, `SHED`. It takes the winner's team colour
+  (TIE is white). A hold timeout and the dead-ball release show nothing; a spin or dash out of a block shows `SHED`.
+- **Sound hook**: `main.line_hud.cue(text, at, mine, blocker_won)` fires once per cue. Nothing plays yet; audio
+  (#22) binds it and picks a sting per text (`mine` lets it play your own block louder).
+- **Online**: both the bar and the cue are read from synced state, never the host's `read` / `pancake` events, so a
+  joiner sees what the host sees. `LineCues.observe` compares each defender's `engaged_with`, `last_read`,
+  `burst_t`, `recover_t`, `leverage` and `move_t` with the last tick: a new partner is WIN/TIE (his `last_read`), a
+  partner lost with the bar at +1 and the rusher down is PANCAKE, at -1 (or mid spin/dash) SHED; a changed
+  `last_read`, or a fresh jump of the burst / knockdown timer with a partner holding the same read nearby, is
+  CHOP/FLIP/HURDLE/BEAT (so the same outcome twice in a row still cues). The first look after a configure or a
+  replay only records. `tests/test_line_hud.gd` runs every outcome on a host World and on a joiner World fed only
+  snapshots (every 2 ticks, as `main.SNAPSHOT_EVERY`) and asserts the same cues.
+- Hidden during replays and the lobby. Captures: `tests/visual/line_hud_test.gd` (`line-hud-bar`, `line-hud-cue`).
+- Training: the blocking station drills the read and the mirror with the outcome shown ([training.md](training.md)).
+
+### Playtest numbers (#523, scripted reps, 2026-11-29)
+No human playtest was possible for #523, so `tools/line_play_reps.gd` (`godot --headless --path . -s
+res://tools/line_play_reps.gd`) stands in: the "blocker" follows each juke a fixed delay later, standing in for
+reaction time plus latency. Constants are unchanged from the design.
+
+**Read mix** (all 81 height x side combinations, both sides random): DRIVE 30 SLIP, 15 TIE, 9 each of WIN, CHOP,
+FLIP, HURDLE; ANCHOR 39 SLIP, 18 FLIP, 15 TIE, 9 WIN. A blocker who always plays MID / middle against a random
+rusher: 5 SLIP, 3 FLIP, 1 TIE of 9. The rusher wins a blind read about 48% of the time (39 / 81) in DRIVE, so the
+read rewards the blocker who reads, not the one who waits.
+
+**Mirror delay sweep** (an engaged tie, the rusher flips sides every J s, the blocker mirrors D ms later):
+
+| Juke every | D 0-150 ms | D 200 ms | D 250-300 ms | D 400 ms |
+|---|---|---|---|---|
+| 0.3 s | pancake at 0.92-1.07 s (4/4 mirrored) | pancake 1.12 s | shed 1.12 s (0/4) | timeout, bar +0.15 (the delay lines up with the next juke) |
+| 0.4 s | pancake 1.27-1.37 s | timeout, bar +0.75 | timeout, bar -0.90 | timeout, bar -0.90 |
+| 0.5 s | timeout, bar +0.75 (3/3) | timeout, +0.75 | timeout, bar -0.35 | ends at 0.42 s (out of range) |
+
+- The window is a hard cliff at `MIRROR_WINDOW` (0.2 s): every mirror up to 200 ms lands, everything later misses.
+- A rusher juking every 0.5 s or slower can't be pancaked from a tie inside `BLOCK_HOLD` (3 x 0.25 = +0.75); he
+  only risks a pancake by juking faster, which is what he must do to shed. That is the intended trade.
+- Fixed blocker strategies vs 0.3 s jukes: standing square sheds at 1.18 s (0/4); holding one side ties out (2/3,
+  timeout); a blocker on his own 0.25 s rhythm happened to phase-lock and pancaked (4/4), so guessing a rhythm
+  can pay as well as reacting.
+- A blocker who stands still while the rusher jukes loses the pair by distance (`ENGAGE_DIST` + 0.12) before the
+  bar settles anything (0.42 s at 0.5 s jukes): the juke's lateral step drags the rusher out of range.
+
+**Blocking station** (12 reps per row, a Grab center protecting like the bot, scripted rusher from `blocking_coach.gd`;
+rerun 2026-11-30 after #520 landed: the station is pass pro, so ANCHOR mode, no chops, 1.8 s hold):
+level 1 square 3/12 clean (12 sheds); level 1 mirroring at 0 / 100 / 200 ms 12/12 clean, 12 pancakes, every juke
+mirrored. Levels 2-3 stay at 0-2/12 clean even with perfect mirrors: the second and third rushers beat the bot
+linemate or come free (#534). Without the scripted rusher a Grab center was clean 0-1/12 at every level, because a
+held block times out and `BLOCKER_BEATEN` keeps him from re-engaging.
+
+**Open tuning questions** (for a human playtest; see #535):
+- `MIRROR_WINDOW` at ~100 ms RTT. The window is judged on the host's tick. For a joiner blocker against a host
+  rusher the chain is roughly: snapshot wait (up to 33 ms at 30 Hz) + one-way trip (~50 ms) + `INTERP_DELAY`
+  (100 ms) + human choice reaction (~250 ms) + input trip back (~50 ms) = ~480 ms, more than twice the 0.2 s
+  window. Even offline, a visual left/right choice reaction (~250-350 ms) is past the 200 ms cliff in the sweep, so
+  pure reaction mirroring mostly misses and mirroring becomes anticipation of the rusher's rhythm. Options: widen
+  the window to ~0.35-0.45 s, judge it from the blocker's own view (lag compensation: compare against the juke as
+  the blocker saw it), or keep it as a guessing game and say so.
+- The 0.5 s-juke rusher who never risks a pancake (above), and the still blocker who loses the pair by distance.
+- The bars are world-space and shrink with distance; at the default follow camera the thin bars of far pairs are
+  a few pixels tall. Fine for "something is happening there", not for reading the value.
+
 ### Animations (#522)
 Each result has its own clip on both athletes (`src/game/line_pose.gd`, called from `player.gd`). Clips are
 Quaternius UAL ones already in the project, with procedural body tweaks on top; nothing waits on the retarget
@@ -204,9 +275,14 @@ pipeline (#388).
 - `src/sim/ai.gd` — `_respect_blocking_zone` (#253). `src/sim/ai_steer.gd` — `protect`, `approach_block`, `pursue`, `qb_pocket`.
 - `src/game/line_pose.gd` — the result clips (#522): `kind_of` from synced state, `play`, `apply_body`; `player.gd` calls in.
 - `src/game/main.gd` — Grab (right mouse / LT) and Low (C / LB) input, `World.HUMAN` flag on local and peer inputs, protection/run-block art.
-- Tests: `tests/test_blocking.gd`, `tests/test_live_controls.gd` (Grab, spin shed), `tests/test_line_play.gd` (contact read table + each outcome, leverage bar: pancake, shed, timeout, spin/dash; block modes: `block_mode` per call, the mode table, hold, push/give, drive, chop, bar drift), `tests/test_line_pose.gd` (each result's clip kind on both sides, joiner and replay copies, distinct clips), `tests/visual/line_play_clips_test.gd` (a capture per result), `tests/test_low_input.gd` (`low` on the wire), `tests/test_controls.gd` (keys, pad map), `tests/test_run_game.gd`
+- `src/game/components/line_hud.gd` (leverage bars, cue labels, `cue` signal), `src/game/line_cues.gd` (cues from synced state),
+  `src/game/art/leverage_bar.gdshader` (#523). `tools/line_play_reps.gd` — scripted tuning reps.
+- Tests: `tests/test_blocking.gd`, `tests/test_live_controls.gd` (Grab, spin shed), `tests/test_line_play.gd` (contact read table + each outcome, leverage bar: pancake, shed, timeout, spin/dash; block modes: `block_mode` per call, the mode table, hold, push/give, drive, chop, bar drift), `tests/test_line_pose.gd` (each result's clip kind on both sides, joiner and replay copies, distinct clips), `tests/visual/line_play_clips_test.gd` (a capture per result), `tests/test_low_input.gd` (`low` on the wire), `tests/test_controls.gd` (keys, pad map), `tests/test_line_hud.gd` (cues on host and joiner, bars),
+  `tests/visual/line_hud_test.gd` (bar and cue captures), `tests/test_run_game.gd`
   (run-block targets), `tests/test_training.gd` (blocking station), `tests/visual/peer_human_block_test.gd`
   (host flags a joined peer's lineman as human), `tests/test_penalties.gd` (bot linemen stay inside the blocking zone).
 
 ## Open issues
-- #15 Line Play 2.0 umbrella: #521 bot reads, #522 animations, #523 HUD, cue and training
+- #15 Line Play 2.0 umbrella: #521 bot reads, #522 animations
+- #535 `MIRROR_WINDOW` vs reaction time and latency (owner decision after a human playtest)
+- #534 blocking station levels 2-3 near-unwinnable for a Grab blocker
