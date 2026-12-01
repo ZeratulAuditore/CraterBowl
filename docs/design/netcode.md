@@ -78,8 +78,8 @@ Why not in the snapshot: a 7v7 pre-snap snapshot is 1392 of its 1400 bytes, and 
 At the final whistle, `awards` carries `{xp, ctx}` keyed by each recipient's athlete ID (#156).
 Each client reads its own assignment from `welcome` to select the award. Match stats behind the
 award use the player ID at the time of each event, so a new occupant earns their own totals.
-For mixed builds, the host also includes a display-name entry when the name is unique. Clients
-can read the name entry from an older host.
+Only athlete-ID keys travel (#257): the display-name aliases kept for mixed builds went once the
+`Protocol.VERSION` handshake refused older builds.
 
 The `summary` event carries `lines` (the name-keyed `name POS: …` summary), `potg`, `teams`
 and, since #200 (protocol v2), `mine`: `{athlete id: ["POS: …", …]}`, each occupied seat's own

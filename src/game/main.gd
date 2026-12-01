@@ -694,29 +694,13 @@ func _match_awards(ratings: Dictionary) -> Dictionary:
 			"rating": ratings.get(aid, 0.0), "mode": match_mode}
 	return {"xp": xp, "ctx": ctx}
 
-## Older clients read the award by name. Include aliases only for unique names.
-func _broadcast_match_awards(awards: Dictionary) -> void:
-	var athlete_by_name := {}
-	for aid in awards["xp"]:
-		var display_name := owner_name(aid)
-		athlete_by_name[display_name] = -1 if athlete_by_name.has(display_name) else aid
-	for display_name in athlete_by_name:
-		var aid: int = athlete_by_name[display_name]
-		if aid >= 0:
-			awards["xp"][display_name] = awards["xp"][aid]
-			awards["ctx"][display_name] = awards["ctx"][aid]
-	net.broadcast_event("awards", awards)
-
-## Every machine credits only its own player's local profile (XP + achievements).
+## Every machine credits only its own player's local profile (XP + achievements), keyed by athlete id.
 func _apply_award(xp: Dictionary, ctx: Dictionary = {}) -> void:
-	var me: Variant = my_id
-	if not xp.has(me):
-		me = player_name if is_client() else owner_name(my_id)
-	var amount = xp.get(me)
+	var amount = xp.get(my_id)
 	if not (amount is int and amount >= 0 and amount <= Cosmetics.MAX_MATCH_XP):
 		return
-	var context = ctx.get(me)
-	if ctx.has(me) and not Achievements.valid_match_context(context):
+	var context = ctx.get(my_id)
+	if ctx.has(my_id) and not Achievements.valid_match_context(context):
 		return
 	var total: int = amount
 	profile.games += 1
@@ -760,7 +744,7 @@ func _on_match_event(n: String, data: Dictionary) -> void:
 			var awards := _match_awards(ratings)
 			_apply_award(awards["xp"], awards["ctx"])
 			if is_server():
-				_broadcast_match_awards(awards)
+				net.broadcast_event("awards", awards)
 		summary_lines = stats.summary_lines()
 		print("MATCH SUMMARY:\n  " + "\n  ".join(summary_lines))
 		if replay_auto and not replay_viewer:   # the final whistle beats a highlight (V replays it in the reel)
