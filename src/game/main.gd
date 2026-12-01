@@ -254,7 +254,8 @@ func _ready() -> void:
 		series.clock.reset()
 	_setup_net()
 	if args.has("replay"):
-		open_replay(str(args["replay"]))
+		var why := open_replay(str(args["replay"]))
+		if why != "": _launch_failed.call_deferred(why)   # #501: not a live match instead
 	route_art = add_component(RouteArt.new())
 	line_hud = add_component(LineHud.new())
 	hot_route = add_component(HotRoute.new())
@@ -910,7 +911,7 @@ func _host_game(port: int, opts: Dictionary) -> String:
 	if err != OK:   # #299: no lobby and no invite code for a port we don't hold
 		net.queue_free()
 		net = null
-		_host_failed.call_deferred(port)
+		_launch_failed.call_deferred(HOST_BIND_FAILED_STATUS % port)
 		return ""
 	if opts.get("no_lobby", false):
 		return ""
@@ -976,12 +977,12 @@ const HOST_UNREACHABLE_STATUS := "Couldn't reach the host"
 const MATCHMAKER_UNREACHABLE_STATUS := "Couldn't reach the matchmaker"
 const HOST_BIND_FAILED_STATUS := "Couldn't host on port %d. Is another game using it?"
 
-## #299: hosting couldn't bind its UDP port (another process holds it). A menu launch goes
-## back to the menu saying so; a CLI/headless host exits non-zero.
-func _host_failed(port: int) -> void:
+## A launch that can't start: hosting couldn't bind its UDP port (#299), or the replay file won't
+## load (#501). A menu launch goes back to the menu saying why; a CLI/headless run exits non-zero.
+func _launch_failed(status: String) -> void:
 	var launch := get_node_or_null("/root/Launch")
 	if launch != null and launch.from_menu:
-		_show_connection_failure(HOST_BIND_FAILED_STATUS % port)
+		_show_connection_failure(status)
 	else:
 		get_tree().quit(1)
 
@@ -1818,19 +1819,19 @@ func stop_replay() -> void:
 	replay.reel = []
 	replay.paused = false
 
-## Standalone viewer for a saved replay file.
-func open_replay(path: String) -> bool:
+## Standalone viewer for a saved replay file. "" once it's open, else why not (Replay.load_error).
+func open_replay(path: String) -> String:
 	var r := Replay.new()
 	if not r.load_file(path):
 		print("REPLAY load failed: %s: %s" % [path, r.load_error])
-		return false
+		return r.load_error
 	configure(int(r.meta.get("size", 7)), "", str(r.meta.get("mode", "classic")))
 	replay = r
 	replay.time = 0.0
 	replay_viewer = true
 	replay_active = true
 	print("REPLAY opened %s: %d frames, %d plays" % [path, r.frames.size(), r.plays.size()])
-	return true
+	return ""
 
 func _save_replay() -> String:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(replay_dir))

@@ -117,8 +117,10 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 - A file stamped above `Replay.VERSION` came from a newer build and is refused (#382): `load_file` returns false, keeps
   what was loaded, and sets `load_error` ("This replay is from a newer version of Crater Bowl (replay v8, this build reads
   up to v7). Update the game to watch it."). Picking one in **Main menu → Replays** keeps you on the menu with that reason
-  in the status tab. `--replay=FILE` prints `REPLAY load failed: <path>: <reason>` (it then starts a normal match: #501).
-  The list doesn't show versions yet (#502).
+  in the status tab. The list doesn't show versions yet (#502).
+- A replay launch whose file won't load (newer build, not a replay, or gone) never starts a match instead (#501). A
+  menu launch, such as the post-game **Watch replay** button (which skips the Replays screen's check), goes back to the
+  menu with the reason in the status tab. `-- --replay=FILE` prints `REPLAY load failed: <path>: <reason>` and exits 1.
 
 ## Design decisions
 - Playback is view-only: views read interpolated replay frames, and the sim is never rewound, so replay can't desync a match.
@@ -170,6 +172,8 @@ post-game overview or the command line. Online skip votes, a free camera and cli
     the version check (newer refused with a reason, current / older / unstamped load, save stamps `VERSION`)
   - `tests/visual/replay_newer_version_test.gd`: picking a newer file in the Replays menu stays on the menu with the
     reason (capture `replay-newer-version-refused`)
+  - `tests/visual/replay_load_failed_test.gd`: Watch replay on a newer file, and a menu launch of a missing one, return
+    to the menu with the reason (capture `replay-load-failed-menu-status`); `tests/test_replay_launch.gd`: the CLI exits 1
   - `tests/test_stumble.gd` (stumble bits in recorded frames) and `tests/visual/stumble_test.gd` (`stumble-replay`: the
     lean from the V instant replay's flags alone)
   - `tests/visual/replay_poses_test.gd`: a staged block, catch and fair catch, recorded and replayed: captures
