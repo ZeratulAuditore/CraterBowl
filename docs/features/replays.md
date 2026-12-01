@@ -75,6 +75,8 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - 16 signalling a fair catch: the raised arm and the FAIR CATCH label (#198)
   - bits 5-6 the stumble tier and bits 7-12 its ticks left (`Replay.stumble_bits` / `stumble_of`): the stumble lean (#389).
     The view rebuilds the moment from any frame, so seeks, pauses and slow motion show it right without events.
+  - bits 13-16 the Line Play clip (`line_pose.gd` `Kind`: grab, chop, hurdle, flip, pancake, shed, and the losing
+    side of each; `Replay.line_kind_of`), so a replay shows the same result clips as live (#522; `line-play.md`).
 - Plays: a snap opens a play, and tackle, out of bounds, touchdown, incomplete or explosion closes it. So does a kick
   that nobody runs back (#565): "kick good from 37 yd" (a field goal or extra point), or "punt, fair catch" and the
   like for a touchback, out of bounds, downed or fair catch. These have 0 yards and are never highlights. Each play stores:
@@ -84,14 +86,15 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - yards (end spot minus LOS, clamped to the goal lines; the offense always attacks +y)
   - a summary, a highlight flag, and the clock/down context
   Label: `Play 7 (Q2 1:12, 3rd & 4 at OWN 30): TOUCHDOWN: pass for 31 yd`.
-- File: zstd-compressed Godot `store_var` of `{version: Replay.VERSION (5), meta: {size, mode}, plays, frames}`. Loading never decodes objects.
-  Version 3 only adds flag bits 4, 8 and 16 in the same float, version 4 the stumble bits, and version 5 the
-  ball bits in the phase value. The frame layout is unchanged. Older files load with those bits off (no push, reach,
-  signal or stumble; before version 5 nobody holds the ball, so it's drawn at its recorded spot). Version-1 files still load; their plays have no tags, so they have no highlights.
+- File: zstd-compressed Godot `store_var` of `{version: Replay.VERSION (6), meta: {size, mode}, plays, frames}`. Loading never decodes objects.
+  Version 3 only adds flag bits 4, 8 and 16 in the same float, version 4 the stumble bits, version 5 the ball bits
+  in the phase value and version 6 the Line Play clip bits. The frame layout is unchanged. Older files load with those
+  bits off (no push, reach, signal, stumble or line clip; before version 5 nobody holds the ball, so it's drawn at its
+  recorded spot). Version-1 files still load; their plays have no tags, so they have no highlights.
   A file with no `version` key counts as version 1 and loads.
 - A file stamped above `Replay.VERSION` came from a newer build and is refused (#382): `load_file` returns false, keeps
-  what was loaded, and sets `load_error` ("This replay is from a newer version of Crater Bowl (replay v6, this build reads
-  up to v5). Update the game to watch it."). Picking one in **Main menu → Replays** keeps you on the menu with that reason
+  what was loaded, and sets `load_error` ("This replay is from a newer version of Crater Bowl (replay v7, this build reads
+  up to v6). Update the game to watch it."). Picking one in **Main menu → Replays** keeps you on the menu with that reason
   in the status tab. `--replay=FILE` prints `REPLAY load failed: <path>: <reason>` (it then starts a normal match: #501).
   The list doesn't show versions yet (#502).
 
@@ -103,7 +106,7 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   fall in a replayed view. Playback uses the recorded animation flags (#376).
 - Plays are classified by the recorder from sim events, so the sim needs no replay-specific code and saved files carry their highlights.
   Joining clients use the host's snap and ruling events to bracket their locally interpolated frames.
-- The push and catch bits are view rules evaluated on the sim (`player.gd` `replay_bits`). Push: engaged and slower than
+- The push, catch and line-clip bits are view rules evaluated on the sim (`player.gd` `replay_bits`, `line_pose.gd` `kind_of`). Push: engaged and slower than
   `PUSH_MAX_SPEED`, by the athlete's sim speed, so the replay's playback rate (half speed, slow-mo) can't turn it on or off.
   Catch: the live view's catch window (`watches_ball`, near where the ball comes down, the last `CATCH_LEAD` s of flight)
   without its camera gate. `main.gd` computes them on frame ticks only (`replay.frame_due()`) and passes them to
@@ -119,7 +122,7 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 - Newer replay files are refused, not loaded with a warning (#382). Every version so far shares one frame layout, but a
   newer one may not, and a misread layout plays garbage with nothing to say why. Refusing is the one behaviour that can't
   mislead. Bump `Replay.VERSION` whenever the file layout or a field's meaning changes; additive flag bits that older
-  builds can safely ignore (v3, v4, v5) still bumped it, which means an older build now refuses those files too.
+  builds can safely ignore (v3, v4, v5, v6) still bumped it, which means an older build now refuses those files too.
 - Only highlights auto-replay. Replaying every play would train players to skip.
 - No director AI picking cuts per frame: it needs a lot of tuning and belongs with the free-cam theater (#36).
 - The replay overlay is its own CanvasLayer (`process_priority` 100, after the match overlay). It finds match-overlay
