@@ -77,7 +77,7 @@ has no move bit). `tests/visual/dash_test.gd` captures `dash-lean` mid-dash.
 - Online, the client doesn't predict the takeoff yet: your jump starts when the host's snapshot arrives, one round trip
   after the press (client prediction of moves is #45).
 - Bot defenders jump to contest a pass over their heads ([bots.md](bots.md), #435); bot offense doesn't jump.
-  Instant replays don't show the jump yet (#380).
+  Replays show the jump, and a carrier's ball rides it ([replays.md](replays.md), #380).
 - For code that blends into a jump (#361): `Athlete.is_jumping()`, `jump_progress()` (0 takeoff to 1 landing),
   `jump_height()` (yards) and `jump_t` (seconds left). The view plays the UAL `Jump_Start`, `Jump` (the looping tuck) and
   `Jump_Land` clips and lifts the body on its own display-rate clock.
