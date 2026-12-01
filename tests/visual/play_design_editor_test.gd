@@ -1,8 +1,8 @@
 extends "res://tests/visual/harness.gd"
 ## #555 in the playbook editor (main menu → PLAYBOOKS): an option run (the QB's path inside the
 ## pitch man's, a dashed pitch between them), then a jet sweep built with real clicks: WR L is
-## given the ball, the handoff is called to the QB's left, MOTION draws his motion across the
-## formation on the board and the snap cue is set to 3/4 of it.
+## given the ball (his path cleared) and his sweep drawn from scratch, the handoff is called to
+## the QB's left, MOTION draws his motion across the formation and the snap cue is set to 3/4.
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -38,7 +38,13 @@ func _run() -> void:
 	await _frames(2)
 	ed.job_row.get_node("CarrierButton").pressed.emit()
 	await _frames(2)
-	check(ed._play().get("carrier") == 1, "WR L is given the ball: an end around")
+	check(ed._play().get("carrier") == 1 and ed._play().run.is_empty(), "WR L is given the ball, his path cleared to draw from scratch")
+	for q in [Vector2(8, -1), Vector2(16, 4), Vector2(16, 14)]:   # sweep right after the handoff
+		_click_at(ed.board, ed.board.to_px(Vector2(ed.board.geo.width * 0.5, 0) + q))
+		await _frames(2)
+	var run_pts: PackedVector2Array = ed._play().run
+	check(run_pts.size() == 3 and run_pts[0].distance_to(Vector2(8, -1)) < 0.5 and run_pts[2].distance_to(Vector2(16, 14)) < 0.5,
+		"three clicks draw his path, nothing forced (%s)" % str(run_pts))
 	_pick(ed.side_select, 1)
 	await _frames(2)
 	check(ed._play().get("side") == "left", "the handoff meets the QB on his left")

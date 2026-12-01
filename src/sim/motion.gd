@@ -32,6 +32,12 @@ static func length(pts: Array) -> float:
 		total += pts[i - 1].distance_to(pts[i])
 	return total
 
+## Where the snap catches him, as an offset from his spot: the play motion `m`'s cue along its
+## path. His route starts there (route offsets are from it; editor and diagram, #555).
+static func cue_offset(m: Dictionary) -> Vector2:
+	var pts := [Vector2.ZERO] + Array(m["path"])
+	return point_at(pts, length(pts) * float(m["snap"]))
+
 ## Where the snap catches him: the play's cue along `pts`.
 static func cue_point(w, pts: Array) -> Vector2:
 	return point_at(pts, length(pts) * float(of(w)["snap"]))

@@ -24,18 +24,22 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
   Click a player to select him (he turns green and the row below the board shows his job).
 - **Offense, per play:** pass or run, and the formation.
   - **Receivers** (WR L, WR R, and the RB on a pass): pick a library route (GO, SLANT, OUT, IN, CURL, POST,
-    CORNER, FLAT, WHEEL), or click the board to draw one: each click adds a point (up to 6), right-click removes
+    CORNER, FLAT, WHEEL), or click the board to draw one: each click adds a point (up to 10), right-click removes
     the last. Clicking on a library route turns it into points you can extend. **Clear** leaves him without a route
     (he runs straight downfield).
   - **The carrier on a run** (#555): the RB, or a WR given the ball (**GIVE HIM THE BALL**: an end around or
-    jet sweep). Click to draw his path (points from the middle of the line). Under the formation row pick the
+    jet sweep). Click to draw his path after the exchange, point by point, exactly where you click (up to 10;
+    right-click removes the last). **RESET PATH** clears it completely, and **GIVE HIM THE BALL** starts a WR with
+    none, so nothing is forced up the middle. With no path drawn he runs free: a bot carrier picks his own way, and
+    blocking aims at the line in front of where he lined up. Under the formation row pick the
     exchange: **Handoff**, **Pitch** or **Option**, and for a handoff where it meets the QB: **at QB** (straight at
     him), **QB's left** or **QB's right** (`MESH_SIDE`, 0.9 yd beside him).
   - **Motion** (#555, both kinds): select a receiver, toggle **MOTION**, and click the board to draw his pre-snap
-    motion (up to 6 points from his spot, never toward the line: any forward part is flattened onto it). One man in
+    motion (up to 10 points from his spot, never toward the line: any forward part is flattened onto it). One man in
     motion per play; drawing another receiver's replaces it, right-clicking every point away removes it. The
     **Snap** dropdown sets when the ball is snapped: when the motion ends, or at 3/4, 1/2 or 1/4 of it. The board
-    draws it dashed and starts his route or run where the snap catches him.
+    draws it dashed and starts his route or run where the snap catches him. His drawn route is measured from there
+    too, so each route point lands where you click, back across the formation included.
   - **C / LG / RG (5v5 and 7v7):** Pass protect, Drive block (the man over him), Drive left, Drive right,
     Pull left, Pull right.
 - **Defense, per player:** Rush, Man (on WR L, WR R or RB), Zone (click the board to place the spot) or QB spy.
@@ -130,7 +134,9 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
   engaged in a block) gets within `AI_OPTION_READ` (3.5 yd), else keeps it.
 - **Handoff side and carrier** (#555): the carrier (RB, or a WR on an end around) meets the QB at
   `World.mesh_point`: at him, or 0.9 yd to the called side. A bot QB on a side-called handoff hands off once the
-  carrier reaches that mesh, not as soon as he's in reach, so it happens on that side. Flip play mirrors the side
+  carrier reaches that mesh, not as soon as he's in reach, so it happens on that side. On a custom run a bot QB
+  waits for the carrier however long he takes (an end around from the far side), where a built-in run gives up
+  after `AI_HANDOFF_WINDOW` (1.5 s). Flip play mirrors the side
   and moves a WR carrier (and a WR in motion) to the other WR.
 - **Motion** (#555, `src/sim/motion.gd`): the first snap (Space, or the bot offense's snap) starts the motion
   instead of snapping. The man in motion jogs his path at `MOTION_SPEED` (6 yd/s) and the ball is snapped

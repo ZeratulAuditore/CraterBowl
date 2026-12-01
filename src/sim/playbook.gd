@@ -8,6 +8,7 @@ extends RefCounted
 ##   "run": RUN_PLAYS name | PackedVector2Array, "exchange": "handoff"|"pitch"|"option",
 ##   "carrier": receiver slot (3 = the RB, 1/2 = a WR: an end around), "side": "left"|"right"
 ##   (where a handoff meets the QB; absent = straight at him),          run: the carrier's path
+##   after the exchange ([] = none drawn: he runs free)
 ##   "motion": {"slot", "path": PackedVector2Array, "snap": 0.25..1}   both kinds, #555: one
 ##   receiver jogs `path` (offsets from his spot, never toward the line) before the snap, which
 ##   comes when he has run `snap` of it
@@ -31,7 +32,7 @@ const MAX_FORMATIONS := 8
 const SPOT_DEPTH := Vector2(0.6, 20.0)   # how far off the ball a custom spot may be
 const SIZES := [3, 5, 7]
 const MAX_PLAYS := 16
-const MAX_POINTS := 6
+const MAX_POINTS := 10
 const MAX_NAME := 18
 const COORD_LIMIT := 40.0
 const OFF_LABELS := ["QB", "WR L", "WR R", "RB", "C", "LG", "RG"]
@@ -83,7 +84,7 @@ static func sanitize_play(d, side: String) -> Dictionary:
 	if kind == "run":
 		var run = d.get("run")
 		out["run"] = run if run is String and Routes.RUN_PLAYS.has(run) else _points(run)
-		if out["run"] == null or (out["run"] is PackedVector2Array and out["run"].is_empty()):
+		if out["run"] == null:   # an empty drawn path is fine (#555): he runs free from the exchange
 			return {}
 		var ex = d.get("exchange", "handoff")
 		out["exchange"] = ex if ex is String and ex in EXCHANGES else "handoff"

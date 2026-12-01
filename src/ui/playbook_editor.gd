@@ -423,13 +423,14 @@ func _job_controls(p: Dictionary) -> void:
 		hint.text = "Click the board to draw his motion (never toward the line); right-click removes the last point. " \
 			+ "Space sends him in motion; the ball is snapped on the snap cue."
 	elif p["kind"] == "run" and slot == Playbook.carrier(p):
-		W.button(job_row, "Reset path", func():
-			p["run"] = Playbook.blank_play("offense", "run")["run"]
-			_save())
+		W.button(job_row, "Reset path", func(): _put("run", PackedVector2Array())).name = "ResetPath"
 		_motion_toggle()
-		hint.text = "He carries it. Click the board to add points to his path; right-click removes the last one."
+		hint.text = "He carries it. Click the board to draw his path after the exchange, point by point; " \
+			+ "right-click removes the last one. RESET PATH clears it. No path: he runs free."
 	elif p["kind"] == "run" and Playbook.is_receiver_slot(slot):
-		W.button(job_row, "Give him the ball", func(): _put("carrier", slot)).name = "CarrierButton"
+		W.button(job_row, "Give him the ball", func():
+			p["run"] = PackedVector2Array()   # his own path, drawn from scratch
+			_put("carrier", slot)).name = "CarrierButton"
 		_motion_toggle()
 		hint.text = "On a run he blocks for the carrier. Give him the ball for an end around."
 	elif p["kind"] == "pass" and Playbook.is_receiver_slot(slot):

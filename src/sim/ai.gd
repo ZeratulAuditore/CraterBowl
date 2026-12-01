@@ -116,7 +116,7 @@ func think(world, human_ids: Array) -> Dictionary:
 	var c = world.carrier()
 	var run_call: bool = world.is_run_play() and not world.forward_pass_thrown
 	var qb = world.find_role(world.offense_team, Athlete.Role.QB) if run_call else null
-	var exchange: bool = qb != null and (c == null or c.id == qb.id) and (world.play_time <= T.AI_HANDOFF_WINDOW or world.is_pitch())
+	var exchange: bool = qb != null and (c == null or c.id == qb.id) and (world.play_time <= T.AI_HANDOFF_WINDOW or not world.custom_play.is_empty())
 	var carrier = world.run_carrier() if run_call else null   # #555: the RB, or a WR on an end around
 	if exchange and c != null and not human_ids.has(qb.id) and RunAI.exchange(world, qb):
 		c = world.carrier()
@@ -146,7 +146,7 @@ func think(world, human_ids: Array) -> Dictionary:
 			continue
 		if c != null and a.id == c.id:
 			if pass_phase:
-				if not exchange or world.play_time > T.AI_HANDOFF_WINDOW:   # a pitch QB with no toss in reach: pass
+				if not exchange or (world.is_pitch() and world.play_time > T.AI_HANDOFF_WINDOW):   # no toss in reach: pass
 					_qb_decide(world, a)
 					out[a.id] = Steer.qb_pocket(world, a)
 			else:
@@ -159,7 +159,7 @@ func think(world, human_ids: Array) -> Dictionary:
 			continue
 		if custom_line and offense_enabled and a.team == world.offense_team and (c == null or c.team == a.team) \
 				and (a.role == Athlete.Role.C or a.role == Athlete.Role.OL):
-			var lane: Vector2 = world.run_path()[0] if run_call else (c.position if c != null else a.position)
+			var lane: Vector2 = world.run_lane() if run_call else (c.position if c != null else a.position)
 			if world.route_paths.has(a.id):   # pulling (custom block job)
 				out[a.id] = _pull(world, a, lane)
 				continue
@@ -173,7 +173,7 @@ func think(world, human_ids: Array) -> Dictionary:
 			if world.run_blocks.has(a.id):
 				var target = world.get_athlete(world.run_blocks[a.id])
 				if not target.is_grounded():
-					var lane: Vector2 = world.run_path()[0]
+					var lane: Vector2 = world.run_lane()
 					out[a.id] = Steer.approach_block(world, a, target, lane)
 					continue
 		if c != null and a.team != c.team:

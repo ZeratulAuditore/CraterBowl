@@ -172,6 +172,68 @@ func test_a_qb_past_the_line_can_still_pitch_back() -> void:
 	back.position = far
 	assert_true(w.pitch(qb.id))
 
+## Owner feedback on #581: the carrier's path must be fully his own (reset to nothing, drawn
+## from scratch, no forced lane up the middle), and a motioned receiver's route must go where
+## it is clicked, back across the field included.
+func test_the_carrier_path_resets_to_nothing_and_is_drawn_from_scratch() -> void:
+	var p := Playbook.sanitize_play(_jet_sweep(), "offense")
+	p["run"] = PackedVector2Array()   # RESET PATH / GIVE HIM THE BALL
+	var kept := Playbook.sanitize_play(p, "offense")
+	assert_true(not kept.is_empty() and kept.run.is_empty(), "an empty path saves: he runs free")
+	for at in [Vector2(-12, 1), Vector2(-20, 4), Vector2(-20, 15)]:
+		PlayPaths.click(p, 1, at, true, Vector2(-18, -1), 53.3, 25.0, false)
+	assert_eq(p.run, PackedVector2Array([Vector2(-12, 1), Vector2(-20, 4), Vector2(-20, 15)]), "exactly the clicks, nothing forced")
+	for i in 3:
+		PlayPaths.click(p, 1, Vector2.ZERO, false, Vector2(-18, -1), 53.3, 25.0, false)
+	assert_true(p.run.is_empty(), "right-click removes every point")
+	for i in Playbook.MAX_POINTS + 2:
+		PlayPaths.click(p, 1, Vector2(i, i), true, Vector2(-18, -1), 53.3, 25.0, false)
+	assert_eq(p.run.size(), Playbook.MAX_POINTS, "up to %d points" % Playbook.MAX_POINTS)
+
+func test_a_carrier_with_no_path_runs_free_and_a_drawn_end_around_goes_wide() -> void:
+	for drawn in [false, true]:
+		var w := _match().world
+		var bots := AI.new()
+		bots.defense_enabled = false
+		var wr := w.athlete_at_slot(0, 1)
+		var play := {"name": "Reverse", "kind": "run", "formation": 0, "exchange": "handoff", "carrier": 1,
+			"run": PackedVector2Array([Vector2(-6, -1), Vector2(-20, 2), Vector2(-20, 14)]) if drawn else PackedVector2Array()}
+		assert_true(w.call_custom_play(play), "calls with %s path" % ("a" if drawn else "no"))
+		var cx := w.field.width * 0.5
+		assert_near(w.run_lane().x, (cx - 6.0) if drawn else w.spot(wr).x, 0.01, "blocking aims at his lane")
+		w.snap()
+		var widest := 0.0
+		var got := false
+		for i in 240:
+			w.step(bots.think(w, []), DT)
+			got = got or w.carrier() == wr
+			if w.carrier() == wr:
+				widest = maxf(widest, cx - wr.position.x)
+		assert_true(got, "the WR gets the ball (%s path)" % ("drawn" if drawn else "no"))
+		assert_true(not w.route_paths.has(wr.id) if not drawn else w.route_paths.has(wr.id), "a path only when one is drawn")
+		if drawn:
+			assert_true(widest > 15.0, "he runs his drawn end around wide, not up the middle (%.1f yd out)" % widest)
+
+func test_a_motion_mans_route_goes_where_it_is_clicked() -> void:
+	var p := Playbook.sanitize_play(_motion_pass(1.0), "offense")   # WR L motions 10 yd right, snap at the end
+	p["routes"].erase(1)
+	var spot := Vector2(-18, -1)
+	PlayPaths.click(p, 1, spot + Vector2(10, 6), true, spot, 53.3, 25.0, false)
+	PlayPaths.click(p, 1, spot + Vector2(-4, 12), true, spot, 53.3, 25.0, false)   # back across, past his spot
+	assert_eq(p.routes[1], PackedVector2Array([Vector2(0, 6), Vector2(-14, 12)]), "offsets from where the snap catches him")
+	var w := _match().world
+	var geo := PlayDiagram.geometry(w, p, "offense")
+	var route: Array = geo.lines.filter(func(l): return l.slot == 1 and not l.get("dash", false))
+	var wr_at: Vector2 = geo.dots.filter(func(d): return d.mine and d.slot == 1)[0].p
+	assert_true(route[0].pts[-1].distance_to(wr_at + Vector2(-4, 12)) < 0.01, "the board draws it where it was clicked")
+	assert_true(w.call_custom_play(p))
+	var wr := w.athlete_at_slot(0, 1)
+	var from := wr.position
+	w.snap()
+	while w.phase == World.Phase.PRESNAP:
+		w.step({}, DT)
+	assert_true(w.route_paths[wr.id][-1].distance_to(from + Vector2(-4, 12)) < 0.3, "and he runs it there")
+
 func test_editor_clicks_draw_motion_and_the_carrier_path() -> void:
 	var p := Playbook.sanitize_play(_option(), "offense")
 	var start := Vector2(-18, -1)

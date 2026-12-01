@@ -75,7 +75,7 @@ static func geometry(world, play: Dictionary, side: String) -> Dictionary:
 			for q in motion["path"]:
 				mpts.append(at[mover.id] + q)
 			out["lines"].append({"pts": mpts, "c": MOTION, "arrow": false, "dash": true, "slot": motion["slot"]})
-			from[mover.id] = Motion.point_at(mpts, Motion.length(mpts) * motion["snap"])
+			from[mover.id] = at[mover.id] + Motion.cue_offset(motion)
 		var k := 0
 		for slot in play.get("routes", {}):
 			var r = world.athlete_at_slot(off, slot)
@@ -102,7 +102,7 @@ static func geometry(world, play: Dictionary, side: String) -> Dictionary:
 			out["lines"].append({"pts": pts + run_pts, "c": RUN, "arrow": true, "slot": world.slot_of(back)})
 			if ex != "handoff":
 				out["lines"].append({"pts": [at[qb.id], from[back.id] + Vector2(0, 0.6)], "c": Color(RUN, 0.6), "arrow": false, "dash": true, "slot": -1})
-			if ex == "option":
+			if ex == "option" and not run_pts.is_empty():
 				var inside := -1.0 if run_pts[-1].x >= at[qb.id].x else 1.0
 				out["lines"].append({"pts": [at[qb.id]] + run_pts.map(func(q): return q + Vector2(inside * T.OPTION_WIDTH, 0.0)),
 					"c": Color(RUN, 0.55), "arrow": true, "slot": 0})
@@ -115,9 +115,9 @@ static func geometry(world, play: Dictionary, side: String) -> Dictionary:
 			if job.begins_with("pull"):
 				var side_x := -1.0 if job == "pull_left" else 1.0
 				var hole: float = p.x + side_x * 6.0
-				if play.get("kind") == "run":
-					var lane: Vector2 = Routes.run_path(play["run"], los, world.field.width, false)[0]
-					hole = lane.x if signf(lane.x - p.x) == side_x else hole
+				var rp: Array = Routes.run_path(play["run"], los, world.field.width, false) if play.get("kind") == "run" else []
+				if not rp.is_empty():
+					hole = rp[0].x if signf(rp[0].x - p.x) == side_x else hole
 				var pts := [p]
 				for q in Playbook.pull_points(p + Vector2(0, los), side_x, hole, los, world.field.width):
 					pts.append(q - Vector2(0, los))

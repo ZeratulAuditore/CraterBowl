@@ -510,8 +510,18 @@ func call_custom_play(def) -> bool:
 	emit_custom_call("o")
 	return true
 
+## The carrier's path after the exchange, field points ([] = a custom run with none drawn).
 func run_path() -> Array:
 	return Routes.run_path(custom_play.run if not custom_play.is_empty() else play_name, los_y, field.width, run_flipped)
+
+## Where the run hits the line (blocking and pulls aim at it): his path's first point, or with
+## no path drawn the line in front of where he lined up.
+func run_lane() -> Vector2:
+	var path := run_path()
+	if not path.is_empty():
+		return path[0]
+	var c := run_carrier()
+	return Vector2(spot(c).x if c else field.width * 0.5, los_y + 1.0)
 
 ## A lineman's custom blocking job (Playbook.BLOCKS), mirrored by Flip play. "" = built-in rules.
 func block_of(a: Athlete) -> String:
@@ -527,8 +537,8 @@ func block_of(a: Athlete) -> String:
 func pull_path(a: Athlete) -> Array:
 	var side := -1.0 if block_of(a) == "pull_left" else 1.0
 	var hole := spot(a).x + side * 6.0
-	if is_run_play() and signf(run_path()[0].x - spot(a).x) == side:
-		hole = run_path()[0].x
+	if is_run_play() and signf(run_lane().x - spot(a).x) == side:
+		hole = run_lane().x
 	return Playbook.pull_points(spot(a), side, hole, los_y, field.width)
 
 ## A toss exchange: a pitch call, or an option (the QB keeps it or pitches it, #555).
@@ -553,6 +563,8 @@ func mesh_point(qb: Athlete) -> Vector2:
 ## with the pitch man outside and behind him.
 func option_path() -> Array:
 	var path := run_path()
+	if path.is_empty():
+		path = [run_lane(), run_lane() + Vector2(0.0, 10.0)]
 	var qb := find_role(offense_team, Athlete.Role.QB)
 	var out := []
 	if qb == null:
@@ -566,7 +578,7 @@ func option_path() -> Array:
 ## plays, "drive" jobs block the defender over them (or to one side) and pass/pull jobs get none.
 func run_block_assignments() -> Dictionary:
 	var assignments := {}
-	var lane: Vector2 = run_path()[0] if is_run_play() else Vector2.ZERO
+	var lane: Vector2 = run_lane() if is_run_play() else Vector2.ZERO
 	for b in athletes:
 		if b.team != offense_team or b.role not in [Athlete.Role.C, Athlete.Role.OL]:
 			continue
@@ -933,7 +945,8 @@ func _prepare_assignments() -> void:
 	if is_run_play():
 		var back := run_carrier()
 		if back:
-			route_paths[back.id] = run_path()
+			if not run_path().is_empty():   # no path drawn: a bot carrier runs free (ai_steer run_ball)
+				route_paths[back.id] = run_path()
 			if custom_play.is_empty():
 				run_blocks = run_block_assignments()
 		if is_option():
