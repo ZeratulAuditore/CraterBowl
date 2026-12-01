@@ -7,6 +7,7 @@ const Athlete := preload("res://src/sim/athlete.gd")
 const Passing := preload("res://src/sim/passing.gd")
 const Routes := preload("res://src/sim/routes.gd")
 const World := preload("res://src/sim/world.gd")
+const BotDifficulty := preload("res://src/sim/bot_difficulty.gd")
 const Steer := preload("res://src/sim/ai_steer.gd")
 
 var defense_enabled := true
@@ -20,6 +21,14 @@ var snaps_on_clock := false
 var _calls := 0           # plays called so far: deterministic variety
 var _man := {}            # defender id -> receiver id (set at snap)
 var _man_ref = null
+## #264: one BotDifficulty profile per team (Normal = the pre-#264 behavior).
+var profiles := [BotDifficulty.profile("normal"), BotDifficulty.profile("normal")]
+
+## Set the bots' level for one team, or both (team -1). Unknown names read as Normal.
+func set_difficulty(level, team: int = -1) -> void:
+	for t in 2:
+		if team < 0 or team == t:
+			profiles[t] = BotDifficulty.profile(level)
 
 func reset_presnap() -> void:
 	_presnap_t = 0.0
@@ -133,7 +142,7 @@ func think(world, human_ids: Array) -> Dictionary:
 	var pre_kick: bool = c != null and c.team == world.offense_team and world.kick_play in ["punt", "fg"] and not world.kicked
 	if pre_kick:
 		return _kick_protect(world, human_ids, c)
-	var ball_chasers := _nearest_to(world, landing, 2) if in_air else []
+	var ball_chasers := _nearest_to(world, landing, [profiles[0]["chasers"], profiles[1]["chasers"]]) if in_air else []
 	for a in world.athletes:
 		if human_ids.has(a.id):
 			continue
@@ -187,7 +196,7 @@ func think(world, human_ids: Array) -> Dictionary:
 				var assignment: Dictionary = world.defense_assignment(a)
 				match assignment.get("kind", ""):
 					"rush": out[a.id] = Steer.pursue(world, a, c)
-					"zone": out[a.id] = Steer.arrive(a, assignment.target)
+					"zone": out[a.id] = Steer.arrive(a, BotDifficulty.zone_spot(profiles[a.team], world, assignment.target))
 					"spy": out[a.id] = Steer.spy(world, a, c)
 					_: out[a.id] = _cover(world, a, c)
 			else:
@@ -208,7 +217,7 @@ func think(world, human_ids: Array) -> Dictionary:
 				continue
 			# Play the receiver's hands, not the ball's landing spot.
 			var r = world.get_athlete(_man[a.id])
-			var to_r: Vector2 = r.position - r.velocity * T.AI_COVER_REACTION - a.position
+			var to_r: Vector2 = r.position - r.velocity * profiles[a.team]["cover_reaction"] - a.position
 			# Receiver knows where the ball is going; defender reacts (no sprint burst).
 			out[a.id] = {"dir": to_r.normalized() if to_r.length() > 0.3 else Vector2.ZERO, "sprint": false}
 			continue
@@ -262,7 +271,8 @@ func _cover(world, a, qb) -> Dictionary:
 		# a step behind along his path. Route breaks create separation; the defender
 		# stays out of the QB's throwing lane.
 		var heading: Vector2 = r.velocity.normalized() if r.velocity.length() > 0.5 else Vector2(0, 1)
-		var spot: Vector2 = r.position - r.velocity * T.AI_COVER_REACTION - heading * T.AI_COVER_TRAIL
+		var pf: Dictionary = profiles[a.team]
+		var spot: Vector2 = r.position - r.velocity * pf["cover_reaction"] - heading * pf["cover_trail"]
 		# Until the receiver gets past him, a defender lined up downfield holds level and
 		# slightly inside; "trailing" would mean walking through the receiver into the backfield.
 		if a.position.y > r.position.y and spot.y < r.position.y:
@@ -309,7 +319,7 @@ func _landing_point(world) -> Vector2:
 	return Vector2(b.position.x + b.velocity.x * t, b.position.y + b.velocity.y * t)
 
 ## Ids of the `per_side` athletes per team nearest to p (standing only).
-func _nearest_to(world, p: Vector2, per_side: int) -> Array:
+func _nearest_to(world, p: Vector2, per_side: Array) -> Array:
 	var out := []
 	for team in 2:
 		var cands := []
@@ -317,7 +327,7 @@ func _nearest_to(world, p: Vector2, per_side: int) -> Array:
 			if a.team == team and a.can_act() and (a.team != world.offense_team or world.is_eligible_receiver(a)) and a.id != world.last_thrower_id:
 				cands.append(a)
 		cands.sort_custom(func(x, y): return x.position.distance_to(p) < y.position.distance_to(p))
-		for i in mini(per_side, cands.size()):
+		for i in mini(per_side[team], cands.size()):
 			out.append(cands[i].id)
 	return out
 
@@ -354,7 +364,8 @@ func _qb_decide(world, qb) -> void:
 		if d.team != world.offense_team:
 			pressure = minf(pressure, d.position.distance_to(qb.position))
 	# Vary the read slightly per play (deterministic) so drives aren't carbon copies.
-	var read_time: float = T.AI_QB_THROW_TIME + fmod(world.los_y * 0.37 + world.athletes.size(), 1.0) - 0.4
+	var pf: Dictionary = profiles[qb.team]
+	var read_time: float = T.AI_QB_THROW_TIME + fmod(world.los_y * 0.37 + world.athletes.size(), 1.0) - 0.4 + pf["read_delay"]
 	if world.play_time < read_time and pressure > T.AI_QB_PRESSURE:
 		return
 	var best = null
@@ -377,12 +388,12 @@ func _qb_decide(world, qb) -> void:
 	if best == null:
 		return
 	# Wait for real separation unless pressured or out of time.
-	if best_sep < T.AI_QB_MIN_SEPARATION and pressure > T.AI_QB_PRESSURE and world.play_time < T.AI_QB_MAX_HOLD:
+	if best_sep < T.AI_QB_MIN_SEPARATION and pressure > T.AI_QB_PRESSURE and world.play_time < T.AI_QB_MAX_HOLD + pf["read_delay"]:
 		return
 	var from := Vector3(qb.position.x, qb.position.y, T.RELEASE_HEIGHT)
-	var tgt := _route_lead(world, from, best, T.AI_QB_PASS_POWER)
+	var tgt := _route_lead(world, from, best, pf["pass_power"]) + BotDifficulty.miss(pf, world.los_y, world.play_time)
 	tgt.x = clampf(tgt.x, 1.5, world.field.width - 1.5)   # never lead a receiver out of bounds
-	world.throw(qb.id, tgt, T.AI_QB_PASS_POWER, false, false)
+	world.throw(qb.id, tgt, pf["pass_power"], false, false)
 
 ## Where receiver r will be after t seconds if he keeps running his route at run speed.
 func predict_on_route(world, r, t: float) -> Vector2:
