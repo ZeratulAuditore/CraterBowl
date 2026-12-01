@@ -163,6 +163,7 @@ var fd_marker: MeshInstance3D
 ## state through `ctx` and get main's per-tick, per-frame, configure and event hooks.
 const GameContext := preload("res://src/game/game_context.gd")
 const RouteArt := preload("res://src/game/components/route_art.gd")
+const LineHud := preload("res://src/game/components/line_hud.gd")
 const HotRoute := preload("res://src/game/components/hot_route.gd")
 const PlaybookCaller := preload("res://src/game/components/playbook_caller.gd")
 const Sfx := preload("res://src/game/components/sfx.gd")
@@ -170,6 +171,7 @@ const PlayPractice := preload("res://src/game/components/play_practice.gd")
 var ctx = GameContext.new(self)
 var components: Array = []
 var route_art: RouteArt
+var line_hud: LineHud   # leverage bars + contact cues (#523); audio binds line_hud.cue
 var hot_route: HotRoute   # #347: the QB's H/F hot route
 var playbooks: PlaybookCaller   # your custom playbooks in this match (the play-call menu reads them)
 var sfx: Sfx   # in-match sound cues (#543)
@@ -254,6 +256,7 @@ func _ready() -> void:
 	if args.has("replay"):
 		open_replay(str(args["replay"]))
 	route_art = add_component(RouteArt.new())
+	line_hud = add_component(LineHud.new())
 	hot_route = add_component(HotRoute.new())
 	playbooks = add_component(PlaybookCaller.new())
 	sfx = add_component(Sfx.new())
