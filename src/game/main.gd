@@ -1550,7 +1550,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	var launch := get_node_or_null("/root/Launch")
 	if launch != null and launch.menu_open():
 		return
-	if e is InputEventKey and not e.pressed and e.keycode == KEY_C and taunt_wheel.open:
+	if e is InputEventKey and not e.pressed and e.keycode == KEY_X and taunt_wheel.open:
 		taunt(taunt_wheel.release())   # #139: release performs the highlighted taunt
 		return
 	if not (e is InputEventKey and e.pressed and not e.echo):
@@ -1604,8 +1604,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		KEY_H:   # pre-snap QB on a pass play: pick the hot-route receiver (#347); live: pitch (#556)
 			if not hot_route.cycle_target():
 				do_action({"a": "pitch"})
-		KEY_C:
-			open_taunt_wheel()
+		KEY_X:
+			open_taunt_wheel()   # C is Low (#517), read as a held key in _physics_process
 		KEY_T:
 			if drill == null:
 				do_action({"a": "timeout"})
@@ -1633,7 +1633,10 @@ func _physics_process(delta: float) -> void:
 	var my_input := {
 		"dir": Vector2.ZERO if local_input_blocked else read_input(),
 		"sprint": not local_input_blocked and (sprint_override if sprint_override != null else Input.is_key_pressed(KEY_SHIFT)),
-		"block": not local_input_blocked and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT),
+		# Grab (sim key `block`, #517): right mouse, or LT through Launch's pad layer.
+		"block": not local_input_blocked and (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+			or Input.is_key_pressed(Controls.PAD_ONLY_KEYS["grab"])),
+		"low": not local_input_blocked and Input.is_key_pressed(KEY_C),
 		World.HUMAN: true,
 	}
 	if in_lobby():
@@ -1655,7 +1658,7 @@ func _physics_process(delta: float) -> void:
 	if is_client():
 		# Predict own athlete now; server stays authoritative and reconciles via acks.
 		var seq := predictor.record(my_input["dir"], my_input["sprint"], delta, my_input["block"])
-		net.send_input(my_input["dir"], my_input["sprint"], seq, my_input["block"])
+		net.send_input(my_input["dir"], my_input["sprint"], seq, my_input["block"], my_input["low"])
 		var me = world.get_athlete(my_id)
 		if me and net.my_athlete >= 0:
 			world.predict_step(me, my_input["dir"], my_input["sprint"], delta, my_input["block"])
