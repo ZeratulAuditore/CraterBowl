@@ -45,7 +45,10 @@ A timeout prints the last 20 lines of `.flow-output.log` and its own failure mes
 Set `GAME_FLOW_TIMEOUT` in seconds to exercise the timeout path.
 
 **User data is isolated.** `check.sh` points `XDG_DATA_HOME` at a fresh temp dir, so `user://`
-for every test process is throwaway. Tests can't touch the player's saves or settings, and the user
+for every test process is throwaway. Windows Godot ignores XDG and reads `%APPDATA%`, so under Git
+Bash `check.sh` and `perf.sh` point `APPDATA` at the same dir, and `smoke.sh` guards
+`$APPDATA/crater-bowl` (#580, #497). `test_harness.gd` fails if an isolated run's `user://` is
+anywhere else. Tests can't touch the player's saves or settings, and the user
 (or another session) changing settings mid-run can't fail the guard. Running `smoke.sh` alone still
 uses the real dir plus its before/after guard, so prefer `check.sh`. There, smoke deletes its own
 scratch saves (`user://test_{flow,menu,net,mm,mmc,coop}_*`: json, cfg and replay dirs) before it
