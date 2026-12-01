@@ -17,15 +17,15 @@ Feature-level doc: how this works **today** on `main`. The in-match game is in t
 - **Autoload `Launch`** (`src/ui/launch.gd`):
   - `start_game(opts)` stores options that `main._cli_args()` merges in. **A menu choice is the same thing as a CLI launch** (`{"host": true}` == `--host`), so every menu path runs code the test suite already covers.
   - Owns the in-match **Esc overlay** (resume / controls / leave match / quit). Offline play pauses; online play keeps running.
-  - **Rebinding and gamepad** work as a translation layer: the player's key, or a gamepad button/stick/trigger, is re-injected as the default key that `main.gd` reads (`src/ui/controls.gd`). Match code never needs to know about bindings.
+  - **Rebinding and gamepad** work as a translation layer: the player's key, or a gamepad button/stick/trigger, is re-injected as the default key that `main.gd` reads (`src/ui/controls.gd`). Match code never needs to know about bindings. While the Esc overlay is open, presses go only to the menu, but **releases still go through the layer** (#476): a remapped key or pad sprint held into the menu and let go there releases its action, so nothing stays held after Resume. `Launch._key_held` remembers which default key each held key pressed, so the release matches the press even if bindings changed in between. Why releases only: forwarding presses would let menu navigation leak into the match; dropping releases (the old behavior) left the synthesized key down. Covered by `tests/flow/segments/menu_remap_release.gd`.
 - Settings live in `user://settings.cfg` (`src/ui/settings_store.gd`): name, fullscreen, vsync, 3D resolution, frame cap, master volume, matchmaker address, UPnP, key bindings, camera zoom (set in-match with the mouse wheel, #140), playbook picks per side and size. Custom playbooks live in `user://playbooks.cfg` (`src/ui/playbook_store.gd`). Headless runs ignore the player's file.
 
 ## Menu map
 | Screen | What it does |
 |---|---|
 | Welcome (first run) | Pick a name (2–16 chars, not You/Bot/Host) |
-| Play online | Rules (classic/Chaosball) + size + playbook picks + party (Chaosball locks size to a dimmed 3v3; Classic restores the earlier pick, #83), Quick match / Ranked, host a match (optionally listed publicly), join by invite code/IP, live browser of open matches |
-| Play vs bots | Offline full match, any size/rules (same Chaosball size lock), offense/defense playbook picks for the size |
+| Play online | Rules (classic/Chaosball) + size + playbook picks + party (Chaosball locks size to a dimmed 3v3; Classic restores the earlier pick, #83), Quick match / Ranked, host a match (optionally listed publicly; its **Bot level** row sets the host's bots, #264), join by invite code/IP, live browser of open matches |
+| Play vs bots | Offline full match, any size/rules (same Chaosball size lock), offense/defense playbook picks for the size, **Bot level** Easy / Normal / Hard (#264, saved; the home PLAY button uses it too; [bots.md](bots.md#difficulty-264)) |
 | Playbooks | Make and edit custom offense/defense playbooks per size ([playbooks.md](playbooks.md)) |
 | Practice | Passing / catching / tackling / scrimmage drills |
 | Locker | Level/XP, equip unlocked cosmetics + number |
