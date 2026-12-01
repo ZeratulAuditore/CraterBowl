@@ -83,6 +83,7 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
   - **Offense:** the formation picker and **ALL / PASS / RUN** tabs.
   - **Defense:** **ALL / MAN / ZONE / BLITZ** tabs (a custom call with a rusher off the line counts as blitz,
     any man job as man, else zone), and the formation picker when your playbook has its own formations.
+  - The tab and page stay put between downs; switching sides or starting a new match goes back to ALL, page 1 (#551).
 - Cards, five across and two rows a page (◀ ▶ when there are more): each shows a diagram of the play drawn
   from the alignment (routes, run path, block and pull lines; zones, man lines, rush arrows) and its name. Click
   a card to call it; the called card is cyan. **Repeat last** and **Flip play** (offense) are always on the page.
