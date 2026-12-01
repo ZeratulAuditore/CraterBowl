@@ -65,6 +65,8 @@ var defense_picks := false # #542: a human calls the defense, so it keeps its hu
 var last_offensive_calls := ["", ""]
 var last_defensive_calls := ["", ""]
 var route_of := {}      # athlete_id -> route name (eligible offense receivers)
+var hot_route_id := -1  # receiver the QB hot-routed this play, -1 = none (#347)
+var _hot_base := ""     # host-only: that receiver's route before the hot route
 var route_paths := {}   # athlete_id -> Array[Vector2] absolute, set at snap
 var ruleset := "classic"
 var rules := {"gravity": 1.0, "anyone_throws": false, "self_catch": false, "max_bounces": 0, "walls": false}
@@ -471,6 +473,7 @@ func call_play(name: String) -> bool:
 	play_name = name
 	custom_play = {}
 	route_of = {}
+	hot_route_id = -1
 	run_flipped = false
 	if not is_run_play():
 		var recv := receivers_in_order()
@@ -488,6 +491,7 @@ func call_custom_play(def) -> bool:
 	play_name = play.name
 	custom_play = play
 	route_of = {}
+	hot_route_id = -1
 	run_flipped = false
 	if kick_play.is_empty() and play.has("spots"):
 		_apply_formation(Formation.BALANCED)   # unplaced slots on their usual spots
@@ -722,6 +726,8 @@ func flip_play() -> bool:
 	var route = route_of[left]
 	route_of[left] = _mirror(route_of[right])
 	route_of[right] = _mirror(route)
+	if hot_route_id == left or hot_route_id == right:   # the hot tag follows its route (#347)
+		hot_route_id = right if hot_route_id == left else left
 	for r in receivers.slice(2):
 		if route_of.has(r.id):
 			route_of[r.id] = _mirror(route_of[r.id])
@@ -745,9 +751,25 @@ func set_route(id: int, route: String) -> bool:
 	var a := get_athlete(id)
 	if a == null or a.team != offense_team or not is_eligible_receiver(a) or a.role == Athlete.Role.QB:
 		return false
-	if is_run_play() or not Routes.ROUTES.has(route):
-		return false
+	if is_run_play() or not Routes.ROUTES.has(route) or id == hot_route_id:
+		return false   # the QB's hot route wins until the next call (#347)
 	route_of[id] = route
+	return true
+
+## #347: the offense's QB may hot-route one receiver before a Classic pass-play snap.
+func can_hot_route(by: Athlete) -> bool:   # named plays only: a custom play's routes are drawn by hand (#544)
+	return can_choose_formation(by) and not is_run_play() and custom_play.is_empty()
+
+## One hot route per play: moving it to another receiver restores the first one's route.
+func hot_route(by: Athlete, target: int, route: String) -> bool:
+	if not can_hot_route(by) or not route_of.has(target) or not (route_of[target] is String) or not Routes.ROUTES.has(route):
+		return false
+	if hot_route_id != target:
+		if route_of.has(hot_route_id):
+			route_of[hot_route_id] = _hot_base
+		_hot_base = route_of[target]
+		hot_route_id = target
+	route_of[target] = route
 	return true
 
 ## A set defender who may stand up and roam: pre-snap, non-DL, still locked.
