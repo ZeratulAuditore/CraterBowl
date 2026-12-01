@@ -4,7 +4,7 @@ Feature-level doc: how this works for players **today** on `main`. Design/implem
 
 ## Summary
 Blocking is a sim of body circles plus engagement pairs. A blocker who meets a defender face-on holds him for up to
-1.5 s, dragging most of his movement along. Bot linemen pass-protect or run-block automatically. Humans block by
+1.2 s on a run call or 1.8 s on a pass call (#520), dragging most of his movement along. Bot linemen pass-protect or run-block automatically. Humans block by
 holding **Grab** (right mouse; it was called the shield until #517). Rushers beat blocks by waiting out the hold or
 with a spin or dash. Line Play 2.0 (umbrella #15, design `docs/design/line-play-v2.md` from #516) is replacing the
 timed hold with a contact read and a leverage bar; this page says which parts have shipped.
@@ -29,8 +29,9 @@ timed hold with a contact read and a leverage bar; this page says which parts ha
   allowed): same-direction pairs 14, yards/play -0.08. The owner play-tested 0.2 and kept it (2026-11-27). `tests/test_blocking.gd`
   `test_no_block_from_behind_or_running_alongside`.
 - When those rules say a block forms, the **contact read** (below) decides the hit; only a won or tied read engages.
-- While engaged the defender's movement each step is 70% the blocker's and 30% his own (`BLOCK_DRIVE`).
-- The block ends after `BLOCK_HOLD` (1.5 s), when the blocker can't act or gets the ball, or when either player
+- While engaged the defender's movement each step is 70% the blocker's and 30% his own (`BLOCK_DRIVE`; 80/20 on a
+  run call, see [Run / pass block modes](#run--pass-block-modes-520)).
+- The block ends after the mode's hold (1.2 s run, 1.8 s pass), when the blocker can't act or gets the ball, or when either player
   dashes or spins. The defender is then immune for `BLOCK_IMMUNITY` (0.75 s) and the blocker can't re-engage for
   `BLOCKER_BEATEN` (1.5 s).
 - All active blocks end when the ball goes dead. Both players leave the push animation during the dead-ball interval.
@@ -60,8 +61,8 @@ The opening hit is a read of both athletes at the engage tick (`LinePlay.read_pa
 - Bots and humans use the same read from their inputs. Bots don't pick heights or sides yet (#521): in a
   72 000-tick all-bot 7v7 (classic, 2026-11-29) 373 reads tied and 26 slipped, nothing else, so bot line play
   still looks like it did.
-- Run/pass modes (#520) will pass `LinePlay.Mode.ANCHOR` on pass plays, where a LOW blocker reads as MID (no chop).
-  Until then every read is `DRIVE`, so chops are allowed on every play.
+- The read takes the play call's block mode (#520): on everything but a run call (`ANCHOR`) a LOW blocker reads as
+  MID, so chops only happen on run calls.
 - The world emits a `read` event (`blocker`, `defender`, `outcome`) and both athletes keep `last_read`
   (`LinePlay.Outcome`), which rides the snapshot in 3 spare athlete-flag bits; the burst timer rides 5 spare bits of
   the team int, so prediction keeps the burst. Neither adds snapshot bytes (#193); `Protocol.VERSION` 18.
@@ -80,10 +81,11 @@ An engaged pair carries `leverage` in [-1, +1] on the defender (`LinePlay.strugg
 - **+1, pancake**: the rusher goes down for `PANCAKE_DOWN_MAX` (2.25 s) if the bar filled within `PANCAKE_FAST_FILL`
   (0.5 s) of the grab, easing to `PANCAKE_DOWN_MIN` (0.75 s) for one that took the whole hold. The block ends and the
   blocker pays no `BLOCKER_BEATEN`: he can pick up the next man. Event `pancake`.
-- **Hold timeout** (`BLOCK_HOLD`, 1.5 s) with neither: a neutral release, as before (no burst). Spin and dash still
+- **Hold timeout** (the mode's hold: 1.2 s run, 1.8 s pass) with neither: a neutral release, as before (no burst). Spin and dash still
   shed at once for a move charge.
 - A rusher who never jukes can't be pancaked or shed by the bar; he waits out the hold. Jukes are his risk to take.
-  Passive drift (`bias`) is 0 until run/pass modes (#520) push DRIVE blocks toward the pancake.
+  On a run call the bar also drifts +0.15/s toward the pancake (#520), so a run block that just holds on ends at
+  +0.18 when the 1.2 s hold runs out; it never pancakes by drift alone.
 - Online the host judges the window on its own tick from the inputs it has (host-authoritative). `MIRROR_WINDOW` is
   to be tuned in playtest for ~100 ms RTT. The bar rides the snapshot quantised to 5 bits of the team int
   (`LinePlay.quantize_leverage`, 30 even steps so 0 and +0.4 are exact) for the HUD (#523); the juke and window state
@@ -91,6 +93,29 @@ An engaged pair carries `leverage` in [-1, +1] on the defender (`LinePlay.strugg
 - Bots don't juke or mirror on purpose yet (#521). In a 72 000-tick all-bot 7v7 (classic, 2026-11-29) 358 grabs gave
   7 pancakes (bot blockers that happened to follow a rusher's cut) and no bar sheds.
 
+### Run / pass block modes (#520)
+`World.block_mode()` reads the play call: `DRIVE` on a run call (`is_run_play()`), `ANCHOR` on a pass call and on
+kicks, returns (the defense has the ball) and Chaosball. `World._step_blocks` passes it to the read, the hold, the bar
+and the pair's movement; the numbers live in `LinePlay` (`hold`, `drive`, `bar_bias`, `slide`) and `tuning.gd`.
+
+| | DRIVE (run call) | ANCHOR (everything else) |
+|---|---|---|
+| Hold | `DRIVE_HOLD` 1.2 s | `ANCHOR_HOLD` 1.8 s |
+| Rusher's step taken from the blocker | `DRIVE_BLOCK_DRIVE` 0.8 | `BLOCK_DRIVE` 0.7 |
+| Pair slide along the blocker->rusher axis | rusher driven back `DRIVE_PUSH` 0.6 yd/s | blocker gives ground `ANCHOR_GIVE` 0.3 yd/s to a rusher pushing into him |
+| Chop (LOW) | allowed | reads as MID |
+| Bar drift | `DRIVE_BAR_BIAS` +0.15/s toward the pancake | none |
+
+- The slide moves both athletes the same amount, so the pair keeps its spacing (a human blocker standing still on a
+  run call stays inside the `ENGAGE_DIST` + 0.12 leash). In 0.5 s a run block moves the pair 0.3 yd into the
+  defense; a pass block gives up 0.15 yd to a full rush.
+- ANCHOR gives ground in proportion to the rusher's stick pushing into the blocker (`-axis . dir`, clamped to
+  [0, 1]); a rusher standing still or working sideways moves nobody. Giving ground unconditionally walked passive
+  defenders into the passing lane (the scripted lead pass in `tests/game_flow.gd` got broken up). DRIVE always pushes:
+  that is the blocker's effort, not the rusher's.
+- No wire change: the client already has the play call (`pl`) and `kick_play` (`kp`) in the snapshot, so it derives
+  the same mode.
+- Bots block the same way they did; they just get the mode's numbers. Bot reads (chop on runs) are #521.
 ### Animations (#522)
 Each result has its own clip on both athletes (`src/game/line_pose.gd`, called from `player.gd`). Clips are
 Quaternius UAL ones already in the project, with procedural body tweaks on top; nothing waits on the retarget
@@ -135,6 +160,8 @@ pipeline (#388).
 ### Run blocking (bots)
 - On a run call each C/OL is assigned, at the snap, the defender closest to a landmark shaded `RUN_BLOCK_LANE_WEIGHT`
   (55%) from the blocker toward the called lane, within 8 yd, one defender per blocker. Pre-snap art shows these pairs.
+- Custom plays give each C/OL his own job instead: pass protect, drive (straight, left, right) or pull left/right
+  (step back, run behind the line to the hole, lead-block through it). See [playbooks.md](playbooks.md#what-custom-jobs-do-on-the-field).
 
 ### Blocking zone (#253)
 - C and OL may not be more than 5 yd (`BLOCK_ZONE_DEPTH`) past the line when a pass is thrown, or it's
@@ -147,7 +174,7 @@ pipeline (#388).
 ### Pass rush
 - DL bots (and the LB on blitz calls) sprint at the ball carrier, leading him by up to 0.6 s, and dive within
   `AI_DIVE_RANGE` (2.0 yd).
-- A human rusher can wait out the 1.5 s hold, or spend a move charge: **Q/E** spin or **R** dash both break the block,
+- A human rusher can wait out the hold (1.2 s on a run, 1.8 s on a pass), or spend a move charge: **Q/E** spin or **R** dash both break the block,
   and a spinning player can't be engaged. See [movement.md](movement.md).
 - A bot QB drifts away from any rusher within 4 yd (never past the LOS) and throws early under `AI_QB_PRESSURE` (3 yd).
 
@@ -165,21 +192,21 @@ pipeline (#388).
 - The beaten-blocker cooldown is longer than the defender's immunity because a lone C could re-block one LB forever.
 - Receivers don't auto-block during a pass play, so they run routes instead of locking onto the nearest defender.
 - Bot linemen hold the zone edge in `AI.think` after every other decision (`_respect_blocking_zone`) rather than inside
-  `_protect`/`_approach_block`, so one clamp covers pass protection, run blocking and holding a block.
+  `protect`/`approach_block`, so one clamp covers pass protection, run blocking and holding a block.
 - Human Grab (then "shield") and spin/dash shedding came with the live-controls rework (commit `ec09b1e`); before that blocking was
   automatic for everyone.
 
 ## Code and tests
-- `src/sim/world.gd` — `_can_block`, `_can_be_blocked`, `_step_blocks`, `_release_block`, `_resolve_collisions`,
+- `src/sim/world.gd` — `_can_block`, `_can_be_blocked`, `_step_blocks`, `_release_block`, `block_mode` (#520), `_resolve_collisions`,
   `protection_target`, `run_block_assignments`, `evade`.
 - `src/sim/player_motion.gd` — Grab speed and frozen facing. `src/sim/athlete.gd` — `blocking`, engagement fields.
-- `src/sim/line_play.gd` — contact read (`height`, `side`, `read`, `read_pair`, `apply`; #518) and leverage bar (`stick_side`, `struggle`, `finish`, `pancake_down`, `quantize_leverage`; #519). Constants in `src/sim/tuning.gd`.
-- `src/sim/ai.gd` — `_protect`, `_approach_block`, `_pursue`, `_qb_pocket`, `_respect_blocking_zone` (#253).
+- `src/sim/line_play.gd` — contact read (`height`, `side`, `read`, `read_pair`, `apply`; #518) and leverage bar (`stick_side`, `struggle`, `finish`, `pancake_down`, `quantize_leverage`; #519), block modes (`mode_for`, `hold`, `drive`, `bar_bias`, `slide`; #520). Constants in `src/sim/tuning.gd`.
+- `src/sim/ai.gd` — `_respect_blocking_zone` (#253). `src/sim/ai_steer.gd` — `protect`, `approach_block`, `pursue`, `qb_pocket`.
 - `src/game/line_pose.gd` — the result clips (#522): `kind_of` from synced state, `play`, `apply_body`; `player.gd` calls in.
 - `src/game/main.gd` — Grab (right mouse / LT) and Low (C / LB) input, `World.HUMAN` flag on local and peer inputs, protection/run-block art.
-- Tests: `tests/test_blocking.gd`, `tests/test_live_controls.gd` (Grab, spin shed), `tests/test_line_play.gd` (contact read table + each outcome, leverage bar: pancake, shed, timeout, spin/dash), `tests/test_line_pose.gd` (each result's clip kind on both sides, joiner and replay copies, distinct clips), `tests/visual/line_play_clips_test.gd` (a capture per result), `tests/test_low_input.gd` (`low` on the wire), `tests/test_controls.gd` (keys, pad map), `tests/test_run_game.gd`
+- Tests: `tests/test_blocking.gd`, `tests/test_live_controls.gd` (Grab, spin shed), `tests/test_line_play.gd` (contact read table + each outcome, leverage bar: pancake, shed, timeout, spin/dash; block modes: `block_mode` per call, the mode table, hold, push/give, drive, chop, bar drift), `tests/test_line_pose.gd` (each result's clip kind on both sides, joiner and replay copies, distinct clips), `tests/visual/line_play_clips_test.gd` (a capture per result), `tests/test_low_input.gd` (`low` on the wire), `tests/test_controls.gd` (keys, pad map), `tests/test_run_game.gd`
   (run-block targets), `tests/test_training.gd` (blocking station), `tests/visual/peer_human_block_test.gd`
   (host flags a joined peer's lineman as human), `tests/test_penalties.gd` (bot linemen stay inside the blocking zone).
 
 ## Open issues
-- #15 Line Play 2.0 umbrella: #520 run/pass modes, #521 bot reads, #522 animations, #523 HUD, cue and training
+- #15 Line Play 2.0 umbrella: #521 bot reads, #522 animations, #523 HUD, cue and training

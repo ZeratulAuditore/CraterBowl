@@ -13,6 +13,8 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 
 ### Automatic highlight replays (offline)
 - Highlights are plays tagged TOUCHDOWN, INTERCEPTION, FUMBLE LOST, TURNOVER or SACK, plus any gain or loss of 20+ yards.
+  A normal kick return is "kickoff return for 23 yd" (or "punt return"), not a TURNOVER. Its yards count from where
+  it was fielded, and length alone doesn't make it a highlight. A touchdown or lost fumble does (#564).
 - About 1 s after the whistle (`AUTO_REPLAY_DELAY`), a highlight replays once at 1×, and its last 2 s run at 0.35×.
   A touchdown celebration plays out first: the replay and the next play wait while any view still has one to play (`main.celebrating()`, #450). `tests/visual/td_celebration_test.gd` runs a TD in and checks no celebration frame is under the replay (capture `td-celebration-finishes`; on main the replay cut in at 61 of 89 frames).
   The match is paused while it shows. V or Enter skips it, and a skipped play never auto-replays again.
@@ -71,17 +73,25 @@ post-game overview or the command line. Online skip votes, a free camera and cli
     The view rebuilds the moment from any frame, so seeks, pauses and slow motion show it right without events.
   - bits 13-16 the Line Play clip (`line_pose.gd` `Kind`: grab, chop, hurdle, flip, pancake, shed, and the losing
     side of each; `Replay.line_kind_of`), so a replay shows the same result clips as live (#522; `line-play.md`).
-- Plays: a snap opens a play, and tackle, out of bounds, touchdown, incomplete or explosion closes it. Each play stores:
+- Plays: a snap opens a play, and tackle, out of bounds, touchdown, incomplete or explosion closes it. So does a kick
+  that nobody runs back (#565): "kick good from 37 yd" (a field goal or extra point), or "punt, fair catch" and the
+  like for a touchback, out of bounds, downed or fair catch. These have 0 yards and are never highlights. Each play stores:
   - the line of scrimmage, the offense and the QB at the snap
   - pass or run (a throw makes it a pass)
   - tags from interception, recovery-turnover and sack events
   - yards (end spot minus LOS, clamped to the goal lines; the offense always attacks +y)
   - a summary, a highlight flag, and the clock/down context
   Label: `Play 7 (Q2 1:12, 3rd & 4 at OWN 30): TOUCHDOWN: pass for 31 yd`.
-- File: zstd-compressed Godot `store_var` of `{version: 5, meta: {size, mode}, plays, frames}`. Loading never decodes objects.
+- File: zstd-compressed Godot `store_var` of `{version: Replay.VERSION (5), meta: {size, mode}, plays, frames}`. Loading never decodes objects.
   Version 3 only adds flag bits 4, 8 and 16 in the same float, version 4 the stumble bits and version 5 the Line Play
   clip bits; the frame layout is unchanged. Older files load with those bits off (no push, reach, signal, stumble or
   line clip). Version-1 files still load; their plays have no tags, so they have no highlights.
+  A file with no `version` key counts as version 1 and loads.
+- A file stamped above `Replay.VERSION` came from a newer build and is refused (#382): `load_file` returns false, keeps
+  what was loaded, and sets `load_error` ("This replay is from a newer version of Crater Bowl (replay v6, this build reads
+  up to v5). Update the game to watch it."). Picking one in **Main menu → Replays** keeps you on the menu with that reason
+  in the status tab. `--replay=FILE` prints `REPLAY load failed: <path>: <reason>` (it then starts a normal match: #501).
+  The list doesn't show versions yet (#502).
 
 ## Design decisions
 - Playback is view-only: views read interpolated replay frames, and the sim is never rewound, so replay can't desync a match.
@@ -101,6 +111,10 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   its facing (as live).
 - Playback hides dust from live tackles and breakups. Live contacts can emit dust again as soon
   as you return to the match (#438).
+- Newer replay files are refused, not loaded with a warning (#382). Every version so far shares one frame layout, but a
+  newer one may not, and a misread layout plays garbage with nothing to say why. Refusing is the one behaviour that can't
+  mislead. Bump `Replay.VERSION` whenever the file layout or a field's meaning changes; additive flag bits that older
+  builds can safely ignore (v3, v4) still bumped it, which means an older build now refuses those files too.
 - Only highlights auto-replay. Replaying every play would train players to skip.
 - No director AI picking cuts per frame: it needs a lot of tuning and belongs with the free-cam theater (#36).
 - The replay overlay is its own CanvasLayer (`process_priority` 100, after the match overlay). It finds match-overlay
@@ -122,11 +136,18 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 - `src/ui/controls.gd` has the V / gamepad Back binding and the viewer help line.
 - Tests:
   - `tests/test_replay.gd`: capture rate, bracketing, interpolation/seek/speed, save/load size, summaries/yards/context,
-    highlight tags, slow-mo + reel, frame-step/progress, old files, the block / catch / fair-catch flag bits, v2 files
+    highlight tags, slow-mo + reel, frame-step/progress, old files, the block / catch / fair-catch flag bits, v2 files,
+    the version check (newer refused with a reason, current / older / unstamped load, save stamps `VERSION`)
+  - `tests/visual/replay_newer_version_test.gd`: picking a newer file in the Replays menu stays on the menu with the
+    reason (capture `replay-newer-version-refused`)
   - `tests/test_stumble.gd` (stumble bits in recorded frames) and `tests/visual/stumble_test.gd` (`stumble-replay`: the
     lean from the V instant replay's flags alone)
   - `tests/visual/replay_poses_test.gd`: a staged block, catch and fair catch, recorded and replayed: captures
     `replay-block-push`, `replay-catch-reach`, `replay-fair-catch`
+  - `tests/test_kicking.gd` and `tests/test_fair_catch.gd` (kicks nobody runs back) and
+    `tests/visual/replay_field_goal_test.gd` (a field goal, replayed with V): capture `replay-field-goal-label`
+  - `tests/test_kicking.gd` (real kickoff and punt returns), `tests/test_replay.gd` and
+    `tests/visual/replay_kick_return_label_test.gd` (a long kickoff return, replayed with V): capture `replay-kick-return-label`
   - `tests/visual/replay_arms_test.gd`: replayed views run, not the live sim's clips
   - `tests/game_flow.gd` (real keys): V replay, auto highlight after a TD, overlay, camera, frame-step, skip,
     no re-trigger, widgets restored, final whistle ends an auto highlight, the reel at FINAL with postgame waiting
