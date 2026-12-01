@@ -64,7 +64,7 @@ func _assert_cues(r: Array, want: Array, what: String) -> void:
 	assert_eq(r[1], want, "%s: joiner cues from snapshots only" % what)
 
 func test_tie_grab_then_timeout_is_quiet() -> void:
-	var r := _run(_none, func(_t): return {2: _grab(Vector2.ZERO)}, roundi(T.BLOCK_HOLD / DT) + 6)
+	var r := _run(_none, func(_t): return {2: _grab(Vector2.ZERO)}, roundi(LinePlay.hold(LinePlay.Mode.ANCHOR) / DT) + 6)
 	_assert_cues(r, ["TIE"], "a tie, then the hold runs out with no cue")
 
 func test_win_grab() -> void:
@@ -101,17 +101,20 @@ func test_spin_out_is_a_shed() -> void:
 	assert_eq([got[0]["blocker"], got[0]["defender"]], [2, 3], "pair ids")
 
 ## The reads that never pair, with a moving rusher (velocity along his dir) like test_line_play.
-func _read(ol_in: Dictionary, dl_in: Dictionary, dl_jump := false) -> Array:
+## `run`: a run call (DRIVE, #520), where a Low blocker chops; on a pass call Low reads as MID.
+func _read(ol_in: Dictionary, dl_in: Dictionary, dl_jump := false, run := false) -> Array:
 	var setup := func(w):
+		if run:
+			w.play_name = "Inside Zone"
 		w.athletes[3].velocity = dl_in.get("dir", Vector2.ZERO) * 5.0
 		if dl_jump:
 			w.athletes[3].jump_t = T.JUMP_TIME
 	return _run(setup, func(t): return {2: ol_in, 3: dl_in} if t == 0 else {}, 4)
 
 func test_unpaired_reads() -> void:
-	_assert_cues(_read({"low": true}, {"dir": Vector2(0, -1)}), ["CHOP"], "chop")
+	_assert_cues(_read({"low": true}, {"dir": Vector2(0, -1)}, false, true), ["CHOP"], "chop")
 	_assert_cues(_read({}, {"dir": Vector2(0, -1)}, true), ["FLIP"], "flip")
-	_assert_cues(_read({"low": true}, {"dir": Vector2(0, -1)}, true), ["HURDLE"], "hurdle")
+	_assert_cues(_read({"low": true}, {"dir": Vector2(0, -1)}, true, true), ["HURDLE"], "hurdle")
 	_assert_cues(_read({}, {"dir": Vector2(0.8, -0.6)}), ["BEAT"], "slip shows BEAT")
 
 func test_a_repeat_outcome_cues_again() -> void:

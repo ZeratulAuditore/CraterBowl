@@ -15,6 +15,7 @@ const Athlete := preload("res://src/sim/athlete.gd")
 const LinePlay := preload("res://src/sim/line_play.gd")
 const Drills := preload("res://src/sim/drills.gd")
 const AI := preload("res://src/sim/ai.gd")
+const Steer := preload("res://src/sim/ai_steer.gd")
 const MatchConfig := preload("res://src/sim/match_config.gd")
 const T := preload("res://src/sim/tuning.gd")
 const DT := 1.0 / 60.0
@@ -128,7 +129,7 @@ func _station() -> void:
 					d.override_inputs(w, inputs)
 					var a = w.get_athlete(d.me)
 					var rr = w.get_athlete(d._rushers[0])
-					var inp: Dictionary = ai._protect(w, a, w.get_athlete(d._qb))
+					var inp: Dictionary = Steer.protect(w, a, w.get_athlete(d._qb))
 					inp["block"] = true
 					inp[World.HUMAN] = true
 					hist.append(d.coach.juke_sign(w))

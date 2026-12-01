@@ -168,8 +168,9 @@ read rewards the blocker who reads, not the one who waits.
 - A blocker who stands still while the rusher jukes loses the pair by distance (`ENGAGE_DIST` + 0.12) before the
   bar settles anything (0.42 s at 0.5 s jukes): the juke's lateral step drags the rusher out of range.
 
-**Blocking station** (12 reps per row, a Grab center protecting like the bot, scripted rusher from `blocking_coach.gd`):
-level 1 square 2/12 clean (12 sheds); level 1 mirroring at 0 / 100 / 200 ms 12/12 clean, 12 pancakes, every juke
+**Blocking station** (12 reps per row, a Grab center protecting like the bot, scripted rusher from `blocking_coach.gd`;
+rerun 2026-11-30 after #520 landed: the station is pass pro, so ANCHOR mode, no chops, 1.8 s hold):
+level 1 square 3/12 clean (12 sheds); level 1 mirroring at 0 / 100 / 200 ms 12/12 clean, 12 pancakes, every juke
 mirrored. Levels 2-3 stay at 0-2/12 clean even with perfect mirrors: the second and third rushers beat the bot
 linemate or come free (#534). Without the scripted rusher a Grab center was clean 0-1/12 at every level, because a
 held block times out and `BLOCKER_BEATEN` keeps him from re-engaging.

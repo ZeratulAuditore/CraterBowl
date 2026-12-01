@@ -4,7 +4,9 @@ extends RefCounted
 ## / tick. It scripts the rusher lined up on you over the bot AI's input:
 ## - at contact (within RUSH_READ_RANGE) he commits to this rep's move, picked from his level's
 ##   RUSH_MOVES: bull = his natural rush (MID); rip_l / rip_r = a hard cut to your left / right
-##   (a side); dip = Low, straight in (LOW beats a MID grab: jump to beat it, or Low to tie);
+##   (a side); dip = Low, straight in (LOW beats a MID grab: jump to beat it);
+## - the station is pass pro (no run call: World.block_mode() is ANCHOR, #520), so your Low reads
+##   as MID: no chop here, and the coaching never suggests one;
 ## - once you grab him he jukes side to side every JUKE_EVERY s, so you practise the mirror.
 ## It counts your reads (from the world's `read` events) and your mirrors (from the leverage
 ## bar's steps), and writes the coaching line, banners and session record the overlay shows.
@@ -127,7 +129,7 @@ static func coach_line(outcome: int, move: String) -> String:
 		O.TIE:
 			how = "EVEN: NOW MIRROR HIS JUKES"
 		O.SLIP:
-			how = "JUMP (SPACE) OVER A DIP" if move == "dip" else "MIRROR HIS SIDE OR CHOP (C)"
+			how = "JUMP (SPACE) OVER A DIP" if move == "dip" else "MIRROR HIS SIDE"
 		O.HURDLE:
 			how = "HE JUMPED YOUR CHOP: STAY UP"
 	var label: String = LinePlay.LABELS[outcome] if outcome > 0 and outcome < LinePlay.LABELS.size() else ""

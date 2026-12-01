@@ -34,14 +34,17 @@ Three portals stand across midfield:
 The rusher lined up on you is scripted by the drill (`src/sim/blocking_coach.gd` `BlockingCoach.steer`, over the bot AI's input):
 - **At contact** (within `RUSH_READ_RANGE`, 2 yd) he commits to this rep's move from his level's list
   (`RUSH_MOVES`): level 1 **bull** (his natural rush); level 2 adds **rip left / rip right** (a hard cut to one side
-  of you: mirror that side, or chop with Low); level 3 adds the **dip** (Low, straight in: a MID grab loses to it, a
+  of you: mirror that side); level 3 adds the **dip** (Low, straight in: a MID grab loses to it, a
   jump (Space) beats it). The pick rotates per rep, so every level-3 move comes up within 8 reps.
+- **Pass pro**: you protect a QB on a pass set, so the station blocks in `ANCHOR` mode (#520,
+  [line-play.md](line-play.md#run--pass-block-modes-520)): your Low reads as MID, there is no chop, and the coaching
+  never suggests one. Chops are a run-block move (DRIVE, run calls only).
 - **Once you grab him** he jukes side to side every `JUKE_EVERY` (0.5 / 0.4 / 0.3 s by level). Mirror each juke
   with your move stick inside the 0.2 s window to fill the leverage bar and pancake him; let them through and he
   sheds.
 - **Outcome shown**: the contact cue and the leverage bar pop over the pair as in a game
   ([line-play.md](line-play.md#feedback-leverage-bar-and-contact-cue-523)). The status line adds a coaching line
-  after the read (`BEAT · HE RIPPED TO YOUR RIGHT · MIRROR HIS SIDE OR CHOP (C)`), the rep's result banner ends with
+  after the read (`BEAT · HE RIPPED TO YOUR RIGHT · MIRROR HIS SIDE`), the rep's result banner ends with
   `READ TIE · MIRRORED 3/4`, PANCAKE and SHED get their own banners, and the coaching card keeps the session record
   (`READS 2 WON · 5 EVEN · 1 LOST · MIRRORED 9/12`). Mirrors are counted from the bar's steps (+`MIRROR_GAIN` /
   -`JUKE_GAIN`), so the drill needs no extra sim state.
