@@ -27,7 +27,8 @@ match starts, the screens show the score and the configured game clock.
 from the offense’s end toward the goal it attacks. Its cyan marker is the line of scrimmage and
 its gold marker is the line to gain. The mini field appears during Classic scrimmage. Conversion
 attempts read `TRY FOR N`. Kickoffs and the coin toss leave the down cell empty: they have no down
-(#131). The period label follows the match rules, which use halves today. The play clock turns
+(#131). At FINAL the cell empties too, beside the clock's `FINAL`, and the Tab board reads `GAME OVER`
+(#485). The period label follows the match rules, which use halves today. The play clock turns
 orange-red at 5 s only when your team has the ball (#168). Training and practice show their drill
 title under the bug, and the queue search shows there while you warm up.
 
@@ -133,6 +134,17 @@ lobby, match intro and game overview are #235, and on the jumbotron #135.
     (0.48 yd in a frame). It is now a weight that eases into the carry.
   - LayToIdle starts on his back. A prone body rolls over during the 0.3 s blend, which reads as
     pushing up.
+- **No hands in the turf through the `LayToIdle` get-up (#457).** The clip alone plants each palm
+  with the wrist bone about 0.03 m up, but what blends into it did not: the 0.15 s cross-fade from
+  `Slide` (a knockdown that isn't a tackle, such as a Chaosball blow-up) swung a wrist 0.086 m under
+  the turf, and `tackle_fall.gd`'s Hold (the lying pose fading into the clip joint by joint) up to
+  0.05 m on a fumble's early get-up. `src/game/art/hand_floor.gd` is the last skeleton modifier; while
+  `LayToIdle` plays, a wrist under `HAND_FLOOR` (0.025 m, the clip's own planted palm at the
+  smallest scale) swings its whole arm up about the shoulder just far enough, so the elbow keeps
+  its bend and the body and feet don't move. Rejected: lifting the whole body as the prone dive
+  hold does (`_prone_lift`), which would float the feet and pelvis mid get-up; two-bone IK, more
+  than a few centimetres of correction needs; shorter blends, which only shrink the dip. Not
+  covered: the ragdoll's lying pose before the get-up (#487).
 - **A thrower faces the throw (#467).** The `throw` event carries the target; while the release plays (`_release_t`) `sync()` aims the body at it, turning at `TURN_K_THROW` (45, about 0.07 s) instead of `TURN_K`, so a QB rolling out throws upfield instead of facing the way he ran (144° off before). The throw clip blends in over 0.1 s (0.05 s jumped the hands). `tests/visual/throw_facing_test.gd` (capture `throw-facing`).
 - **Bodies turn, they don't snap; a standing body holds still (#423, #422).** The sim turns an athlete at once. Each tick `place()` moves the drawn facing `1 - exp(-TURN_K * DT)` (`TURN_K` 16) of the way to the sim's, so a 180° cut turns over about 0.2 s (an all-AI match had about 450 single-frame turns over 34°, 150 over 90°). A teleport (new play, replay seek) still snaps. Standing, `sync()` keeps aiming at the last wanted facing (`_want_yaw`): it used to read back the drawn rotation, which `interpolate()` had itself blended from the two targets, so a stopped player flipped between two facings every frame for as long as he stood (0.64 rad per frame in `facing_test`). `_process`'s own velocity turn now runs only for replays (no recorded facing, #209) and the jog back after a fall, where `interpolate()` doesn't set the facing. Tests: `tests/test_render_perf.gd` (a stop mid-turn settles and finishes the turn; a reversal turns at most 45° per tick and faces the new way within 20 ticks; a teleport snaps), `tests/visual/facing_test.gd` (captures `facing-mid-turn`, `facing-standing`; red on the old code with 180° in one frame and 0.64 rad per frame standing).
 - **Presentation never owns rules.** Views mirror sim state and are interpolated per render frame, so the sim stays deterministic and testable headless.
@@ -197,6 +209,7 @@ lobby, match intro and game overview are #235, and on the jumbotron #135.
 - `src/game/art/stumble_pose.gd`: the stumble lean and catch-step after it (#389, #390; tests `tests/test_stumble_pose.gd`, `tests/visual/stumble_test.gd`)
 - `src/game/art/stumble_ragdoll.gd`: the loose upper body while stumbling, high quality (#390; `tests/visual/stumble_ragdoll_test.gd`: `stumble-ragdoll-peak`, `stumble-ragdoll-settled`)
 - `src/game/art/ragdoll_rig.gd`: physical bones and joints, shared by `tackle_fall.gd` and `stumble_ragdoll.gd`
+- `src/game/art/hand_floor.gd`: keeps the wrists out of the turf through the `LayToIdle` get-up (#457; `tests/visual/layto_idle_hands_test.gd` reads both wrists every get-up frame of a knockdown, a tackle and a fumble and wants them at least 0.02 m up; main had -0.086 m and -0.05 m. Captures `layto-idle-hands-knockdown`, `-dead`, `-fumble`)
 - `src/game/art/football.gd`, `football.gdshader`: the football mesh and its seams, laces and stripes (#159)
 - `src/game/art/`: stadium, field, materials, shaders, quality presets
 - `src/game/render_cache.gd`: shared low-poly meshes and materials (lint forbids default-tessellation meshes)

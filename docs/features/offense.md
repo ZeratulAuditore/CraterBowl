@@ -107,6 +107,15 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
   The handoff itself works on any call, not only run plays.
 - On a custom run drawn as a **pitch**, G tosses it instead: up to `PITCH_REACH` (7 yd), never forward
   ([playbooks.md](playbooks.md#what-custom-jobs-do-on-the-field)).
+- **H** pitches on any call (#556; keyboard only, the pad's R3 pitches on a pitch call). Same QB conditions as the
+  handoff. It goes to the RB if he is within `PITCH_REACH` (7 yd), behind the LOS and level with or behind the
+  QB, else to the nearest WR who is. The toss flies for `PITCH_TIME` (0.3 s) at where the runner will be when it
+  lands, so it leads a running back in a straight line. Like a pitch call, it can't be intercepted and counts as
+  the carry's handoff for stats. Listed on Pause → Controls.
+- **What you see** (#556, `src/game/art/ball_exchange.gd`, view-only): on a handoff, for 0.3 s the QB's and
+  the back's hands meet between them (the catch pose aimed at one point at belly height) and the ball slides
+  from the QB's palm into the back's, then he tucks it. On a pitch the runner reaches for the toss in flight and
+  the QB's hands follow it out for the first half. Capture `handoff-exchange` (`tests/visual/handoff_exchange_test.gd`).
 - On a run call the status line shows **MEET THE BACK** while you hold the ball and the RB is out of reach.
 - A bot QB hands off within `AI_HANDOFF_WINDOW` (1.5 s); a bot RB comes to the QB, then follows the called lane.
 - Inside Zone hits an interior gap; Outside Sweep goes wide. Bots flip the sweep automatically.
@@ -144,14 +153,16 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
 ## Code and tests
 - `src/sim/routes.gd` — route library, playbook, run lanes (by name or as custom points). Custom playbooks: [playbooks.md](playbooks.md#code-and-tests).
 - `src/sim/passing.gd` — ballistic solver, lob solver, lead prediction.
-- `src/sim/world.gd` — `call_play`, `set_route`, `flip_play`, `recall_call`, `snap`, `throw`, `handoff`, `_try_catch`.
+- `src/sim/world.gd` — `call_play`, `set_route`, `flip_play`, `recall_call`, `snap`, `throw`, `handoff`, `pitch`, `pitch_receiver`, `_try_catch`.
 - `src/sim/match.gd` — default call per formation. `src/sim/ai.gd` — bot QB reads, routes, play choice, handoffs.
 - `src/game/main.gd` — aim, reticle and arc, key handling. `src/game/play_call_menu.gd` — the play-call menu and route dropdown. `src/game/overlay.gd` — status. `src/game/components/route_art.gd` — route art.
-- `src/net/protocol.gd` — host-validated `play`, `route`, `flip_play`, `recall_call`, `throw`, `handoff` actions.
+- `src/net/protocol.gd` — host-validated `play`, `route`, `flip_play`, `recall_call`, `throw`, `handoff`, `pitch` actions.
 - Tests: `tests/test_passing.gd`, `tests/test_catching.gd`, `tests/test_routes.gd`, `tests/test_run_game.gd`,
-  `tests/test_turnovers.gd` (interceptions), `tests/test_bots.gd`, `tests/game_flow.gd` (real J/Q/G/Space keys).
+  `tests/test_turnovers.gd` (interceptions), `tests/test_bots.gd`, `tests/game_flow.gd` (real J/Q/G/Space keys),
+  `tests/flow/segments/pitch_key.gd` (real H on Inside Zone).
 
 ## Open issues
 - #9 C07 Catch rules: reach input (#247) and jump catches (#361)
 - #10 C09 Offense depth: formations, audibles, hot routes, pre-snap motion
+- #555 Playbook editor: handoff side, end arounds to a WR, pre-snap motion and a snap cue
 - #11 C10 Throw readability: landing marker, aim-zoom (aim-zoom shipped as #109)
