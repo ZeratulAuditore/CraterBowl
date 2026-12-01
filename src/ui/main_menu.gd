@@ -585,8 +585,8 @@ func _screen_online() -> void:
 	var q := HBoxContainer.new()
 	q.add_theme_constant_override("separation", 10)
 	content.add_child(q)
-	_button("Quick match", func(): _queue("casual"), q)
-	_button("Ranked", func(): _queue("competitive"), q)
+	for b in [["Quick match", "casual"], ["Ranked", "competitive"], ["Co-op vs bots", "coop"]]:   # coop: #263
+		_button(b[0], _queue.bind(b[1]), q)
 	content.add_child(UITheme.heading("Private match", 22, UITheme.CYAN))
 	var host_row := HBoxContainer.new()
 	host_row.add_theme_constant_override("separation", 10)
@@ -744,7 +744,13 @@ func _screen_replays() -> void:
 		return
 	_text("Space pause · ←/→ previous/next play · [ ] speed · Esc menu")
 	for f in files.slice(0, 30):
-		_button(f.get_file().get_basename().replace("_", " "), func(): launch.start_game({"replay": f}))
+		_button(f.get_file().get_basename().replace("_", " "), func(): _watch_replay(f))
+
+## #382: a file this build can't play (a newer build's) shows why in the status tab, not a match.
+func _watch_replay(path: String) -> void:
+	var r = load("res://src/sim/replay.gd").new()
+	if r.load_file(path): launch.start_game({"replay": path})
+	else: _status(r.load_error)
 
 static func list_replays(dir_path: String) -> Array:
 	var out := []
