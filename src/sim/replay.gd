@@ -28,6 +28,10 @@ const F_FAIR_CATCH := 16         # the returner signalling a fair catch (raised 
 const F_STUMBLE_SHIFT := 5
 const F_STUMBLE_TICK_SHIFT := 7
 const F_STUMBLE_TICK_MAX := 63
+## Line Play clip (#522), since v6: bits 13-16 the view's line_pose.gd Kind (grab, chop, hurdle,
+## flip, pancake, shed...), set by the caller like F_PUSH, so a replay shows the same clip as live.
+const F_LINE_SHIFT := 13
+const F_LINE_MASK := 15
 const END_EVENTS := ["tackle", "out_of_bounds", "touchdown", "incomplete", "explode"]
 ## How a kick that nobody runs back ends its play (world.gd _kick_dead), and what the summary says (#565).
 const KICK_ENDS := {"field_goal": "", "touchback": "touchback", "kick_out_of_bounds": "out of bounds",
@@ -37,7 +41,7 @@ const SLOWMO_TAIL := int(2.0 * FPS)  # frames (2 s) of slow motion at the end of
 const SLOWMO_SPEED := 0.35
 ## File format version save() stamps. Bump it when the file layout or a field's meaning changes:
 ## load_file refuses a file stamped higher, which a newer build wrote and this one may misread (#382).
-const VERSION := 5
+const VERSION := 6
 
 var frames: Array = []           # Array[PackedFloat32Array]
 ## [{start, end, label, summary, highlight, yards, los, off, kind, tags, context}]. Files from
@@ -132,10 +136,10 @@ func _finish(i: int, n: String, d: Dictionary) -> void:
 	p["highlight"] = not tags.is_empty() or (not returned and absf(yards) >= BIG_PLAY_YARDS)
 	p["label"] = "Play %d%s: %s" % [i + 1, (" (%s)" % p["context"]) if p["context"] != "" else "", p["summary"]]
 
-## `view_bits[i]` holds athlete i's F_PUSH / F_CATCH bits. Push and catch windows are view
+## `view_bits[i]` holds athlete i's F_PUSH / F_CATCH / F_LINE bits. Push and catch windows are view
 ## logic (player.gd replay_bits), so the game passes them in; empty = none. frame_due() says
 ## whether this call records a frame, so the game only computes them then.
-func capture(world, view_bits := PackedByteArray()) -> void:
+func capture(world, view_bits := PackedInt32Array()) -> void:
 	_tick += 1
 	if _tick % FRAME_EVERY != 0:
 		return
@@ -174,6 +178,10 @@ static func stumble_left_of(flags: int) -> float:
 ## [tier, s left] (tests and tools; the view reads the two above, no array per frame).
 static func stumble_of(flags: int) -> Array:
 	return [stumble_tier_of(flags), stumble_left_of(flags)]
+
+## The line_pose.gd Kind recorded in replay `flags` (0 when none).
+static func line_kind_of(flags: int) -> int:
+	return (flags >> F_LINE_SHIFT) & F_LINE_MASK
 
 ## The next capture() call records a frame.
 func frame_due() -> bool:
