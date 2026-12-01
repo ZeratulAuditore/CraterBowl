@@ -177,6 +177,9 @@ var _throw_yaw := 0.0
 var _cur := ""
 var _was_down := false
 var _dove := false       # this time down started with a dive: lie prone, push up (#387)
+## The live _dove while a replay drives this view (#569). ponytail: online the host plays on under
+## the replay, so a new knockdown there keeps the old value; fix needs a "down from a dive" sim bit.
+var _live_dove := false
 var _prone_lift := 0.0   # m: PRONE_LIFT or more while the prone hold plays, then eases off
 var _ground_bones: Array[int] = []   # hand_l, hand_r, Head: kept on the turf while prone
 var _push := false   # this frame: an engaged block at a pushing pace (see _choose_anim)
@@ -588,9 +591,11 @@ func _role_name() -> String:
 
 ## Mirror the sim position/facing. Animation runs in _process.
 func sync() -> void:
-	if replay_flags >= 0:
+	var back := replay_flags >= 0   # the replay just closed: take the live pose at once (#569)
+	if back:
 		_release_t = 0.0   # a replayed throw or jump ends with the replay
 		jump_pose.reset()
+		_dove = _live_dove
 	replay_flags = -1
 	# Not moving: keep the last wanted facing. Reading back the drawn rotation (itself
 	# interpolated from the targets) fed the view's own facing into the next target and shook it (#422).
@@ -614,7 +619,10 @@ func sync() -> void:
 		yaw = atan2(-athlete.facing.x, athlete.facing.y)
 		turn_now = jumped and int(world.phase) != 0
 	_want_yaw = yaw
-	place(Vector3(athlete.position.x, 0, -athlete.position.y), yaw, not turn_now)
+	var p := Vector3(athlete.position.x, 0, -athlete.position.y)
+	if back:
+		_hand_over(p, Vector3(athlete.velocity.x, 0, -athlete.velocity.y))
+	place(p, yaw, not turn_now)
 	var rn := _role_name()
 	if rn != _role:
 		_role = rn
@@ -670,7 +678,7 @@ func _process(delta: float) -> void:
 	if pose:
 		pose.kick_phase = kick_t / KICK_TIME if kick_t >= 0.0 else -1.0
 	if bubble:
-		bubble.visible = emote_t > 0.0
+		bubble.visible = emote_t > 0.0 and live   # a live taunt isn't in the replay (#569)
 		bubble.modulate.a = clampf(emote_t / 0.3, 0.0, 1.0)
 	# Menu/POTG stub athletes have no spin state.
 	if live and athlete.has_method("is_spinning") and athlete.is_spinning() and spin_vis_t <= 0.0:
@@ -909,12 +917,9 @@ func place_replay(p: Vector3, flags: int, smp := {}, i := 0) -> void:
 	if replay_flags < 0:
 		if is_falling():
 			fall.stop()
-			if anim:
-				anim.stop()
-				_cur = ""
-		_has_pose = false   # place() snaps and clears the post-tackle chase
-		_last_pos = p
-		_vel = Vector3.ZERO
+		_live_dove = _dove   # sync() gives it back: a live diver still pushes up after the replay
+		_dove = false
+		_hand_over(p, Vector3.ZERO)
 	replay_flags = flags
 	var recorded: bool = not smp.is_empty()
 	replay_jump = smp["jump"][i] if recorded else 0.0
@@ -926,6 +931,18 @@ func place_replay(p: Vector3, flags: int, smp := {}, i := 0) -> void:
 	if move.get("name") == "throw":
 		_start_throw(move["t"], move["dir"])
 	place(p, _throw_yaw if _aiming_throw() else rotation.y)
+
+## Live <-> replay: the next clip, spot and speed start fresh, with no cross-fade, slide or
+## jog carried over from the other side (#569). vel: the new side's speed (view axes).
+func _hand_over(p: Vector3, vel: Vector3) -> void:
+	if anim:
+		anim.stop()   # the next _play starts its clip without a blend from this one
+		_cur = ""
+	_has_pose = false   # place() snaps and clears the post-tackle chase
+	_last_pos = p
+	_vel = vel
+	_was_down = false   # live: pick the down clip again
+	_prone_lift = 0.0
 
 ## Record a new sim (or replay) pose, once per physics tick. Big jumps snap.
 ## smooth: turn toward `yaw` at TURN_K. A replay passes false: it has no recorded facing and
