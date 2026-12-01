@@ -66,6 +66,7 @@ func _run() -> void:
 	camera.make_current()
 	for i in 24:
 		await process_frame
-	check(game.views[defender.id]._cur.begins_with("u2/Slide"), "rusher view lies on the turf (%s)" % game.views[defender.id]._cur)
+	var clip: String = game.views[defender.id]._cur   # #522: a pancaked rusher is slammed flat (Hit_Knockback), then gets up
+	check(clip in ["u2/Hit_Knockback", "u2/LayToIdle"], "pancaked rusher view is slammed on his back (%s)" % clip)
 	await capture("leverage-pancake")
 	finish()
