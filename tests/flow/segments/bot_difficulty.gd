@@ -63,7 +63,7 @@ func _press(m: Control, text: String) -> void:
 func steps() -> Array:
 	return [
 		[1, _pick_hard_and_launch],
-		[640, func():
+		[1500, func():   # huddle, jog out and the defense's huddle (#542) come before the snap
 			check(not throws.is_empty(), "the Hard bot offense snapped and threw")
 			if not throws.is_empty():
 				check(is_equal_approx(throws[0]["power"], BotDifficulty.profile("hard")["pass_power"]),
