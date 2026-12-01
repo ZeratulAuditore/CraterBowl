@@ -77,6 +77,10 @@ func _run() -> void:
 	check(bv.body.rotation.x < game.views[defender.id].body.rotation.x - 0.1, "grab: the winner leans in further")
 	await _shoot("line-grab")
 
+	# Chop and hurdle need a run call: Low reads as MID while pass blocking (ANCHOR, #520).
+	var pass_call: String = world.play_name
+	world.play_name = "Inside Zone"
+	check(world.block_mode() == LinePlay.Mode.DRIVE, "a run call blocks DRIVE")
 	# Chop: the center goes LOW into a running rusher.
 	_reset()
 	defender.velocity = Vector2(0, -5)
@@ -98,6 +102,7 @@ func _run() -> void:
 	_expect("hurdle", K.HURDLED, K.HURDLE)
 	_clip(defender, "u2/NinjaJump_Idle", "hurdle: the rusher tucks over")
 	await _shoot("line-hurdle")
+	world.play_name = pass_call
 
 	# Flip: a MID center catches the jumper.
 	_reset()

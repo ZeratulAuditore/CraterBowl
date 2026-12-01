@@ -57,6 +57,7 @@ func _run() -> void:
 	camera.make_current()
 	for i in 24:
 		await process_frame
-	check(game.views[defender.id]._cur.begins_with("u2/Slide"), "rusher view lies on the turf (%s)" % game.views[defender.id]._cur)
+	var clip: String = game.views[defender.id]._cur   # #522: the chopped rusher somersaults (Roll), then lies prone
+	check(clip == "Roll" or clip == game.views[defender.id].PRONE_CLIP, "chopped rusher view rolls over / lies on the turf (%s)" % clip)
 	await capture("contact-read-chop")
 	finish()
