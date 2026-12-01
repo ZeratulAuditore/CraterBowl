@@ -41,6 +41,8 @@ func _pair_world() -> World:
 
 func _contact(ol_in: Dictionary, dl_in: Dictionary, dl_jump := false) -> World:
 	var w := _pair_world()
+	if ol_in.get("low", false):
+		w.play_name = "Inside Zone"   # Low only chops on a run call (DRIVE, #520)
 	var dl: Athlete = w.athletes[DL]
 	if dl_in.has("dir"):
 		dl.velocity = dl_in["dir"] * 5.0
@@ -85,9 +87,9 @@ func test_no_kind_before_a_read_or_after_a_neutral_release() -> void:
 	var w := _pair_world()
 	assert_eq(_kinds(w), [K.NONE, K.NONE], "no read yet")
 	w.step({OL: _grab(Vector2.ZERO)}, DT)
-	for i in roundi(T.BLOCK_HOLD / DT) + 2:
+	for i in roundi(LinePlay.hold(w.block_mode()) / DT) + 2:   # the mode's hold (#520)
 		w.step({OL: _grab(Vector2.ZERO)}, DT)
-	assert_eq(w.athletes[DL].engaged_with, -1, "released at BLOCK_HOLD")
+	assert_eq(w.athletes[DL].engaged_with, -1, "released at the mode's hold")
 	assert_eq(_kinds(w), [K.NONE, K.NONE], "a timeout is no pancake and no shed")
 
 func test_results_end_with_the_state() -> void:
