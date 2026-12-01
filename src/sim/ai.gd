@@ -9,6 +9,7 @@ const Routes := preload("res://src/sim/routes.gd")
 const World := preload("res://src/sim/world.gd")
 const BotDifficulty := preload("res://src/sim/bot_difficulty.gd")
 const Steer := preload("res://src/sim/ai_steer.gd")
+const RunAI := preload("res://src/sim/ai_run.gd")
 
 var defense_enabled := true
 var offense_enabled := true
@@ -62,8 +63,8 @@ func presnap_tick(world, human_ids: Array, dt: float, down: int = 1, distance: f
 		world.break_huddle()   # the call is in: to the line
 	if world.def_huddle == World.Huddle.IN and _presnap_t >= T.AI_HUDDLE_TIME and not world.defense_picks:
 		world.break_defense_huddle()   # a bot defense has its call (Match suggests it): to the line
-	if not humans_on_offense and not snaps_on_clock and _presnap_t >= snap_delay:
-		world.snap()
+	if not humans_on_offense and not snaps_on_clock and _presnap_t >= snap_delay and world.motion_t < 0.0:
+		world.snap()   # a motion play (#555): this starts the motion; its cue snaps
 
 ## True when no human is on the offense (the bots own the snap).
 static func offense_is_bot(world, human_ids: Array) -> bool:
@@ -80,7 +81,7 @@ static func huddle_seconds(world, snap_delay: float) -> float:
 ## A bot offense's snap. Kickoffs vary depth so some are returnable and some go for touchbacks.
 func snap(world) -> bool:
 	if world.kick_play != "kickoff":
-		return world.def_huddle == World.Huddle.NONE and world.snap()   # #542: a late defensive call still gets set
+		return world.def_huddle == World.Huddle.NONE and world.motion_t < 0.0 and world.snap()   # #542; #555: motion snaps on its cue
 	var qb = world.find_role(world.offense_team, Athlete.Role.QB)
 	if qb == null or not world.ball.is_held_by(qb.id):
 		return false
@@ -124,8 +125,9 @@ func think(world, human_ids: Array) -> Dictionary:
 	var c = world.carrier()
 	var run_call: bool = world.is_run_play() and not world.forward_pass_thrown
 	var qb = world.find_role(world.offense_team, Athlete.Role.QB) if run_call else null
-	var exchange: bool = qb != null and (c == null or c.id == qb.id) and world.play_time <= T.AI_HANDOFF_WINDOW
-	if exchange and c != null and not human_ids.has(qb.id) and world.handoff(qb.id):
+	var exchange: bool = qb != null and (c == null or c.id == qb.id) and (world.play_time <= T.AI_HANDOFF_WINDOW or not world.custom_play.is_empty())
+	var carrier = world.run_carrier() if run_call else null   # #555: the RB, or a WR on an end around
+	if exchange and c != null and not human_ids.has(qb.id) and RunAI.exchange(world, qb):
 		c = world.carrier()
 		exchange = false
 	var custom_line: bool = not world.custom_play.is_empty() and not world.forward_pass_thrown   # drawn block jobs
@@ -133,7 +135,7 @@ func think(world, human_ids: Array) -> Dictionary:
 	var in_air: bool = c == null and world.ball.state == world.ball.State.IN_FLIGHT and world.forward_pass_thrown
 	var pass_phase: bool = c != null and c.team == world.offense_team and c.role == Athlete.Role.QB \
 		and c.position.y <= world.los_y and not world.forward_pass_thrown and (world.is_chaos() or not world.ball_crossed_los) \
-		and (not run_call or exchange)
+		and (not run_call or (exchange and not world.is_option()))
 	var landing := _landing_point(world) if in_air else Vector2.INF
 	if in_air and not world.kick_live and not world.is_chaos():   # kick catches ignore the jump; chaos walls bend the path
 		_contest_jumps(world, human_ids)
@@ -153,7 +155,7 @@ func think(world, human_ids: Array) -> Dictionary:
 			continue
 		if c != null and a.id == c.id:
 			if pass_phase:
-				if not exchange:
+				if not exchange or (world.is_pitch() and world.play_time > T.AI_HANDOFF_WINDOW):   # no toss in reach: pass
 					_qb_decide(world, a)
 					out[a.id] = Steer.qb_pocket(world, a)
 			else:
@@ -166,7 +168,7 @@ func think(world, human_ids: Array) -> Dictionary:
 			continue
 		if custom_line and offense_enabled and a.team == world.offense_team and (c == null or c.team == a.team) \
 				and (a.role == Athlete.Role.C or a.role == Athlete.Role.OL):
-			var lane: Vector2 = world.run_path()[0] if run_call else (c.position if c != null else a.position)
+			var lane: Vector2 = world.run_lane() if run_call else (c.position if c != null else a.position)
 			if world.route_paths.has(a.id):   # pulling (custom block job)
 				out[a.id] = _pull(world, a, lane)
 				continue
@@ -174,19 +176,13 @@ func think(world, human_ids: Array) -> Dictionary:
 				out[a.id] = Steer.approach_block(world, a, world.get_athlete(world.run_blocks[a.id]), lane)
 				continue
 		if run_call and offense_enabled and a.team == world.offense_team and (c == null or c.team == a.team):
-			if exchange and a.role == Athlete.Role.RB:
-				# A pitch back waits for the toss level with the QB (it can't go forward), toward the
-				# lane but inside pitch reach; then he runs his path. A handoff back comes to the QB.
-				var lane := Vector2(world.run_path()[0].x, qb.position.y)
-				var spot: Vector2 = qb.position + (lane - qb.position).limit_length(T.PITCH_REACH * 0.6)
-				out[a.id] = Steer.arrive(a, spot) if world.is_pitch() else Steer.arrive(a, qb.position)
-				if world.is_pitch() and world.handoff_cooldown > 0.0:   # the toss is up: run, it follows him
-					out[a.id] = {"dir": _route_dir(world, a), "sprint": true}
+			if exchange and a == carrier:   # meets the QB, or runs his path a pitch behind him (ai_run.gd)
+				out[a.id] = RunAI.carrier(world, a, qb, _route_dir(world, a))
 				continue
 			if world.run_blocks.has(a.id):
 				var target = world.get_athlete(world.run_blocks[a.id])
 				if not target.is_grounded():
-					var lane: Vector2 = world.run_path()[0]
+					var lane: Vector2 = world.run_lane()
 					out[a.id] = Steer.approach_block(world, a, target, lane)
 					continue
 		if c != null and a.team != c.team:

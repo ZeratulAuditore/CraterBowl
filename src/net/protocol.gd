@@ -23,7 +23,8 @@ const ENGAGED_SHIFT := 16       # per-athlete team int bits 16-19: block partner
 const ENGAGED_MASK := 15         # shortcut: partner ids up to 14 (7v7 has 14 athletes), widen the field if rosters grow
 const PASS_THROWN_FLAG := 1   # pass flags, separate from athlete flags
 const CROSSED_LOS_FLAG := 2
-const HUDDLE_FLAG := 8         # the offense is in its huddle (src/sim/huddle.gd); 4 stays unassigned
+const MOTION_FLAG := 4         # a man is in pre-snap motion (#555, src/sim/motion.gd)
+const HUDDLE_FLAG := 8         # the offense is in its huddle (src/sim/huddle.gd)
 const HUDDLE_TWINS_FLAG := 16  # ... and will line up in Twins Right (positions in the ring can't say)
 const DEF_HUDDLE_FLAG := 32    # the defense is in its huddle
 const STUMBLE_TIER_SHIFT := 6  # flags bits 6-7: Athlete.Stumble tier (#389)
@@ -64,7 +65,7 @@ static func encode_snapshot(m, tick: int, acks: Dictionary = {}) -> Dictionary:
 	var pass_flags := (PASS_THROWN_FLAG if w.forward_pass_thrown else 0) | (CROSSED_LOS_FLAG if w.ball_crossed_los else 0) \
 		| (HUDDLE_FLAG if w.huddle == w.Huddle.IN else 0) \
 		| (HUDDLE_TWINS_FLAG if w.huddle == w.Huddle.IN and w.offensive_formation() == w.Formation.TWINS_RIGHT else 0) \
-		| (DEF_HUDDLE_FLAG if w.def_huddle == w.Huddle.IN else 0)
+		| (DEF_HUDDLE_FLAG if w.def_huddle == w.Huddle.IN else 0) | (MOTION_FLAG if w.motion_t >= 0.0 else 0)
 	var snap := {
 		"k": "snap", "t": tick, "ph": w.phase, "off": w.offense_team, "los": w.los_y, "pf": pass_flags, "pt": w.last_possession,
 		"a": a, "r": r, "moves": moves,
@@ -175,6 +176,8 @@ static func apply_snapshot(m, s: Dictionary) -> void:
 	w.huddle = w.Huddle.IN if pass_flags & HUDDLE_FLAG else w.Huddle.NONE
 	w.huddle_formation = w.Formation.TWINS_RIGHT if pass_flags & HUDDLE_TWINS_FLAG else w.Formation.BALANCED
 	w.def_huddle = w.Huddle.IN if pass_flags & DEF_HUDDLE_FLAG else w.Huddle.NONE
+	if ((pass_flags & MOTION_FLAG) != 0) != (w.motion_t >= 0.0):
+		w.motion_t = 0.0 if pass_flags & MOTION_FLAG else -1.0   # route art and call locks; the host moves him
 	w.last_possession = s.get("pt", w.offense_team)
 	var a: PackedFloat32Array = s["a"]
 	var r: PackedInt32Array = s["r"]
@@ -447,7 +450,7 @@ static func _break(w) -> bool:
 ## Wire/sim compatibility version. Bump it in the same PR as any change to the wire format
 ## (message keys or fields, snapshot layout, action shapes) or to sim rules a host and client
 ## must agree on (src/sim). Rule and reasons: docs/design/netcode.md "Version handshake".
-const VERSION := 21
+const VERSION := 22
 const VERSION_FILE := "res://VERSION"
 const VERSION_FLAG := "--protocol-version="   # debug: pretend to be another version (net_test.sh)
 
