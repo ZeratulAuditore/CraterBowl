@@ -2,6 +2,12 @@ extends RefCounted
 ## Ballistic pass solver. Sim space: (x, y) field, z height. Units yards/s.
 
 const T := preload("res://src/sim/tuning.gd")
+const Athlete := preload("res://src/sim/athlete.gd")
+
+## The ball is with a quarterback who can still throw it: views draw it in both his hands.
+static func two_hand_hold(world) -> bool:
+	var holder = world.get_athlete(world.ball.holder_id)
+	return holder != null and holder.role == Athlete.Role.QB and world.can_throw(holder.id)
 
 static func speed_for_power(power: float) -> float:
 	return lerpf(T.THROW_SPEED_MIN, T.THROW_SPEED_MAX, clampf(power, 0.0, 1.0))

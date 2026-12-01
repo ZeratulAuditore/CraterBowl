@@ -317,6 +317,7 @@ func configure(size: int, practice: String = "", mode: String = "classic") -> vo
 	field = world.field
 	roster = Roster.new()
 	ai = AI.new()
+	ai.set_difficulty(_cli_args().get("difficulty", "normal"))   # #264: host-side, from the menu or --difficulty
 	predictor = Predictor.new()
 	interp = Interp.new()
 	views = []
@@ -693,29 +694,13 @@ func _match_awards(ratings: Dictionary) -> Dictionary:
 			"rating": ratings.get(aid, 0.0), "mode": match_mode}
 	return {"xp": xp, "ctx": ctx}
 
-## Older clients read the award by name. Include aliases only for unique names.
-func _broadcast_match_awards(awards: Dictionary) -> void:
-	var athlete_by_name := {}
-	for aid in awards["xp"]:
-		var display_name := owner_name(aid)
-		athlete_by_name[display_name] = -1 if athlete_by_name.has(display_name) else aid
-	for display_name in athlete_by_name:
-		var aid: int = athlete_by_name[display_name]
-		if aid >= 0:
-			awards["xp"][display_name] = awards["xp"][aid]
-			awards["ctx"][display_name] = awards["ctx"][aid]
-	net.broadcast_event("awards", awards)
-
-## Every machine credits only its own player's local profile (XP + achievements).
+## Every machine credits only its own player's local profile (XP + achievements), keyed by athlete id.
 func _apply_award(xp: Dictionary, ctx: Dictionary = {}) -> void:
-	var me: Variant = my_id
-	if not xp.has(me):
-		me = player_name if is_client() else owner_name(my_id)
-	var amount = xp.get(me)
+	var amount = xp.get(my_id)
 	if not (amount is int and amount >= 0 and amount <= Cosmetics.MAX_MATCH_XP):
 		return
-	var context = ctx.get(me)
-	if ctx.has(me) and not Achievements.valid_match_context(context):
+	var context = ctx.get(my_id)
+	if ctx.has(my_id) and not Achievements.valid_match_context(context):
 		return
 	var total: int = amount
 	profile.games += 1
@@ -759,7 +744,7 @@ func _on_match_event(n: String, data: Dictionary) -> void:
 			var awards := _match_awards(ratings)
 			_apply_award(awards["xp"], awards["ctx"])
 			if is_server():
-				_broadcast_match_awards(awards)
+				net.broadcast_event("awards", awards)
 		summary_lines = stats.summary_lines()
 		print("MATCH SUMMARY:\n  " + "\n  ".join(summary_lines))
 		if replay_auto and not replay_viewer:   # the final whistle beats a highlight (V replays it in the reel)
@@ -1549,7 +1534,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	var launch := get_node_or_null("/root/Launch")
 	if launch != null and launch.menu_open():
 		return
-	if e is InputEventKey and not e.pressed and e.keycode == KEY_C and taunt_wheel.open:
+	if e is InputEventKey and not e.pressed and e.keycode == KEY_X and taunt_wheel.open:
 		taunt(taunt_wheel.release())   # #139: release performs the highlighted taunt
 		return
 	if not (e is InputEventKey and e.pressed and not e.echo):
@@ -1603,8 +1588,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		KEY_H:   # pre-snap QB on a pass play: pick the hot-route receiver (#347); live: pitch (#556)
 			if not hot_route.cycle_target():
 				do_action({"a": "pitch"})
-		KEY_C:
-			open_taunt_wheel()
+		KEY_X:
+			open_taunt_wheel()   # C is Low (#517), read as a held key in _physics_process
 		KEY_T:
 			if drill == null:
 				do_action({"a": "timeout"})
@@ -1632,7 +1617,10 @@ func _physics_process(delta: float) -> void:
 	var my_input := {
 		"dir": Vector2.ZERO if local_input_blocked else read_input(),
 		"sprint": not local_input_blocked and (sprint_override if sprint_override != null else Input.is_key_pressed(KEY_SHIFT)),
-		"block": not local_input_blocked and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT),
+		# Grab (sim key `block`, #517): right mouse, or LT through Launch's pad layer.
+		"block": not local_input_blocked and (Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
+			or Input.is_key_pressed(Controls.PAD_ONLY_KEYS["grab"])),
+		"low": not local_input_blocked and Input.is_key_pressed(KEY_C),
 		World.HUMAN: true,
 	}
 	if in_lobby():
@@ -1654,7 +1642,7 @@ func _physics_process(delta: float) -> void:
 	if is_client():
 		# Predict own athlete now; server stays authoritative and reconciles via acks.
 		var seq := predictor.record(my_input["dir"], my_input["sprint"], delta, my_input["block"])
-		net.send_input(my_input["dir"], my_input["sprint"], seq, my_input["block"])
+		net.send_input(my_input["dir"], my_input["sprint"], seq, my_input["block"], my_input["low"])
 		var me = world.get_athlete(my_id)
 		if me and net.my_athlete >= 0:
 			world.predict_step(me, my_input["dir"], my_input["sprint"], delta, my_input["block"])

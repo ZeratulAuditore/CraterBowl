@@ -44,19 +44,19 @@ func steps() -> Array:
 		[41, func(): _check_sprint(true, "a new K press in the match sprints again")],
 		[42, func():
 			_send_key(KEY_K, false)
-			_axis(JOY_AXIS_TRIGGER_LEFT, 0.9)],
+			_l3(true)],   # L3 sprints on the pad (LT is Grab since #517)
 		[45, func():
-			_check_sprint(true, "LT sprints")
+			_check_sprint(true, "L3 sprints")
 			_send_key(KEY_ESCAPE, true); _send_key(KEY_ESCAPE, false)],
 		[46, func():
-			check(launch.menu_open(), "Esc opens the menu with LT held")
-			_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
-			check(not Input.is_key_pressed(KEY_SHIFT), "releasing LT in the menu releases sprint")
-			_axis(JOY_AXIS_TRIGGER_LEFT, 0.9)
-			check(not Input.is_key_pressed(KEY_SHIFT), "pulling LT in the menu does not sprint")
-			_axis(JOY_AXIS_TRIGGER_LEFT, 0.0)
+			check(launch.menu_open(), "Esc opens the menu with L3 held")
+			_l3(false)
+			check(not Input.is_key_pressed(KEY_SHIFT), "releasing L3 in the menu releases sprint")
+			_l3(true)
+			check(not Input.is_key_pressed(KEY_SHIFT), "pressing L3 in the menu does not sprint")
+			_l3(false)
 			_send_key(KEY_ESCAPE, true); _send_key(KEY_ESCAPE, false)],
-		[49, func(): _check_sprint(false, "no sprint after resume from the LT release")],
+		[49, func(): _check_sprint(false, "no sprint after resume from the L3 release")],
 		[50, _finish],
 	]
 
@@ -79,9 +79,9 @@ func _send_key(code: int, down: bool) -> void:
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
 
-func _axis(axis: JoyAxis, value: float) -> void:
-	var event := InputEventJoypadMotion.new()
-	event.axis = axis
-	event.axis_value = value
+func _l3(down: bool) -> void:
+	var event := InputEventJoypadButton.new()
+	event.button_index = JOY_BUTTON_LEFT_STICK
+	event.pressed = down
 	Input.parse_input_event(event)
 	Input.flush_buffered_events()
