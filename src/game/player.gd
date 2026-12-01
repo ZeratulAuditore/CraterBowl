@@ -800,8 +800,8 @@ func _choose_anim(spd: float, down: bool) -> void:
 	if fair_catch_shown and spd < 1.5:
 		_play("Pistol_Aim_Up", 0.12)   # arm straight up: the fair-catch wave
 		return
-	if athlete.blocking:
-		_play("u2/Idle_Shield")
+	if athlete.blocking and athlete.engaged_with < 0 and spd < 0.5:
+		_play("Crouch_Idle")   # holding Grab, set to take on a rusher (#517: no more Idle_Shield arm, #427)
 		return
 	# A little hysteresis on the speed: no flicker at the edge.
 	_push = athlete.engaged_with >= 0 and spd < PUSH_MAX_SPEED + (0.5 if pose and pose.push_weight > 0.5 else 0.0)
@@ -894,10 +894,8 @@ func _to_foe() -> Vector2:
 
 func _locomotion(spd: float, presnap: bool, backward := false) -> void:
 	if spd < 0.5:
-		if presnap and _role in LINEMEN:
-			_play("Crouch_Idle")
-		elif presnap and _role in ["LB", "CB", "S"] and athlete.set_lock:
-			_play("u2/Idle_Shield")
+		if presnap and (_role in LINEMEN or (_role in ["LB", "CB", "S"] and athlete.set_lock)):
+			_play("Crouch_Idle")   # a set LB/CB/S crouches ready, a roamer stands (#427, was Idle_Shield)
 		else:
 			_play("Idle")
 	elif spd < 5.0:

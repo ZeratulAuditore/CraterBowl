@@ -15,6 +15,7 @@ const DefensivePlaybook := preload("res://src/sim/defensive_playbook.gd")
 const Playbook := preload("res://src/sim/playbook.gd")
 const Huddle := preload("res://src/sim/huddle.gd")
 const Penalties := preload("res://src/sim/penalties.gd")
+const LinePlay := preload("res://src/sim/line_play.gd")
 
 enum Phase { PRESNAP, LIVE, DEAD }
 enum Formation { BALANCED, TWINS_RIGHT }
@@ -65,6 +66,8 @@ var defense_picks := false # #542: a human calls the defense, so it keeps its hu
 var last_offensive_calls := ["", ""]
 var last_defensive_calls := ["", ""]
 var route_of := {}      # athlete_id -> route name (eligible offense receivers)
+var hot_route_id := -1  # receiver the QB hot-routed this play, -1 = none (#347)
+var _hot_base := ""     # host-only: that receiver's route before the hot route
 var route_paths := {}   # athlete_id -> Array[Vector2] absolute, set at snap
 var ruleset := "classic"
 var rules := {"gravity": 1.0, "anyone_throws": false, "self_catch": false, "max_bounces": 0, "walls": false}
@@ -465,12 +468,17 @@ func available_plays() -> Array:
 func is_run_play() -> bool:
 	return custom_play.get("kind") == "run" if not custom_play.is_empty() else Routes.RUN_PLAYS.has(play_name)
 
+## Run (DRIVE) or pass (ANCHOR) blocking from the play call (#520); kicks, returns, Chaosball: ANCHOR.
+func block_mode() -> int:
+	return LinePlay.mode_for(is_run_play() and kick_play.is_empty() and not is_chaos() and possession_team() == offense_team)
+
 func call_play(name: String) -> bool:
 	if not available_plays().has(name):
 		return false
 	play_name = name
 	custom_play = {}
 	route_of = {}
+	hot_route_id = -1
 	run_flipped = false
 	if not is_run_play():
 		var recv := receivers_in_order()
@@ -488,6 +496,7 @@ func call_custom_play(def) -> bool:
 	play_name = play.name
 	custom_play = play
 	route_of = {}
+	hot_route_id = -1
 	run_flipped = false
 	if kick_play.is_empty() and play.has("spots"):
 		_apply_formation(Formation.BALANCED)   # unplaced slots on their usual spots
@@ -722,6 +731,8 @@ func flip_play() -> bool:
 	var route = route_of[left]
 	route_of[left] = _mirror(route_of[right])
 	route_of[right] = _mirror(route)
+	if hot_route_id == left or hot_route_id == right:   # the hot tag follows its route (#347)
+		hot_route_id = right if hot_route_id == left else left
 	for r in receivers.slice(2):
 		if route_of.has(r.id):
 			route_of[r.id] = _mirror(route_of[r.id])
@@ -745,9 +756,25 @@ func set_route(id: int, route: String) -> bool:
 	var a := get_athlete(id)
 	if a == null or a.team != offense_team or not is_eligible_receiver(a) or a.role == Athlete.Role.QB:
 		return false
-	if is_run_play() or not Routes.ROUTES.has(route):
-		return false
+	if is_run_play() or not Routes.ROUTES.has(route) or id == hot_route_id:
+		return false   # the QB's hot route wins until the next call (#347)
 	route_of[id] = route
+	return true
+
+## #347: the offense's QB may hot-route one receiver before a Classic pass-play snap.
+func can_hot_route(by: Athlete) -> bool:   # named plays only: a custom play's routes are drawn by hand (#544)
+	return can_choose_formation(by) and not is_run_play() and custom_play.is_empty()
+
+## One hot route per play: moving it to another receiver restores the first one's route.
+func hot_route(by: Athlete, target: int, route: String) -> bool:
+	if not can_hot_route(by) or not route_of.has(target) or not (route_of[target] is String) or not Routes.ROUTES.has(route):
+		return false
+	if hot_route_id != target:
+		if route_of.has(hot_route_id):
+			route_of[hot_route_id] = _hot_base
+		_hot_base = route_of[target]
+		hot_route_id = target
+	route_of[target] = route
 	return true
 
 ## A set defender who may stand up and roam: pre-snap, non-DL, still locked.
@@ -1062,7 +1089,7 @@ func carrier() -> Athlete:
 
 ## Input key that marks an athlete as human-controlled (#62). Callers set it on
 ## every human input (main.gd: local player and each remote peer); `ai.think`
-## never does. Humans block only while holding the shield and release when they
+## never does. Humans block only while holding Grab (`block`) and release when they
 ## let go; bots auto-engage. The flag is explicit so a `block` key on a bot
 ## input can't silently flip it to human rules.
 const HUMAN := "human"
@@ -1192,6 +1219,7 @@ func _can_be_blocked(d: Athlete) -> bool:
 func _step_blocks(prev: Array, inputs: Dictionary, dt: float) -> void:
 	for a in athletes:
 		a.immune_t = maxf(0.0, a.immune_t - dt)
+	var mode := block_mode()   # run / pass blocking (#520)
 	# Form new engagements
 	for b in athletes:
 		if not _can_block(b) or (is_human_input(inputs.get(b.id, {})) and not b.blocking):
@@ -1207,6 +1235,11 @@ func _step_blocks(prev: Array, inputs: Dictionary, dt: float) -> void:
 			var d_spd: float = d.velocity.length()
 			var heading_in: bool = d_spd < T.ENGAGE_FOE_MOVING or d.velocity.dot(-dir) >= T.ENGAGE_FOE_HEADING_DOT * d_spd
 			if to.length() <= T.ENGAGE_DIST and b.facing.dot(dir) >= T.ENGAGE_FACING_DOT and heading_in:
+				# Contact read (#518): only a won or tied read grabs; the rest hit and part.
+				var read := LinePlay.read_pair(b, d, inputs.get(b.id, {}), inputs.get(d.id, {}), mode)
+				event.emit("read", {"blocker": b.id, "defender": d.id, "outcome": read})
+				if not LinePlay.apply(read, b, d):
+					break
 				b.engaged_with = d.id
 				d.engaged_with = b.id
 				b.engage_t = 0.0
@@ -1220,16 +1253,25 @@ func _step_blocks(prev: Array, inputs: Dictionary, dt: float) -> void:
 			continue
 		var b := get_athlete(d.engaged_with)
 		d.engage_t += dt
-		if d.engage_t >= T.BLOCK_HOLD or b == null or not b.can_act() or ball.is_held_by(b.id):
+		if d.engage_t >= LinePlay.hold(mode) or b == null or not b.can_act() or ball.is_held_by(b.id):
 			_release_block(d, b)
 			continue
 		if b.blocking and prev[b.id].distance_to(d.position) > T.ENGAGE_DIST + 0.12:
 			_release_block(d, b)
 			continue
+		var bar := LinePlay.struggle(b, d, inputs.get(b.id, {}), inputs.get(d.id, {}), dt, LinePlay.bar_bias(mode))   # leverage bar (#519)
+		if bar != LinePlay.Bar.HOLD:
+			if bar == LinePlay.Bar.SHED:
+				_release_block(d, b)
+			LinePlay.finish(bar, b, d)
+			event.emit("pancake" if bar == LinePlay.Bar.PANCAKE else "leverage_shed", {"blocker": b.id, "defender": d.id})
+			continue
 		var d_delta: Vector2 = d.position - prev[d.id]
 		var b_delta: Vector2 = b.position - prev[b.id]
-		d.position = field.clamp_playable(prev[d.id] + d_delta.lerp(b_delta, T.BLOCK_DRIVE))
-		d.velocity = d.velocity.lerp(b.velocity, T.BLOCK_DRIVE)
+		var slide := LinePlay.slide(b, d, inputs.get(d.id, {}), mode, dt)
+		d.position = field.clamp_playable(prev[d.id] + d_delta.lerp(b_delta, LinePlay.drive(mode)) + slide)
+		b.position = field.clamp_playable(b.position + slide)
+		d.velocity = d.velocity.lerp(b.velocity, LinePlay.drive(mode))
 
 func _release_block(d: Athlete, b: Athlete) -> void:
 	d.engaged_with = -1
