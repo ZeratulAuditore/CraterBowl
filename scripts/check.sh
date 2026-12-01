@@ -11,11 +11,10 @@ if ! command -v "$godot_bin" >/dev/null; then
   exit 1
 fi
 start=$(date +%s)
-# Isolate user:// (Godot uses $XDG_DATA_HOME on Linux, %APPDATA% on Windows): tests can never touch
-# the player's real saves/settings, and edits the user (or another session) makes mid-run can't fail
-# the guard. A fresh empty dir also shows how a first-time player boots (no profile, no settings).
+# Isolate user:// (Godot uses $XDG_DATA_HOME on Linux): tests can never touch the player's real
+# saves/settings, and edits the user (or another session) makes mid-run can't fail the guard.
+# A fresh empty dir also shows how a first-time player boots (no profile, no settings).
 export XDG_DATA_HOME="$(mktemp -d "${TMPDIR:-/tmp}/fl-userdata.XXXXXX")"
-case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) export APPDATA="$(cygpath -m "$XDG_DATA_HOME")" ;; esac  # #580
 trap 'rm -rf "$XDG_DATA_HOME"' EXIT
 step() {
   local name=$1; shift

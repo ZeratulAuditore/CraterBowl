@@ -114,7 +114,7 @@ All feel numbers (speeds, stamina, field size, ball, run game, AI timers, Chaosb
 
 Every path is overridable from the CLI (`--settings-file`, `--profile-file`, `--leaderboard-file`,
 `--ranked-file`, `--training-file`, `--replay-dir`); tests use these, and `check.sh` also isolates
-`XDG_DATA_HOME` (and `APPDATA` on Windows). Leaderboard and ratings are local to whoever hosted, which is why progression isn't
+`XDG_DATA_HOME`. Leaderboard and ratings are local to whoever hosted, which is why progression isn't
 trustworthy yet (#28).
 
 ## Adding a rule or feature end to end

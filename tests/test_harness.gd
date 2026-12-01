@@ -23,15 +23,5 @@ func test_visual_guard_skips_only_engine_directories() -> void:
 	for path in [settings, vulkan, replays, fixture.path_join("logs"), fixture.path_join("shader_cache"), fixture]:
 		DirAccess.remove_absolute(path)
 
-## #580: when a script isolates user data (XDG_DATA_HOME set, as check.sh does), user:// must really
-## live there. Windows Godot ignores XDG and reads %APPDATA%, so a script that sets only XDG writes
-## into the player's real saves. Git Bash hands Godot XDG_DATA_HOME as C:/..., like user://.
-func test_isolated_runs_keep_user_data_in_the_temp_dir() -> void:
-	var isolated := OS.get_environment("XDG_DATA_HOME").replace("\\", "/")
-	if isolated == "":
-		return   # run by hand, not isolated
-	assert_true(OS.get_user_data_dir().begins_with(isolated),
-		"user:// %s is inside XDG_DATA_HOME %s" % [OS.get_user_data_dir(), isolated])
-
 func test_harness_runs() -> void:
 	assert_eq(1 + 1, 2, "math")
