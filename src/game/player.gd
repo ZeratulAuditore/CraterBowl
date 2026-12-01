@@ -217,6 +217,7 @@ func _ready() -> void:
 		skel.add_child(pose)
 		stumble = StumblePose.new()
 		skel.add_child(stumble)   # after pose: modifiers run in child order
+		skel.add_child(preload("res://src/game/art/hand_floor.gd").new(self))   # last: no hands in the turf (#457)
 		stumble_rag = StumbleRagdoll.new(self)
 		# Pin the ball after the clip and pose modifier have run, so it never trails the hand.
 		skel.skeleton_updated.connect(_pin_ball)

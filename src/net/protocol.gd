@@ -78,6 +78,9 @@ static func encode_snapshot(m, tick: int, acks: Dictionary = {}) -> Dictionary:
 		snap["fc"] = w.fair_catch_id   # only while signaled: snapshots sit near the 1400-byte budget
 	return snap
 
+## `rt` entry bit for the QB's hot-routed receiver (#347); the low bits stay the route index.
+const HOT_ROUTE_FLAG := 1 << 8
+
 const CUSTOM_CALL := "*"   # "pl"/"dc" value while a custom playbook call is in effect
 
 ## A client's copy of the host's custom calls, from a "custom_call" event (World.emit_custom_call).
@@ -92,6 +95,8 @@ static func _routes_array(w) -> PackedInt32Array:
 	out.resize(w.athletes.size())
 	for i in w.athletes.size():
 		out[i] = Routes.route_index(w.route_of.get(i, "")) if w.route_of.has(i) else -1
+		if i == w.hot_route_id and out[i] >= 0:
+			out[i] |= HOT_ROUTE_FLAG
 	return out
 
 ## Validate the entire snapshot before it can advance the client tick or write game state.
@@ -228,9 +233,13 @@ static func apply_snapshot(m, s: Dictionary) -> void:
 	w.hold_t = cs[1]
 	var rt: PackedInt32Array = s.get("rt", PackedInt32Array())
 	w.route_of = {}
+	w.hot_route_id = -1
 	for i in rt.size():
-		if rt[i] >= 0 and rt[i] < Routes.ROUTE_NAMES.size():
-			w.route_of[i] = Routes.ROUTE_NAMES[rt[i]]
+		var route := rt[i] & ~HOT_ROUTE_FLAG
+		if rt[i] >= 0 and route < Routes.ROUTE_NAMES.size():
+			w.route_of[i] = Routes.ROUTE_NAMES[route]
+			if rt[i] & HOT_ROUTE_FLAG:
+				w.hot_route_id = i
 	if w.custom_play.get("kind") == "pass":   # drawn routes (rt -1) from the call as sent, flips included
 		for slot in w.custom_play.routes:
 			var rec = w.athlete_at_slot(w.offense_team, slot)
@@ -353,6 +362,10 @@ static func sanitize_action(act) -> Dictionary:
 		"route":
 			var r = act.get("r", "")
 			return {"a": "route", "r": r} if r is String and Routes.ROUTES.has(r) else {}
+		"hot":   # #347: the QB hot-routes receiver `t` onto route `r`
+			var ht = act.get("t")
+			var hr = act.get("r", "")
+			return {"a": "hot", "t": ht, "r": hr} if ht is int and hr is String and Routes.ROUTES.has(hr) else {}
 		"cplay", "cdefense":   # a play from the caller's custom playbook, validated field by field
 			var d := Playbook.sanitize_play(act.get("d"), "offense" if act["a"] == "cplay" else "defense")
 			return {} if d.is_empty() else {"a": act["a"], "d": d, "h": _flag(act, "h")}
@@ -418,6 +431,8 @@ static func apply_action(m, athlete_id: int, action) -> bool:
 			return ath.team != w.offense_team and w.call_defense(act["p"]) and _break_defense(w)
 		"route":
 			return w.phase == w.Phase.PRESNAP and w.set_route(athlete_id, act["r"])
+		"hot":
+			return w.hot_route(ath, act["t"], act["r"])
 		"cplay":   # "h": the playbook's automatic first call (playbook_caller.gd) keeps the huddle
 			return ath.team == w.offense_team and w.kick_play != "kickoff" and w.call_custom_play(act["d"]) \
 				and (act["h"] or _break(w))
@@ -434,7 +449,7 @@ static func _break(w) -> bool:
 ## Wire/sim compatibility version. Bump it in the same PR as any change to the wire format
 ## (message keys or fields, snapshot layout, action shapes) or to sim rules a host and client
 ## must agree on (src/sim). Rule and reasons: docs/design/netcode.md "Version handshake".
-const VERSION := 19
+const VERSION := 21
 const VERSION_FILE := "res://VERSION"
 const VERSION_FLAG := "--protocol-version="   # debug: pretend to be another version (net_test.sh)
 

@@ -111,6 +111,15 @@ never show up there.
   `play`, `cplay` (without `h`), `recall_call` (offense) and `kick_call` break the offense's huddle. Protocol v17.
   The `formation` action takes the formation index `f` (Balanced 0, Twins Right 1, #345). The host allows it
   for the offensive QB before a Classic scrimmage snap and sends the new wideout positions in its ordinary snapshots.
+  The `hot` action (#347) takes an int receiver id `t` and a route `r` in `Routes.ROUTES`. Like `formation` it
+  has no separate client path: `apply_action` calls `World.hot_route`, which is the only rule (offensive QB,
+  pre-snap, Classic pass play, target already in `route_of`), so the host step and a local game agree.
+  The client sends it with H (pick a receiver, kept locally) then F. The result travels in the existing `rt`
+  array, and bit 8 names the hot receiver. A new snapshot key was rejected because snapshots sit near the
+  1400-byte budget. While a receiver is hot-routed, the host refuses their own `route` action, so the tag
+  never misdescribes the route. The receiver's previous route (`_hot_base`) is host-only. Clients never
+  predict the action and only read the result. Adding the action and the bit bumped `Protocol.VERSION` to 19
+  (merged after the v18 custom-playbook and pitch changes).
   The kicking actions are `kick` (finite target `t` and power `p` clamped to 0–1),
   `kick_call` (`k` is `""`, `"punt"` or `"fg"`), and `toss` (`c` is `"receive"` or `"kick"`).
   Other actions return `{}`, including legacy `team` and `pick` requests.
@@ -193,8 +202,8 @@ Whether CI should enforce the bump is #223; today it's a review rule.
 | `b` | ball: state, holder, pos xyz, vel xyz |
 | `d`, `s`, `c`, `to` | downs (offense, down, los, first-down y), score, clock (half, remaining, play clock, final, quarter, quarter length in seconds), timeouts |
 | `ph`, `off`, `los`, `pt`, `ms`, `tp` | world phase, offense team, LOS, last possession, match state, try points |
-| `pf` | Pass flags. Bit 0 tracks whether a forward pass has been thrown. Bit 1 tracks whether a runner has carried the ball across the LOS this down (#312). Bit 2 (4): a man is in pre-snap motion (#555, protocol v19; the host moves him, clients use it for route art and the call lock). Bit 3 (8): the offense is in its huddle; bit 4 (16): and will line up in Twins Right (the ring hides the formation); bit 5 (32): the defense is in its huddle. Protocol v17 |
-| `pl`, `rt`, `dc`, `rf`, `hc`, `cs` | play name, route index per athlete (-1 none or a drawn route), defensive call, run flipped, handoff cooldown, Chaosball streak/hold. `pl`/`dc` are `"*"` while a custom playbook call is in effect: the client uses the call from its last `custom_call` event (protocol v17) |
+| `pf` | Pass flags. Bit 0 tracks whether a forward pass has been thrown. Bit 1 tracks whether a runner has carried the ball across the LOS this down (#312). Bit 2 (4): a man is in pre-snap motion (#555, protocol v21; the host moves him, clients use it for route art and the call lock). Bit 3 (8): the offense is in its huddle; bit 4 (16): and will line up in Twins Right (the ring hides the formation); bit 5 (32): the defense is in its huddle. Protocol v17 |
+| `pl`, `rt`, `dc`, `rf`, `hc`, `cs` | play name, route index per athlete (-1 none or a drawn route; bit 8 `HOT_ROUTE_FLAG` marks the QB's hot-routed receiver, #347), defensive call, run flipped, handoff cooldown, Chaosball streak/hold. `pl`/`dc` are `"*"` while a custom playbook call is in effect: the client uses the call from its last `custom_call` event (protocol v17) |
 | `ack` | athlete id → last input `seq` the server consumed (`NetSession.acks()`) |
 
 Each message contains a full snapshot. Before advancing its last accepted tick, the client validates
@@ -207,7 +216,8 @@ Optional fields retain their compatibility defaults.
 When adding wire fields, update the encoder, validator, decoder and protocol tests together.
 The quarter fields extend the clock array after its four original entries. If they are absent (a pre-quarters host),
 the client maps the half to Q1/Q3; a zero quarter length (the old halves marker) falls back to the default 2:30
-quarter, so no client ever shows H1/H2 (#130).
+quarter, so no client ever shows H1/H2 (#130). Overtime rides the same field: quarter 5 is the
+sudden-death OT period (#16), which clients label `OT`/`FINAL/OT`. That new match state bumped `Protocol.VERSION` to 20.
 
 ## Client prediction (`client_predictor.gd`)
 
@@ -266,7 +276,7 @@ messages are reliable on channel 0.
 
 | `k` | Direction | Payload / effect |
 |---|---|---|
-| `enq` | C→MM | `mode` (casual/competitive), `size`, `rating`, `name`, `party`, `party_size`, `game`, `seat`, `v` (protocol version, #165) → `mm.enqueue`, or `refused` on a version mismatch |
+| `enq` | C→MM | `mode` (casual/competitive/coop, #263), `size`, `rating`, `name`, `party`, `party_size`, `game`, `seat`, `v` (protocol version, #165) → `mm.enqueue`, or `refused` on a version mismatch |
 | `refused` | MM→C | `why`, `v`: the client's version doesn't match (#165); the client hangs up and shows `why` on the menu |
 | `queued` | MM→C | `ok`, `n` (queue length) |
 | `match` | MM→C | `role:"host"` + `mode`, `size`, `expected`, `seats` (seat token → team), `teams` (name → team, legacy), `game`; `role:"join"` + `code`; or `role:"cancel"` to an elected host whose order expired (#308) |
