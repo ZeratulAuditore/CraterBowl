@@ -116,6 +116,29 @@ and the pair's movement; the numbers live in `LinePlay` (`hold`, `drive`, `bar_b
 - No wire change: the client already has the play call (`pl`) and `kick_play` (`kp`) in the snapshot, so it derives
   the same mode.
 - Bots block the same way they did; they just get the mode's numbers. Bot reads (chop on runs) are #521.
+### Animations (#522)
+Each result has its own clip on both athletes (`src/game/line_pose.gd`, called from `player.gd`). Clips are
+Quaternius UAL ones already in the project, with procedural body tweaks on top; nothing waits on the retarget
+pipeline (#388).
+
+| Result | Blocker | Rusher |
+|---|---|---|
+| Grab (win / tie) | push layer (`Push` upper body), leaning in by the bar | same; the side the bar favours leans in further (up to ~21 deg), the other is stood up |
+| Chop | head-first dive at the knees (`Roll` launch held, 0.55 m lower), up through `Crouch_Idle` | upended over him (`Roll` somersault), then prone and up (`Swim_Fwd` hold, `Crouch_Idle`) |
+| Hurdle | the same dive, then face down on the turf (prone) for `CHOP_MISS_DOWN` | knees tucked over him (`u2/NinjaJump_Start` / `NinjaJump_Idle`, leaning forward) |
+| Flip | scoop and heave (`u2/Sword_Regular_A`) | backflip about the hips, up to 0.8 m high, landing on his back (`u2/Hit_Knockback`), then `u2/LayToIdle` |
+| Pancake | drives through him (`u2/Sword_Dash`, pitched forward) | slammed flat on his back (`u2/Hit_Knockback` at 1.7x, a squash on impact), `u2/LayToIdle` up |
+| Shed / slip | knocked back on his heels (`u2/Idle_Shield_Break`) | bursts out low (`u2/Shield_Dash`, pitched forward) for the `SHED_BURST` |
+
+- The clip comes from synced state only (`LinePose.kind_of`: `last_read`, `engaged_with`, the knockdown timer,
+  `burst_t`, `leverage`, `jump_t`), never from world events, so the host, a joiner (also one who joins mid-play) and
+  a replay pick the same clip. A blocker's clip (chop, flip, pancake, beaten) shows while a rusher within 3 yd with
+  the same `last_read` shows the matching result. A pancake is a downed rusher whose `last_read` is a grab and whose
+  bar is full (+0.9 or more); a shed is a bursting one whose bar is empty.
+- Replays record the clip as 4 flag bits (`Replay.F_LINE_SHIFT`, see `replays.md`), so an instant replay or a saved
+  replay plays the same clips. The grab lean is live only: the bar isn't recorded, so a replayed grab leans evenly.
+- Slip (the read's "BEAT") and the bar's shed use the same pair of clips: both are the rusher bursting free.
+- Clips the UAL packs don't have (a real cut block, a rip/swim past the blocker, a body slam) are #537.
 
 ### Human blocking (Grab)
 - Hold **right mouse** while your team has the ball and you aren't the carrier. You move at `BLOCK_SPEED`
@@ -127,7 +150,8 @@ and the pair's movement; the numbers live in `LinePlay` (`hold`, `drive`, `bar_b
 - **Low** (hold **C**, gamepad **LB**, rebindable) is carried from the local player and every joined peer into the
   World inputs as `low` (#517). It is the LOW height in the contact read (#518): chop as a blocker, dip as a rusher.
 - Look: a lineman (or set LB/CB/S before the snap) holding Grab or set in his stance crouches (`Crouch_Idle`);
-  engaged, he plays the push layer. The `u2/Idle_Shield` stop-sign arm is gone (#427, #517).
+  holding Grab, his hands are up and out (the push layer), and engaged he keeps pushing. The `u2/Idle_Shield`
+  stop-sign arm (#427, #517) and the translucent blue shield disc (#526) are gone.
 
 ### Pass protection (bots)
 - Each bot C/OL targets the nearest standing defender within `PROTECTION_RANGE` (8 yd), moves to a spot 0.9 yd in
@@ -178,8 +202,9 @@ and the pair's movement; the numbers live in `LinePlay` (`hold`, `drive`, `bar_b
 - `src/sim/player_motion.gd` — Grab speed and frozen facing. `src/sim/athlete.gd` — `blocking`, engagement fields.
 - `src/sim/line_play.gd` — contact read (`height`, `side`, `read`, `read_pair`, `apply`; #518) and leverage bar (`stick_side`, `struggle`, `finish`, `pancake_down`, `quantize_leverage`; #519), block modes (`mode_for`, `hold`, `drive`, `bar_bias`, `slide`; #520). Constants in `src/sim/tuning.gd`.
 - `src/sim/ai.gd` — `_respect_blocking_zone` (#253). `src/sim/ai_steer.gd` — `protect`, `approach_block`, `pursue`, `qb_pocket`.
+- `src/game/line_pose.gd` — the result clips (#522): `kind_of` from synced state, `play`, `apply_body`; `player.gd` calls in.
 - `src/game/main.gd` — Grab (right mouse / LT) and Low (C / LB) input, `World.HUMAN` flag on local and peer inputs, protection/run-block art.
-- Tests: `tests/test_blocking.gd`, `tests/test_live_controls.gd` (Grab, spin shed), `tests/test_line_play.gd` (contact read table + each outcome, leverage bar: pancake, shed, timeout, spin/dash; block modes: `block_mode` per call, the mode table, hold, push/give, drive, chop, bar drift), `tests/test_low_input.gd` (`low` on the wire), `tests/test_controls.gd` (keys, pad map), `tests/test_run_game.gd`
+- Tests: `tests/test_blocking.gd`, `tests/test_live_controls.gd` (Grab, spin shed), `tests/test_line_play.gd` (contact read table + each outcome, leverage bar: pancake, shed, timeout, spin/dash; block modes: `block_mode` per call, the mode table, hold, push/give, drive, chop, bar drift), `tests/test_line_pose.gd` (each result's clip kind on both sides, joiner and replay copies, distinct clips), `tests/visual/line_play_clips_test.gd` (a capture per result), `tests/test_low_input.gd` (`low` on the wire), `tests/test_controls.gd` (keys, pad map), `tests/test_run_game.gd`
   (run-block targets), `tests/test_training.gd` (blocking station), `tests/visual/peer_human_block_test.gd`
   (host flags a joined peer's lineman as human), `tests/test_penalties.gd` (bot linemen stay inside the blocking zone).
 

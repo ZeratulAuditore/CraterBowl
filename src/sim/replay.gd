@@ -28,7 +28,11 @@ const F_FAIR_CATCH := 16         # the returner signalling a fair catch (raised 
 const F_STUMBLE_SHIFT := 5
 const F_STUMBLE_TICK_SHIFT := 7
 const F_STUMBLE_TICK_MAX := 63
-## Jump (#380), since v7: bits 17-22, its ticks left (bits 13-16 are kept for Line Play, #522).
+## Line Play clip (#522), since v6: bits 13-16 the view's line_pose.gd Kind (grab, chop, hurdle,
+## flip, pancake, shed...), set by the caller like F_PUSH, so a replay shows the same clip as live.
+const F_LINE_SHIFT := 13
+const F_LINE_MASK := 15
+## Jump (#380), since v7: bits 17-22, its ticks left (bits 13-16 are Line Play's).
 ## Bit 22 is the highest used; a float32 holds whole numbers exactly up to bit 23.
 const F_JUMP_SHIFT := 17
 const F_JUMP_MAX := 63
@@ -51,7 +55,7 @@ var frames: Array = []           # Array[PackedFloat32Array]
 ## [{start, end, label, summary, highlight, yards, los, off, kind, tags, context}]. Files from
 ## before B04 only have start/end/label, so readers use .get() with defaults.
 var plays: Array = []
-## One-shot moves that no frame shows, since v6 (#558; older files: none), oldest first:
+## One-shot moves that no frame shows, since v7 (#558; older files: none), oldest first:
 ## [frame it starts on, event name, athlete id, direction (Vector2, field; zero = none)].
 var moves: Array = []
 var meta := {}
@@ -152,10 +156,10 @@ func _finish(i: int, n: String, d: Dictionary) -> void:
 	p["highlight"] = not tags.is_empty() or (not returned and absf(yards) >= BIG_PLAY_YARDS)
 	p["label"] = "Play %d%s: %s" % [i + 1, (" (%s)" % p["context"]) if p["context"] != "" else "", p["summary"]]
 
-## `view_bits[i]` holds athlete i's F_PUSH / F_CATCH bits. Push and catch windows are view
+## `view_bits[i]` holds athlete i's F_PUSH / F_CATCH / F_LINE bits. Push and catch windows are view
 ## logic (player.gd replay_bits), so the game passes them in; empty = none. frame_due() says
 ## whether this call records a frame, so the game only computes them then.
-func capture(world, view_bits := PackedByteArray()) -> void:
+func capture(world, view_bits := PackedInt32Array()) -> void:
 	_tick += 1
 	if _tick % FRAME_EVERY != 0:
 		return
@@ -200,6 +204,10 @@ static func jump_left_of(flags: int) -> float:
 ## [tier, s left] (tests and tools; the view reads the two above, no array per frame).
 static func stumble_of(flags: int) -> Array:
 	return [stumble_tier_of(flags), stumble_left_of(flags)]
+
+## The line_pose.gd Kind recorded in replay `flags` (0 when none).
+static func line_kind_of(flags: int) -> int:
+	return (flags >> F_LINE_SHIFT) & F_LINE_MASK
 
 ## The next capture() call records a frame.
 func frame_due() -> bool:

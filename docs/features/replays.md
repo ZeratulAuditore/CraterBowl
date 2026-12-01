@@ -79,11 +79,12 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - 16 signalling a fair catch: the raised arm and the FAIR CATCH label (#198)
   - bits 5-6 the stumble tier and bits 7-12 its ticks left (`Replay.stumble_bits` / `stumble_of`): the stumble lean (#389).
     The view rebuilds the moment from any frame, so seeks, pauses and slow motion show it right without events.
+  - bits 13-16 the Line Play clip (`line_pose.gd` `Kind`: grab, chop, hurdle, flip, pancake, shed, and the losing
+    side of each; `Replay.line_kind_of`), so a replay shows the same result clips as live (#522; `line-play.md`).
   - bits 17-22 the jump's ticks left (`Replay.jump_left_of`): the lift and the jump clips (#380). `sample()["jump"]`
     smooths it between frames, and `sample()["landed"]` finds the landing and its speed in the frames. The view shows
     both as they are (`jump_pose.show_replay`), so slow motion, a pause, frame steps and seeks stay on the arc and
-    never add or miss a landing. A carrier hugs the ball in the air as live, and it rises with his hands. Bits 13-16
-    are kept for Line Play (#522).
+    never add or miss a landing. A carrier hugs the ball in the air as live, and it rises with his hands.
 - Replayed animation runs on the replay's clock, not in real time (#562):
   - `sample()["vel"]` is each athlete's recorded speed. It picks idle, jog or sprint, so slow motion doesn't turn a
     sprint into a jog. He also faces the way he ran, so stepping back doesn't turn him around.
@@ -107,9 +108,11 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - a summary, a highlight flag, and the clock/down context
   Label: `Play 7 (Q2 1:12, 3rd & 4 at OWN 30): TOUCHDOWN: pass for 31 yd`.
 - File: zstd-compressed Godot `store_var` of `{version: Replay.VERSION (7), meta: {size, mode}, plays, moves, frames}`. Loading never decodes objects.
-  Version 3 only adds flag bits 4, 8 and 16 in the same float, version 4 the stumble bits, version 5 the
-  ball bits in the phase value, version 6 `moves`, and version 7 the jump bits. The frame layout is unchanged. Older files load with those bits off (no push, reach,
-  signal or stumble; before version 5 nobody holds the ball, so it's drawn at its recorded spot; before version 6 nobody throws, and before version 7 nobody jumps). Version-1 files still load; their plays have no tags, so they have no highlights.
+  Version 3 only adds flag bits 4, 8 and 16 in the same float, version 4 the stumble bits, version 5 the ball bits
+  in the phase value, version 6 the Line Play clip bits, and version 7 `moves` and the jump bits. The frame layout is
+  unchanged. Older files load with those bits off (no push, reach, signal, stumble or line clip; before version 5 nobody
+  holds the ball, so it's drawn at its recorded spot; before version 7 nobody throws or jumps). Version-1 files still
+  load; their plays have no tags, so they have no highlights.
   A file with no `version` key counts as version 1 and loads.
 - A file stamped above `Replay.VERSION` came from a newer build and is refused (#382): `load_file` returns false, keeps
   what was loaded, and sets `load_error` ("This replay is from a newer version of Crater Bowl (replay v8, this build reads
@@ -125,7 +128,7 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   fall in a replayed view. Playback uses the recorded animation flags (#376).
 - Plays are classified by the recorder from sim events, so the sim needs no replay-specific code and saved files carry their highlights.
   Joining clients use the host's snap and ruling events to bracket their locally interpolated frames.
-- The push and catch bits are view rules evaluated on the sim (`player.gd` `replay_bits`). Push: engaged and slower than
+- The push, catch and line-clip bits are view rules evaluated on the sim (`player.gd` `replay_bits`, `line_pose.gd` `kind_of`). Push: engaged and slower than
   `PUSH_MAX_SPEED`, by the athlete's sim speed, so the replay's playback rate (half speed, slow-mo) can't turn it on or off.
   Catch: the live view's catch window (`watches_ball`, near where the ball comes down, the last `CATCH_LEAD` s of flight)
   without its camera gate. `main.gd` computes them on frame ticks only (`replay.frame_due()`) and passes them to

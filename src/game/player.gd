@@ -21,6 +21,7 @@ const StumbleRagdoll := preload("res://src/game/art/stumble_ragdoll.gd")
 const Ball := preload("res://src/sim/ball.gd")
 const TackleFall := preload("res://src/game/art/tackle_fall.gd")
 const Replay := preload("res://src/sim/replay.gd")
+const LinePose := preload("res://src/game/line_pose.gd")
 ## A view that moves more than this (yards) in one tick teleported (new play, replay
 ## seek, swap): snap instead of gliding across the field.
 const TELEPORT_DIST := 2.0
@@ -101,7 +102,6 @@ var athlete  # sim athlete
 var color := Color(0.9, 0.75, 0.2)
 var pants_color := Color(0.15, 0.15, 0.2)
 var world = null           # optional: sim world (stances)
-var block_shield: MeshInstance3D
 
 # Public cosmetics
 var body: Node3D           # model root; celebrations spin/flip it
@@ -120,6 +120,7 @@ var _phase := -1             # world.phase at the last sync, to see a new play s
 var spin_vis_t := 0.0      # view-side spin animation (works for net + local)
 var spin_vis_side := 0
 var jump_pose := preload("res://src/game/jump_pose.gd").new()   # view-side jump (#379)
+var line_pose := LinePose.new()   # Line Play clips: grab, chop, hurdle, flip, pancake, shed (#522)
 var bubble: Label3D
 var fair_catch_label: Label3D   # "FAIR CATCH" over a signaling returner (#189), built on first use
 var fair_catch_shown := false
@@ -245,13 +246,6 @@ func _ready() -> void:
 	set_opponent(is_opponent)
 	_shadow = _blob_shadow()
 	add_child(_shadow)
-	var shield_mesh := RC.sphere(0.5, 1.0)
-	var shield_mat := Mats.emissive(Color(0.3, 0.8, 1.0, 0.35), 0.9)
-	shield_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	block_shield = _part(self, shield_mesh, shield_mat, Vector3(0, 0.95, -0.66))
-	block_shield.scale = Vector3(1.4, 1.65, 0.24)
-	block_shield.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	block_shield.hide()
 	apply_look(Cos.DEFAULT_LOOK.merged({"number": (athlete.id % 90) + 10}, true))
 	_last_pos = Vector3(athlete.position.x, 0, -athlete.position.y)
 	_play("Idle", 0.0)
@@ -603,7 +597,6 @@ func sync() -> void:
 		jump_pose.reset()
 		_dove = _live_dove
 	replay_flags = -1
-	block_shield.visible = athlete.blocking
 	# Not moving: keep the last wanted facing. Reading back the drawn rotation (itself
 	# interpolated from the targets) fed the view's own facing into the next target and shook it (#422).
 	var yaw := _want_yaw if _has_pose else rotation.y
@@ -696,6 +689,7 @@ func _process(delta: float) -> void:
 		jump_pose.update(athlete, delta)
 	else:
 		jump_pose.show_replay(replay_jump, replay_landed)
+	line_pose.update(athlete, world, replay_flags, jump_pose.vis_t > 0.0, delta)
 	if live:   # a replay sets it from the recording (place_replay)
 		_release_t = maxf(0.0, _release_t - delta)
 	var fc: bool = (live and world != null and world.get("fair_catch_id") == athlete.id and int(world.phase) == 1) \
@@ -736,7 +730,7 @@ func _process(delta: float) -> void:
 		_update_look(delta, down, diving)
 	# Celebration flourishes on top of the dance.
 	body.rotation = Vector3.ZERO
-	if _cur == DIVE_CLIP and anim.current_animation_position > DIVE_HOLD:
+	if _cur == DIVE_CLIP and anim.current_animation_position > DIVE_HOLD and not line_pose.rolling():
 		anim.seek(DIVE_HOLD)   # past it the clip tucks into a somersault
 	# On at once, and through the fall into the prone pose high enough that no hand or the head
 	# dips under the turf (the cross-fade from the launch pitches the arms down); eases off.
@@ -747,6 +741,7 @@ func _process(delta: float) -> void:
 		body.rotation.y = TAU * (1.0 - athlete.move_t / T.SPIN_TIME)
 	elif live and athlete.move_t > 0.0 and not athlete.is_grounded() and not is_falling():   # dash (#456): lean into the burst and back up
 		body.rotation.x = -DASH_LEAN * sin(PI * (1.0 - athlete.move_t / T.DASH_TIME))
+	line_pose.apply_body(body)
 	if live and celebrate_t > 0.0 and not _down():
 		var t := 1.5 - celebrate_t
 		match celebrate_kind:
@@ -785,6 +780,8 @@ func _choose_anim(spd: float, down: bool) -> void:
 		_dove = true
 		_play(DIVE_CLIP, 0.08, DIVE_RATE)
 		return
+	if line_pose.play(self, athlete.recover_t):
+		return
 	if athlete.is_grounded() and not _celebrate_up:
 		if _dove:
 			_lie_prone(athlete.recover_t, spd)   # clients get the real recover_t too (#397)
@@ -808,11 +805,11 @@ func _choose_anim(spd: float, down: bool) -> void:
 	if fair_catch_shown and spd < 1.5:
 		_play("Pistol_Aim_Up", 0.12)   # arm straight up: the fair-catch wave
 		return
+	# A little hysteresis on the speed: no flicker at the edge. Holding Grab: hands up and out (#526, was a shield disc).
+	_push = (athlete.engaged_with >= 0 or athlete.blocking) and spd < PUSH_MAX_SPEED + (0.5 if pose and pose.push_weight > 0.5 else 0.0)
 	if athlete.blocking and athlete.engaged_with < 0 and spd < 0.5:
-		_play("Crouch_Idle")   # holding Grab, set to take on a rusher (#517: no more Idle_Shield arm, #427)
+		_play("Crouch_Idle")   # set to take on a rusher (#517: no more Idle_Shield arm, #427)
 		return
-	# A little hysteresis on the speed: no flicker at the edge.
-	_push = athlete.engaged_with >= 0 and spd < PUSH_MAX_SPEED + (0.5 if pose and pose.push_weight > 0.5 else 0.0)
 	var presnap: bool = world != null and int(world.phase) == 0
 	# Driven back while facing the blocker: the jog runs in reverse, a backpedal.
 	_locomotion(spd, presnap, _push and athlete.velocity.dot(_to_foe()) < 0.0)
@@ -849,6 +846,8 @@ func _seek_clip(name: String, at: float) -> void:
 ## A replayed view: the recorded dive / lying / fair-catch flags, jump or throw, else running by its recorded
 ## motion, pushing while the recording has it engaged in a block (#374, #198).
 func _choose_replay_anim(spd: float) -> void:
+	if line_pose.play(self, INF):
+		return
 	if replay_flags & Replay.F_DIVING:
 		_play(DIVE_CLIP, 0.08, DIVE_RATE)
 		_seek_clip(DIVE_CLIP, minf(replay_down.x * DIVE_RATE, DIVE_HOLD))
@@ -871,9 +870,9 @@ func _choose_replay_anim(spd: float) -> void:
 ## Replay view bits per athlete (#374), from the sim as the live view decides them:
 ## F_PUSH, an engaged block below PUSH_MAX_SPEED (_choose_anim, sim speed, no hysteresis);
 ## F_CATCH, the catch window of a pass in the air (watches_ball + _near_catch_point +
-## CATCH_LEAD, without the camera gate). Empty when nobody has either.
-static func replay_bits(world) -> PackedByteArray:
-	var out := PackedByteArray()
+## CATCH_LEAD, without the camera gate); F_LINE, the line_pose.gd kind. Empty when nobody has any.
+static func replay_bits(world) -> PackedInt32Array:
+	var out := PackedInt32Array()
 	var b = world.ball
 	var flying: bool = int(b.state) == Ball.State.IN_FLIGHT and not world.snap_in_flight()
 	var cp := catch_point(b.position, b.velocity, world.gravity(), CATCH_HEIGHT) if flying else Vector2.ZERO
@@ -889,6 +888,7 @@ static func replay_bits(world) -> PackedByteArray:
 					and watches_ball(a.team == world.offense_team, r >= 0 and r < ROLE_NAMES.size() and ROLE_NAMES[r] in LINEMEN,
 						a.engaged_with >= 0 or a.blocking, false, Ball.State.IN_FLIGHT, chest.distance_to(b.position)):
 				bits = Replay.F_CATCH
+		bits |= LinePose.kind_of(a, world.athletes) << Replay.F_LINE_SHIFT
 		if bits != 0:
 			if out.is_empty():
 				out.resize(world.athletes.size())   # zero-filled
