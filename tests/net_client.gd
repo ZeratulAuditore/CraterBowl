@@ -361,6 +361,7 @@ func _test_remote_handoff() -> void:
 				sent_custom = _press_play_card("Net Drawn")
 			elif w.play_name == "Net Drawn" and not w.custom_play.is_empty() and w.route_of.values().any(func(r): return r is PackedVector2Array):
 				custom_seen = true
+				main.playbooks.use_book("offense", {})
 		elif not called_run and custom_seen:
 			called_run = _press_play_card("Inside Zone")
 	if called_run and w.play_name == "Inside Zone" and w.hot_route_id == -1:

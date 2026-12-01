@@ -757,8 +757,8 @@ func set_route(id: int, route: String) -> bool:
 	return true
 
 ## #347: the offense's QB may hot-route one receiver before a Classic pass-play snap.
-func can_hot_route(by: Athlete) -> bool:
-	return can_choose_formation(by) and not is_run_play()
+func can_hot_route(by: Athlete) -> bool:   # named plays only: a custom play's routes are drawn by hand (#544)
+	return can_choose_formation(by) and not is_run_play() and custom_play.is_empty()
 
 ## One hot route per play: moving it to another receiver restores the first one's route.
 func hot_route(by: Athlete, target: int, route: String) -> bool:

@@ -34,7 +34,7 @@ defenders. Line play is in [line-play.md](line-play.md); scoring, tries and turn
   The team's route art draws the hot route in red and wider. There is one hot route per play: hot-routing
   another receiver puts the first back on their previous route. While hot-routed, a receiver can't override
   their own route. Flip play moves the hot tag with its route, a formation change keeps it, and calling or
-  recalling a play clears it, as does the next down. It locks at the snap. Not on runs, kicks or Chaosball.
+  recalling a play clears it, as does the next down. It locks at the snap. Not on runs, kicks, Chaosball or custom playbook plays (their routes are drawn by hand).
 - Each new formation pre-selects a default: Slants on 3 or fewer yards to go, Deep Shot on 15+ to go with 25+ yards to
   the goal, otherwise Mesh (`match.gd _setup_formation`).
 - **Space** (gamepad A) snaps. The 20 s play clock (`Clock.PLAY_CLOCK`) auto-snaps if nobody does.
