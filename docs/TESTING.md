@@ -21,7 +21,8 @@ Run the full one before every commit that touches code. The pre-commit hook runs
 **Windows checkouts and WSL.** `.gitattributes` pins LF for every text file (`* text=auto eol=lf`;
 images, audio, fonts and models are `binary`), so a checkout or worktree made on Windows with Git's
 default `core.autocrlf=true` still gets LF. The scripts run from WSL (no `bash\r` errors), and a Godot
-`--import` rewrites `.import` files byte for byte, so `git status` stays clean (#511, #545). Before that
+`--import` rewrites `.import` files byte for byte, so `git status` stays clean (#511, #545). `lint.sh` fails
+if a tracked text file lacks `eol=lf` or is stored with CRLF. Before that
 rule, `.import` files checked out as CRLF and showed as modified after every import: Godot writes them
 with LF, and `git status` flags a size change without comparing content, while `git diff` showed nothing.
 A checkout from before the rule keeps CRLF on disk for files git hasn't rewritten since. `git checkout --
