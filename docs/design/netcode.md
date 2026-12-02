@@ -41,7 +41,9 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
 - Client side, `join()` hooks `SceneMultiplayer.server_disconnected`. If the client wasn't refused (a refused
   client hangs up on purpose), `NetSession` emits `host_lost`, and `main.gd:_on_host_lost` calls
   `Launch.go_to_menu("Host disconnected")`. It keeps the match overview if the post-game had already started (#56).
-  `connection_failed` is still unhandled (#85).
+  If the initial connection never reaches the host (bad code, host not listening), ENet's `connection_failed`
+  makes `NetSession._on_connection_failed` emit `connection_failed`, and `main.gd` sends the client back to the
+  menu with "Couldn't reach the host" (`_show_connection_failure(HOST_UNREACHABLE_STATUS)`, #85).
 - Host-silence watchdog (#86, client): once seated (`my_athlete >= 0`, the host then sends a snapshot
   every other tick), `_process` adds wall-clock time since the previous frame, capped at
   `SILENCE_STEP_MAX` (0.25 s) per frame, to `host_silence`; any packet from peer 1 (`_heard_host`) zeroes it.
@@ -280,7 +282,7 @@ messages are reliable on channel 0.
 | `refused` | MM→C | `why`, `v`: the client's version doesn't match (#165); the client hangs up and shows `why` on the menu |
 | `queued` | MM→C | `ok`, `n` (queue length) |
 | `match` | MM→C | `role:"host"` + `mode`, `size`, `expected`, `seats` (seat token → team), `teams` (name → team, legacy), `game`; `role:"join"` + `code`; or `role:"cancel"` to an elected host whose order expired (#308) |
-| `hosting` | C→MM | `code` from the elected host → MM sends `match/join` to the others when the code arrives before the order deadline |
+| `hosting` | C→MM | `code` from the elected host → MM sends `match/join` to the others when the code arrives before the order deadline; an empty `code` means the host failed |
 | `list` / `lobbies` | C↔MM | server browser: `registry.listing()` + `queued` count |
 | `register` / `registered`, `unregister` | C↔MM | public lobby advertising |
 
@@ -303,7 +305,10 @@ messages are reliable on channel 0.
   lobby state), and `_record_ranked` keys each human by `ranked_key(owner, aid)`. The broadcast `ranked`
   event is keyed by athlete id, so ids never leave the host. An older client sends no id and is keyed by
   name. Test: `net_test.sh` checks that the id the client minted is the one the host received.
-- Disconnect from the MM dequeues, drops pending host relays and the registry entry.
+- Disconnect from the MM dequeues the peer and drops its registry entry. An elected host that fails
+  before relaying its code (disconnects, sends no `hosting` within 10 s, or sends an empty `code`) drops
+  the pending match and re-queues the other players with their wait time kept; a joiner that leaves is
+  removed from its pending match. Rule and why: [matchmaking.md](matchmaking.md) (#303).
 - Server browser: `lobby_advertiser.gd` (attached by `Launch._advertise` when `options.public`)
   re-registers `{code, name, size, mode, players, in_game}` every 5 s; `lobby_registry.gd` expires
   entries after `TTL = 20` s, lists ≤ 50, open lobbies first, then not-full, then fullest.
@@ -353,9 +358,5 @@ messages are reliable on channel 0.
 - #20 C14 Spectators
 - #26 C20 Rematch and keep-the-lobby
 - #55 No rate limits on client actions or matchmaker messages
-- #57 UPnP port mapping is never removed after hosting
-- #60 Client trusts host snapshots and awards
-- #61 Tick rate (60 Hz) hard-coded in several places
 - #222 Matchmaker serves more than one protocol version during a rollout
 - #223 CI enforces the `Protocol.VERSION` bump
-- #224 Client checks the host's protocol version
