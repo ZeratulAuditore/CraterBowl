@@ -85,7 +85,7 @@ var onside := false      # C27 mutator: kicking team keeps a kickoff it recovers
 var kicked := false      # the ball was kicked this play
 var kick_live := false   # a kick is in the air
 var kick_free := false   # kicked ball not yet possessed by anyone (and not blocked)
-var kick_blocked := false
+var kick_blocked := false   # a blocked kick nobody has picked up yet (#603)
 var kick_spot := Vector2.ZERO
 var fair_catch_id := -1  # returner who signaled a fair catch on this kick (#189), else -1
 var _kick_rest_t := 0.0
@@ -1563,7 +1563,11 @@ func _step_loose(dt: float) -> void:
 			best = a
 	if best:
 		ball.hold(best.id)
-		event.emit("recovery", {"by": best.id, "team": best.team, "turnover": best.team != last_possession, "at": bp})
+		var data := {"by": best.id, "team": best.team, "turnover": best.team != last_possession, "at": bp}
+		if kick_blocked:   # the first pickup of a blocked kick (#603); a later fumble's recovery isn't
+			data["blocked_kick"] = true
+			kick_blocked = false
+		event.emit("recovery", data)
 		last_possession = best.team
 
 func _end_play() -> void:

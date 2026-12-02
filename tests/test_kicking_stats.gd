@@ -247,6 +247,79 @@ func test_punt_return_yards() -> void:
 	assert_near(s.get_line("Bot", "QB")["punt_yds"], caught - 30.0, 0.001, "punt measured to the catch")
 	assert_true(s.summary_lines().any(func(x): return x.contains("1 punt ret %dyd" % roundi(caught - 60.0))), str(s.summary_lines()))
 
+## #603: the defense scooping a real blocked punt and running it back isn't a fumble recovery
+## (no FR, no FUM RET YDS). A real fumble later in the same play still is.
+func test_blocked_punt_pickup_is_not_a_fumble_recovery() -> void:
+	var r := _setup()
+	var m: Match = r[0]
+	var s: Stats = r[1]
+	var w := m.world
+	_fourth_down(m, 30.0, "punt")
+	w.snap()
+	_steps(w, 30)
+	var k := w.kicker()
+	var dl := w.find_role(1, R.DL)
+	owners[dl.id] = "Dee"
+	owners[k.id] = "Kay"
+	_park_all_but(w, [k.id, dl.id])
+	dl.position = k.position + Vector2(0, 1.5)
+	w.kick(k.id, Vector2(w.field.width / 2.0, 70.0), 0.8)
+	_steps(w, 3)
+	assert_true(events.has("kick_blocked"), str(events))
+	k.position = Vector2(-1.5, k.position.y)
+	for i in 200:   # the blocker runs onto the loose ball
+		dl.position = Vector2(w.ball.position.x, w.ball.position.y)
+		w.step({}, DT)
+		if w.ball.state == w.ball.State.HELD:
+			break
+	assert_true(w.ball.is_held_by(dl.id), "the blocker scoops it")
+	assert_true(ev_data["recovery"].get("blocked_kick", false), "the first pickup is flagged: %s" % str(ev_data["recovery"]))
+	dl.position += Vector2(0, -6.0)   # runs it back toward the kicking team's goal
+	_steps(w, 1)
+	assert_near(s.get_line("Dee", "DL").get("fr", 0.0), 0.0, 0.001, "a blocked-kick pickup isn't a fumble recovery")
+	# He fumbles; the punter falls on it: that one is a real fumble recovery.
+	k.position = dl.position + Vector2(0, -0.9)
+	w._fumble(dl, k)
+	for i in 200:
+		k.position = Vector2(w.ball.position.x, w.ball.position.y)
+		w.step({}, DT)
+		if w.ball.state == w.ball.State.HELD:
+			break
+	assert_true(w.ball.is_held_by(k.id), "the punter recovers the fumble")
+	assert_true(not ev_data["recovery"].get("blocked_kick", false), "only the first pickup is the blocked kick")
+	_tackle(w, k, k.position)
+	var dee := s.get_line("Dee", "DL")
+	assert_near(dee.get("fr", 0.0), 0.0, 0.001, "still no FR for the scoop")
+	assert_near(dee.get("fr_ret_yds", 0.0), 0.0, 0.001, "no FUM RET YDS for the scoop: %s" % str(dee))
+	assert_eq(int(s.get_line("Kay", "QB")["fr"]), 1, "the punter's recovery of a real fumble is an FR")
+
+## #603: the kicking team recovering an onside kick isn't a fumble recovery either.
+func test_onside_recovery_is_not_a_fumble_recovery() -> void:
+	var r := _setup()
+	var m: Match = r[0]
+	var s: Stats = r[1]
+	var w := m.world
+	m.state = Match.State.TRY
+	m.last_result = {"type": "field_goal", "good": true, "team": 0}
+	m.next_play()   # good PAT -> team 0 kicks off
+	w.onside = true   # C27 mutator; off by default
+	events.clear()
+	var gunner := w.find_role(0, R.WR)
+	owners[gunner.id] = "Gus"
+	w.kick(w.kicker().id, Vector2(w.field.width / 2.0, 100.0), 0.0)
+	_park_all_but(w, [gunner.id])
+	for i in 400:
+		w.step({}, DT)
+		if events.has("kick_land") and w.ball.state == w.ball.State.LOOSE:
+			gunner.position = Vector2(w.ball.position.x + 0.3, w.ball.position.y)
+		if events.has("recovery") or w.phase == World.Phase.DEAD:
+			break
+	assert_true(events.has("recovery") and ev_data["recovery"].get("onside", false), "onside recovery (%s)" % str(events))
+	assert_true(w.ball.is_held_by(gunner.id))
+	_steps(w, 1)
+	assert_near(s.get_line("Gus", "WR").get("fr", 0.0), 0.0, 0.001, "an onside recovery isn't a fumble recovery")
+	assert_near(s.total("fr") + s.total("fr_ret_yds"), 0.0, 0.001)
+
 ## A full bot match: every field goal and PAT on the scoreboard shows up in the kick stats.
 func test_bot_match_kicking_stats_match_the_scoreboard() -> void:
 	var m := Match.new(_world())
