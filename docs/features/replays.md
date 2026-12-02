@@ -120,7 +120,8 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   in the status tab. The list doesn't show versions yet (#502).
 - A replay launch whose file won't load (newer build, not a replay, or gone) never starts a match instead (#501). A
   menu launch, such as the post-game **Watch replay** button (which skips the Replays screen's check), goes back to the
-  menu with the reason in the status tab. `-- --replay=FILE` prints `REPLAY load failed: <path>: <reason>` and exits 1.
+  menu with the reason in the status tab. The game overview stays: the menu reopens on it and the footer still offers
+  **Last game** (#594). `-- --replay=FILE` prints `REPLAY load failed: <path>: <reason>` and exits 1.
 
 ## Design decisions
 - Playback is view-only: views read interpolated replay frames, and the sim is never rewound, so replay can't desync a match.

@@ -991,7 +991,7 @@ func _show_connection_failure(status: String) -> void:
 		return
 	var launch := get_node_or_null("/root/Launch")
 	if launch != null:
-		launch.go_to_menu(status)
+		launch.go_to_menu(status, launch.last_match)   # never a match: keep the game overview (#594)
 
 ## #56: the host quit or dropped. Back to the menu saying why; a finished match keeps
 ## its game overview (the host leaving after the final whistle is normal).
