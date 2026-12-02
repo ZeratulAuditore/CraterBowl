@@ -48,7 +48,7 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
 | Sizes | 3v3 / 5v5 / 7v7, never mixed | same |
 | Rules | classic or Chaosball (Chaosball always 3v3), never mixed | same; a competitive Chaosball queue exists and uses the same rating |
 
-- The host is the first member of the longest-waiting unit. They open a lobby with 5-min halves and auto-ready, and the match starts only when **all** matched players have joined. Joiners auto-ready.
+- The host is the first member of the longest-waiting unit. They open a lobby with the default 2.5-min quarters (`Lobby.DEFAULT_QUARTER_MINUTES`) and auto-ready, and the match starts only when **all** matched players have joined. Joiners auto-ready.
 - Team split for every queue match: biggest units first, each onto the team with fewer players (tie: lower rating total).
 - Your queue rating is the one in your own `user://ranked.json` (see [progression.md](progression.md)).
 - While you wait you free-roam the training ground, with the title `SEARCHING FOR A CASUAL MATCH m:ss` ([training.md](training.md)).
