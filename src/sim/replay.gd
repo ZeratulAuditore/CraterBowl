@@ -332,6 +332,9 @@ func _limit() -> float:
 func ended() -> bool:
 	return frames.is_empty() or time >= _limit()
 
+func phase() -> int:   # the recorded World.Phase at the current time (-1: nothing recorded)
+	return int(frames[clampi(int(floor(time)), 0, frames.size() - 1)][0]) & PHASE_MASK if not frames.is_empty() else -1
+
 func athlete_count() -> int:
 	return 0 if frames.is_empty() else (frames[0].size() - HEADER) / PER_ATHLETE
 
@@ -353,9 +356,7 @@ func sample() -> Dictionary:
 	var landed := []
 	var down := []
 	var vel := []
-	var to := mini(i + 1, frames.size() - 1)   # the last frame keeps the speed he arrived with
-	var now: PackedFloat32Array = frames[to]
-	var before: PackedFloat32Array = frames[maxi(to - 1, 0)]
+	var before: PackedFloat32Array = frames[maxi(j - 1, 0)]   # the last frame keeps the speed he arrived with
 	for n in athlete_count():
 		var o := HEADER + n * PER_ATHLETE
 		pos.append(Vector2(lerpf(a[o], b[o], k), lerpf(a[o + 1], b[o + 1], k)))
@@ -365,7 +366,7 @@ func sample() -> Dictionary:
 		jump.append(lerpf(left, next, k) if left > 0.0 and next > 0.0 else left)   # smooth in the air
 		landed.append(_landed(n, i))
 		down.append(_down_since(n, i))
-		var v := Vector2(now[o] - before[o], now[o + 1] - before[o + 1]) * FPS
+		var v := Vector2(b[o] - before[o], b[o + 1] - before[o + 1]) * FPS
 		vel.append(v if v.length() < MAX_SPEED else Vector2.ZERO)
 	return {"ball": Vector3(lerpf(a[1], b[1], k), lerpf(a[2], b[2], k), lerpf(a[3], b[3], k)), "pos": pos, "flags": flags, "phase": int(a[0]) & PHASE_MASK,
 		"jump": jump, "landed": landed, "down": down, "vel": vel, "moves": active_moves()}
