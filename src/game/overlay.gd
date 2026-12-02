@@ -31,7 +31,7 @@ const ACCENT := Color(0.36, 0.88, 1.0)
 const ALERT := Color(1.0, 0.42, 0.12)
 ## Fixed scorebug width (#116): reserving the play-clock cell keeps the bug from jumping
 ## and re-centering at the snap and the whistle. Content wider than this still grows it.
-const BUG_W := 744.0   # fits every state in Teko (#125 Slice A; was 600 with Rajdhani), +2 × (34 px logo + 8 px gap) for the team logos (#233)
+const BUG_W := 748.0   # #600: the widest state (88-88, Q4 0:00, 4TH & GOAL, PLAY :00) is 747; wider pushes the meters off a 1280 screen
 ## Bottom HUD stack (#116): scorebug flush to the bottom, the movement meters beside it and
 ## the status pill on its top-left edge, so nothing floats over the controlled player.
 const BUG_BOTTOM := 14.0
@@ -138,7 +138,7 @@ func _build_scorebug() -> void:
 	rows.add_theme_constant_override("separation", 4)
 	bug.add_child(rows)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 13)   # 13, not 14: pays for the wider score cells (#413)
+	row.add_theme_constant_override("separation", 10)   # 10: the widest state fits BUG_W (#413, #600)
 	rows.add_child(row)
 	for t in 2:
 		var cell := HBoxContainer.new()
@@ -178,7 +178,7 @@ func _build_scorebug() -> void:
 			row.add_child(_divider())
 	row.add_child(_divider())
 	clock_l = _label(22, Color.WHITE, 700)
-	clock_l.custom_minimum_size.x = 70
+	clock_l.custom_minimum_size.x = Mats.ui_font(700).get_string_size("Q4 0:00", 0, -1, 22).x   # widest live clock (quarters <= 3:00): counting doesn't move the row (#600)
 	clock_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	row.add_child(clock_l)
 	row.add_child(_divider())
@@ -191,7 +191,7 @@ func _build_scorebug() -> void:
 	play_clock_div = _divider()
 	row.add_child(play_clock_div)
 	play_clock_l = _label(22, ACCENT, 800)
-	play_clock_l.custom_minimum_size.x = 84
+	play_clock_l.custom_minimum_size.x = Mats.ui_font(800).get_string_size("PLAY :00", 0, -1, 22).x   # its widest text (#600)
 	play_clock_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	row.add_child(play_clock_l)
 	var details := HBoxContainer.new()
