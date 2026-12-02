@@ -44,6 +44,9 @@ func _run() -> void:
 		"scorebug and movement meters fit a 1280 px screen (meters at x=%.0f)" % meters.position.x)
 	check(meters.end.x <= overlay.bug.get_global_rect().position.x, "movement meters sit left of the scorebug")
 	await _settle_camera()
+	overlay.banner_t = 0.0   # #331: the Q4 jump fires a timed SWITCH ENDS banner; expire it, don't wait out wall time
+	await _refresh()
+	check(not overlay.banner.visible, "capture has no timed SWITCH ENDS banner")
 	await capture("chaos-scorebug-presnap")
 
 	game.scoreboard_held = true
