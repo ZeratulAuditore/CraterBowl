@@ -42,6 +42,7 @@ var _form_names: Array = []
 var _world_form := -1   # the formation in effect last refresh
 var _main               # set on refresh; cards call its do_action
 var _side := ""
+var _world              # the match last refresh; a new one (main.configure) opens on ALL, page 1 (#551)
 var _plays: Array = []  # the plays behind the first cards
 var _shown_key := 0     # what the cards show now (plays, side, filter, page, formation)
 var _huddled := false   # my team was in its huddle last refresh (a break without our pick closes the menu)
@@ -192,6 +193,9 @@ static func menu_theme() -> Theme:
 ## Per overlay refresh. Cards, tabs and diagrams are rebuilt only when what they show changes.
 func refresh(main, final: bool) -> void:
 	var w = main.world
+	if w != _world:
+		_world = w
+		_side = ""   # the side-change reset below puts the tab, page and formation back
 	var training: bool = main.drill != null and main.drill.kind != "plays"   # #544: play practice calls plays
 	coaching_text.visible = training
 	grid.visible = not training
