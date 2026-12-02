@@ -91,7 +91,7 @@ pairs you, `main._end_warmup()` rebuilds the queued match's world and the normal
   the blocking QB doesn't scramble), queue warm-up (`_end_warmup`).
 - `src/game/overlay.gd` — training title, card, status, hints and banners. `src/ui/main_menu.gd` — Training screen.
 - Tests: `tests/test_training.gd` (incl. the #523 rush moves, reads, mirrors, pancake and shed) and `tests/test_drills.gd` (unit); `tests/game_flow.gd` steps 4700–5300 (classic drills)
-  and 8600–9200 (training ground, real keys); `tests/visual/training_scoreboard_test.gd` (jumbotron and scorebug in drills, #147); `scripts/mm_test.sh` asserts both queued clients warm up and leave the training ground when matched.
+  and 8600–9200 (training ground, real keys); `tests/visual/training_scoreboard_test.gd` (jumbotron and scorebug in drills, widest line per drill fits the bug, #147/#631); `scripts/mm_test.sh` asserts both queued clients warm up and leave the training ground when matched.
 
 ## Open issues
 - #534 blocking station levels 2-3 near-unwinnable for a Grab blocker

@@ -2,7 +2,19 @@ extends "res://tests/visual/harness.gd"
 ## #147: the training ground has no match, so no match scoreboard. The jumbotron shows the
 ## drill's title instead of HELIOS 0 NEBULA 0 and a frozen game clock, and the scorebug hides
 ## the team score cells and game clock so the drill's own line (FREE ROAM, a station's
-## streak or race) gets the whole row. Back in a match, both come back.
+## streak or race) gets the whole row. #631: every drill's widest realistic line then fits
+## the fixed-width bug with the movement meters on a 1280 px screen. Back in a match, the
+## score cells, clock and match jumbotron come back.
+
+## Drill state that gives each kind its widest realistic scorebug line (#631 measured 416-512 px).
+const WIDEST := {
+	"passing": {"successes": 13, "reps": 15, "streak": 12, "best_streak": 15},
+	"tackling": {"successes": 13, "reps": 15, "streak": 12, "best_streak": 15},
+	"field": {"points": 88, "hits": 15, "throws": 19, "dash_last": 4.85},
+	"scrimmage": {},
+	"blocking": {"level": 3, "successes": 12, "reps": 15, "streak": 12, "best_streak": 15},
+	"catching": {"level": 3, "successes": 12, "reps": 15, "session_t": 83.4},
+}
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -12,20 +24,23 @@ func _run() -> void:
 	root.add_child(game)
 	current_scene = game
 	var overlay = game.pres.overlay
+	game.pov_enabled = false   # follow camera: the jumbotron is in frame (the passer POV hides it behind a portal sign)
 	game.start_practice("hub")
-	await _frames(60)   # the camera settles behind the player at the spawn
+	await _settle_camera(game)   # behind the player at the spawn, zoom eased in
 	await _refresh(overlay)
 	check(game.drill != null and game.drill.kind == "hub", "training ground loaded")
-	_check_screens(game, "TRAINING GROUND")
-	_check_drill_bug(overlay, "FREE ROAM")
+	_check_drill(game, overlay)
+	check(overlay.down_l.text == "FREE ROAM", "hub line is FREE ROAM (%s)" % overlay.down_l.text)
 	check(overlay.mode_l.text == "TRAINING GROUND", "details row names the training ground (%s)" % overlay.mode_l.text)
 	await capture("training-ground-scoreboard")
 
-	# A station: its own title on the jumbotron, its score/streak line across the bug.
-	game.start_practice("blocking")
-	await _refresh(overlay)
-	_check_screens(game, "BLOCKING")
-	_check_drill_bug(overlay, game.drill.label())
+	for kind in WIDEST:
+		game.start_practice(kind)
+		for field in WIDEST[kind]:
+			game.drill.set(field, WIDEST[kind][field])
+		await _refresh(overlay)
+		check(game.drill.kind == kind, "%s drill loaded" % kind)
+		_check_drill(game, overlay)
 
 	# Back to a match: the score cells, game clock and match jumbotron return.
 	game.configure(7)
@@ -39,21 +54,28 @@ func _run() -> void:
 		check(screen.text.begins_with("HELIOS 0   NEBULA 0\n"), "match: jumbotron shows the score (%s)" % screen.text.replace("\n", " / "))
 	finish()
 
-func _check_screens(game, expected: String) -> void:
+## Jumbotron: the drill title. Scorebug: only the drill line on its top row, centered, at the
+## fixed width, with the movement meters still on screen to its left.
+func _check_drill(game, overlay) -> void:
+	var kind: String = game.drill.kind
 	var screens: Array = game.pres.stadium.jumbo_labels
 	check(not screens.is_empty(), "stadium has screens")
 	for screen in screens:
-		check(screen.text == expected, "jumbotron shows %s, no match score or clock (%s)" % [expected, screen.text.replace("\n", " / ")])
-
-## The bug keeps its fixed width; only the drill line shows on its top row, centered.
-func _check_drill_bug(overlay, line: String) -> void:
-	check(overlay.bug.is_visible_in_tree() and is_equal_approx(overlay.bug.size.x, overlay.BUG_W), "scorebug keeps its fixed %d px width (%.1f)" % [overlay.BUG_W, overlay.bug.size.x])
+		check(screen.text == game.drill.title(), "%s: jumbotron shows %s, no match score or clock (%s)" % [kind, game.drill.title(), screen.text.replace("\n", " / ")])
 	for t in 2:
-		check(not overlay.team_score[t].is_visible_in_tree() and not overlay._abbr_l[t].is_visible_in_tree(), "drill: team %d score cell hidden" % t)
-	check(not overlay.clock_l.is_visible_in_tree(), "drill: no game clock cell")
-	check(overlay.down_l.is_visible_in_tree() and overlay.down_l.text == line, "drill line on the bug (%s)" % overlay.down_l.text)
+		check(not overlay.team_score[t].is_visible_in_tree() and not overlay._abbr_l[t].is_visible_in_tree(), "%s: team %d score cell hidden" % [kind, t])
+	check(not overlay.clock_l.is_visible_in_tree(), "%s: no game clock cell" % kind)
+	# First "  " slice only: the catching race clock ticks between the 20 Hz refresh and this check.
+	var line: String = game.drill.label()
+	check(overlay.down_l.is_visible_in_tree() and overlay.down_l.text.get_slice("  ", 0) == line.get_slice("  ", 0),
+		"%s: drill line on the bug (%s, %.0f px)" % [kind, overlay.down_l.text, overlay.down_l.get_minimum_size().x])
 	var bug: Rect2 = overlay.bug.get_global_rect()
-	check(absf(overlay.down_l.get_global_rect().get_center().x - bug.get_center().x) < 2.0, "drill line spans the bug's row (centered)")
+	check(is_equal_approx(bug.size.x, overlay.BUG_W), "%s: scorebug keeps its fixed %d px width (%.1f)" % [kind, overlay.BUG_W, bug.size.x])
+	check(absf(overlay.down_l.get_global_rect().get_center().x - bug.get_center().x) < 2.0, "%s: drill line spans the bug's row (centered)" % kind)
+	var meters: Rect2 = overlay.me_panel.get_global_rect()
+	var vp := root.get_visible_rect()
+	check(vp.encloses(bug) and vp.encloses(meters) and meters.end.x <= bug.position.x,
+		"%s: bug and movement meters fit the %.0f px screen (meters at x=%.0f)" % [kind, vp.size.x, meters.position.x])
 
 ## Refresh the scorebug text now (it updates at TEXT_HZ), expire any drill banner, and let it lay out.
 func _refresh(overlay) -> void:
@@ -62,6 +84,16 @@ func _refresh(overlay) -> void:
 	for frame in 5:
 		await process_frame
 
-func _frames(n: int) -> void:
-	for i in n:
-		await physics_frame
+## Wait until the follow camera has stopped moving (#124: no frame-count-dependent captures).
+func _settle_camera(game) -> void:
+	var last: Transform3D = game.camera.global_transform
+	var still := 0
+	for frame in 600:
+		await process_frame
+		var t: Transform3D = game.camera.global_transform
+		still = 0 if t.origin.distance_to(last.origin) > 0.0001 or not t.basis.is_equal_approx(last.basis) else still + 1
+		last = t
+		if still >= 3 and frame >= 30:   # 30: past the first placement after the drill loads
+			print("VISUAL INFO camera settled after %d frames" % frame)
+			return
+	check(false, "camera settled")
