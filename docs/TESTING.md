@@ -76,11 +76,16 @@ Under Git Bash, `smoke.sh` guards and cleans `$APPDATA/crater-bowl`, because Win
 `scripts/net_test.sh` gives its host and client fresh profile files on every run, including
 standalone runs on Windows. This keeps achievements from previous runs out of the match XP
 assertion (#419).
-Its host-loss case SIGKILLs the host godot under `timeout` with `kill_tree`: `pkill -9 -P` on
+Its host-loss case SIGKILLs the host godot under `timeout` with `kill_tree` (`scripts/wait_lib.sh`): `pkill -9 -P` on
 Linux/WSL/CI, and `taskkill //F //T` on timeout's Windows pid (`/proc/<pid>/winpid`) under Git Bash,
 which ships no `pkill`. The old bare `pkill` failed there with "command not found", hidden by
-`2>/dev/null`, so the host never died and the case failed (#248). A plain `kill` of `timeout` does
-reach a native child under Git Bash, so the script's other kills need no helper.
+`2>/dev/null`, so the host never died and the case failed (#248). Every godot that `net_test.sh`,
+`mm_test.sh` and `mm_coop_test.sh` start ends with `kill_tree`, not a plain `kill`. Under Git Bash
+a plain `kill` makes the native godot call `ExitProcess` from an injected thread, so C++ statics
+tear down under a live engine and the log fills with bogus `BUG: Unreferenced static string` /
+`Pages in use exist at exit` errors (#622). A godot that quits normally logs none of them. Because
+no host runs engine teardown, `net_test.sh` fails on any `ERROR:` line in a host log: such a line
+was printed while the host was running.
 
 **Pre-commit hook (opt-in).** Nothing enables it on clone. `./scripts/install-hooks.sh` sets
 `core.hooksPath=scripts/githooks` in the clone's git config, so it applies to every worktree at once,
