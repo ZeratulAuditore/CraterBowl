@@ -219,7 +219,8 @@ func refresh(main, final: bool) -> void:
 		main.play_picker_open = false   # #542: the huddle broke without our pick (the defense's time ran out)
 	_huddled = huddled
 	visible = not final and w.phase == w.Phase.PRESNAP and w.kick_play != "kickoff" and main.play_picker_open \
-		and not main.scoreboard_held and not main.replay_active
+		and not main.scoreboard_held and not main.replay_active \
+		and not (w.is_chaos() and me.team != w.offense_team)   # #643: Chaosball has no defensive calls
 	if not visible:
 		return
 	_main = main
@@ -262,7 +263,10 @@ func _show(w, side: String, plays: Array, formation: int) -> void:
 	_side = side
 	_plays = plays
 	book_l.text = _main.playbooks.book_name(side).to_upper()
-	var filters: Array = FILTERS[side]
+	# A tab with no plays behind it is hidden (#643: no runs in Chaosball or a 3v3 without a back).
+	var filters: Array = FILTERS[side].filter(func(f): return f[0] == "all" or plays.any(func(p): return Playbook.family(p) == f[0]))
+	if not filters.any(func(f): return f[0] == filter):
+		filter = "all"
 	for i in tabs.size():
 		tabs[i].visible = i < filters.size()
 		if tabs[i].visible:

@@ -26,7 +26,8 @@ worth more the more teammate passes you complete, and holding the ball too long 
 | Opponent catch | interception: possession swings and the play stays live |
 | Bounces | ground and wall hits each count; the ball is catchable between bounces; the 3rd kills it (`CHAOS_MAX_BOUNCES`, restitution `BOUNCE_RESTITUTION` 0.55 vertical, `BOUNCE_FRICTION` 0.8 horizontal) |
 | Walls | sidelines and back lines of the end zones reflect a thrown ball |
-| Handoffs, run plays, defensive calls | disabled |
+| Pass plays | callable from the play-call menu (ALL and PASS tabs); the receivers run the called routes off the snap |
+| Handoffs, run plays, defensive calls | disabled: the sim refuses them (`World.has_run_back`, `call_custom_play`, `call_defense`), the offense's menu lists passes only and the defense gets no menu (#643) |
 
 Throws use the normal controls: J or left click to pass, hold Ctrl while releasing for a lob (`LOB_ANGLE` 65°).
 Lobs matter here because a flat pass outruns a sprinter, so self-catches need the arc.
@@ -61,8 +62,10 @@ Lobs matter here because a flat pass outruns a sprinter, so self-catches need th
 - `src/sim/ai.gd` — `_chaos_pass` (see [bots.md](bots.md)).
 - `src/net/lobby.gd`, `src/net/matchmaker.gd` — mode setting, 3v3 forcing, separate queues.
 - `src/game/main.gd`, `src/game/overlay.gd` — HUD streak/pass clock text, explosion banner.
-- Tests: `tests/test_chaosball.gd`, `tests/test_chaos_scoring.gd`, `tests/test_matchmaker.gd`
-  (`test_chaosball_queue_separate_and_3v3`), `tests/game_flow.gd`, `scripts/mm_test.sh`.
+- `src/game/play_call_menu.gd` — pass-only tabs on offense, no menu on defense (#643).
+- Tests: `tests/test_chaosball.gd` (`test_chaos_calls_passes_only`), `tests/test_chaos_scoring.gd`, `tests/test_matchmaker.gd`
+  (`test_chaosball_queue_separate_and_3v3`), `tests/game_flow.gd`, `scripts/mm_test.sh`,
+  `tests/visual/chaos_play_call_test.gd` (`chaos-play-menu-offense`, `chaos-presnap-defense`).
 
 ## Open issues
 - None open with a Chaosball-specific scope.
