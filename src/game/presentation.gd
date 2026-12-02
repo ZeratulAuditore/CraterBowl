@@ -38,7 +38,6 @@ var spin := 0.0
 var _dead_ball_start_y := -1.0
 var _dead_ball_fall_time := 0.0
 var _carrier = null   # view carrying the ball (player.gd), for the carry pose
-var _last_score := [0, 0]
 var barrier: LosBarrier
 var _pass_thrower := -1
 var exchange := BallExchange.new()   # #556: handoff / pitch on screen
@@ -84,7 +83,6 @@ func rebuild(field_root: Node3D) -> void:
 	barrier = LosBarrier.new()
 	barrier.setup(main.field.width)
 	add_child(barrier)
-	_last_score = [0, 0]
 	_ends_behind = 0   # FieldArt.build paints HELIOS behind the offense
 	_period = 0
 	_dead_ball_start_y = -1.0
@@ -339,8 +337,6 @@ func _process(delta: float) -> void:
 				stadium.set_scoreboard(main.drill.title())
 			else:
 				stadium.set_scoreboard("HELIOS %d   NEBULA %d\n%s" % [s.score[0], s.score[1], s.clock.label()])
-			if s.score[0] != _last_score[0] or s.score[1] != _last_score[1]:
-				_last_score = [s.score[0], s.score[1]]
 			_update_ends(s, w)
 	# Camera shake (main already placed the camera this frame).
 	if shake > 0.0 and main.camera:
