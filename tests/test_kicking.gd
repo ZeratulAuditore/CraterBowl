@@ -672,6 +672,7 @@ func test_blocked_punt_recovered_by_kicking_team_short_is_turnover_on_downs() ->
 	dl.position = Vector2(-1.5, dl.position.y)
 	_scoop(w, k)
 	assert_true(w.ball.is_held_by(k.id), "punter falls on it")
+	assert_true(ev_data["recovery"].get("blocked_kick", false) and not ev_data["recovery"]["turnover"], "#607: the blocked kick's pickup, the kicker's ball")
 	var lb := w.find_role(1, R.LB)
 	lb.position = k.position + Vector2(0, 0.9)
 	lb.facing = Vector2(0, -1)
@@ -699,6 +700,7 @@ func test_blocked_punt_returned_by_the_defense() -> void:
 	_scoop(w, dl)
 	assert_true(w.ball.is_held_by(dl.id), "the blocker scoops it")
 	assert_true(ev_data["recovery"]["turnover"], "the sim's recovery is a change of possession")
+	assert_true(ev_data["recovery"].get("blocked_kick", false), "#607: flagged as the blocked kick's pickup, so the banner says no TURNOVER")
 	dl.position += Vector2(0, -6.0)   # runs it back toward the kicking team's goal
 	k.position = dl.position + Vector2(0, -0.9)
 	k.facing = Vector2(0, 1)
@@ -712,6 +714,22 @@ func test_blocked_punt_returned_by_the_defense() -> void:
 	assert_eq(p["tags"], ["BLOCKED PUNT"])
 	assert_eq(p["summary"], "BLOCKED PUNT: punt return for %d yd" % int(round(yards)))
 	assert_true(p["highlight"])
+
+## #607: only the first pickup of a blocked kick is flagged; a real fumble after it is a plain recovery.
+func test_fumble_after_a_blocked_punt_is_not_the_blocks_pickup() -> void:
+	var m := _match(30.0)
+	var w := m.world
+	var b := _block_punt(m)
+	var k: Athlete = b[1]
+	var dl: Athlete = b[2]
+	k.position = Vector2(-1.5, k.position.y)
+	_scoop(w, dl)
+	assert_true(ev_data["recovery"].get("blocked_kick", false), "the scoop is the block's pickup")
+	w._fumble(dl, k)
+	ev_data.erase("recovery")
+	_scoop(w, k)
+	assert_true(w.ball.is_held_by(k.id), "the punter recovers the fumble")
+	assert_true(ev_data["recovery"]["turnover"] and not ev_data["recovery"].has("blocked_kick"), "a fumble lost: %s" % [ev_data["recovery"]])
 
 ## #578: a blocked punt nobody picks up that rolls out of bounds isn't a run.
 func test_blocked_punt_out_of_bounds() -> void:
