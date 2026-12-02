@@ -55,6 +55,8 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   among them: an auto highlight starts 1 s after the whistle, while a TURNOVER or BLOCKED PUNT banner is still up (#607).
 - Offline, the match is paused while you watch. Online, the host's match keeps running underneath, and your own
   input isn't sent while the replay shows.
+  Its rulings, score and network messages still happen, but its banners, camera shake, fireworks, crowd roar and
+  sound cues don't show over the replay (#567). The carrier glow is under the replayed ball carrier, not the live one.
 - A joiner can replay the downs their client received. New downs keep recording while a replay is on
   screen, so a play that finishes during the clip is available the next time they press V.
 - Players of the Game waits while a replay or the reel is on screen.
@@ -152,6 +154,11 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   holder's hand. Opening a replay mid-handoff ends the live exchange so it can't pose the replayed hands.
 - Playback hides dust from live tackles and breakups. Live contacts can emit dust again as soon
   as you return to the match (#438).
+- One gate keeps the live match's effects off a replay (#567): `presentation.gd` `on_event` only keeps its bookkeeping
+  (the passer, the overlay's play summary and flag) while `main.replay_active`, `overlay.gd` `refresh` hides every
+  banner (event ones and the FIRST DOWN / SWITCH ENDS ones it derives), and the Sfx component drops the live cues
+  (and its huddle state, so a huddle that broke under the replay doesn't clap when it closes).
+  A banner up when the replay opens is cut too. Fireworks already in the sky when V is pressed burn out on their own.
 - Newer replay files are refused, not loaded with a warning (#382). Every version so far shares one frame layout, but a
   newer one may not, and a misread layout plays garbage with nothing to say why. Refusing is the one behaviour that can't
   mislead. Bump `Replay.VERSION` whenever the file layout or a field's meaning changes; additive flag bits that older
@@ -210,6 +217,9 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - `tests/visual/replay_handoff_test.gd` and the `replay_pose_handoff` flow segment: a prone diver and a live taunt
     across V open and close (no blend, prone again, bubble hidden then back, no jog on the spot): captures
     `replay-handoff-open`, `replay-handoff-live`
+  - `tests/visual/replay_live_touchdown_test.gd` and the `replay_live_touchdown` flow segment: the host scores a live
+    touchdown under a paused replay (no banner, shake, fireworks, crowd or whistle; the glow under the replayed QB;
+    no huddle clap on V; the next live event shows after V): capture `replay-live-touchdown`
   - `tests/game_flow.gd` (real keys): V replay, auto highlight after a TD, overlay, camera, frame-step, skip,
     no re-trigger, widgets restored, final whistle ends an auto highlight, the reel at FINAL with postgame waiting
   - `tests/test_out_of_game.gd`: replay listing

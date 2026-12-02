@@ -462,6 +462,7 @@ func refresh(main, delta: float) -> void:
 		return
 	_refresh_picker(main, final)
 	scoreboard.visible = main.scoreboard_held
+	if main.replay_active: banner_t = 0.0   # #567: no live banner over a replay (online the match runs on under it)
 	_animate_banner(delta)
 	_text_t -= delta
 	if _text_t > 0.0 and not _was_pre_game:
