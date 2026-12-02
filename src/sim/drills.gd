@@ -497,15 +497,3 @@ func status(world) -> String:
 				return "40 YD  %.2f" % dash_t
 			return last_result
 	return ""
-
-func hints() -> String:
-	match kind:
-		"hub":
-			return "WASD MOVE · SHIFT SPRINT · HOLD J / LMB TO THROW"
-		"blocking":
-			return "WASD MOVE · RMB GRAB · C LOW · SPACE SNAP / JUMP · BACKSPACE TRAINING GROUND"
-		"catching":
-			return "WASD RUN YOUR ROUTE · SHIFT SPRINT · SPACE SNAP · BACKSPACE TRAINING GROUND"
-		"field":
-			return "HOLD J / LMB AIM + CHARGE · CTRL LOB · SHIFT SPRINT · BACKSPACE TRAINING GROUND"
-	return ""
