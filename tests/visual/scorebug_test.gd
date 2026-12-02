@@ -32,6 +32,36 @@ func _run() -> void:
 	check(not overlay.bug.get_global_rect().intersects(overlay.me_panel.get_global_rect()), "scorebug clears the movement meter")
 	await capture("scorebug-scrimmage")
 
+	# #413: a two-digit score keeps >= 8 px of air from the team code, whatever its first digit.
+	# Teko's digits overhang their box and HEL's L ends ~2 px short of its own, so sweep 11..99
+	# and measure the lit columns between code and score in each drawn frame. The bug is
+	# see-through and its timeout bars run under the score's left edge (a hollow bar's outline
+	# is light gray), so for the sweep the panel goes opaque and the bars fade: only glyphs left.
+	var panel: StyleBoxFlat = overlay.bug.get_theme_stylebox("panel")
+	var see_through := panel.bg_color
+	panel.bg_color.a = 1.0
+	for m in overlay.timeout_meters:
+		m.modulate.a = 0.0
+	var tightest := [INF, 0]
+	for d in range(1, 10):
+		series.score = [d * 11, d * 11]
+		await _draw_text(overlay)
+		var img := root.get_texture().get_image()
+		for t in 2:
+			var gap := _ink_gap(img, overlay, t)
+			if gap < tightest[0]:
+				tightest = [gap, d * 11]
+	check(tightest[0] >= 8, "two-digit scores keep >= 8 px from the team code (tightest %d px, at %d)" % tightest)
+	panel.bg_color = see_through
+	for m in overlay.timeout_meters:
+		m.modulate.a = 1.0
+	series.score = [33, 38]
+	await _draw_text(overlay)
+	check(overlay.team_score[0].text == "33" and overlay.team_score[1].text == "38", "the bug shows both two-digit scores")
+	check(is_equal_approx(overlay.bug.size.x, overlay.BUG_W), "two-digit scores keep the fixed %d px width (%.1f)" % [overlay.BUG_W, overlay.bug.size.x])
+	await capture("scorebug-two-digit")
+	series.score = [0, 0]
+
 	series.start_match(0, false)
 	series.choose_toss(series.toss_winner, "receive")   # #129: bots pick after the coin lands; skip ahead
 	# #331: the Q4 jump above fired a 2.4 s SWITCH ENDS banner that would outlive these few frames.
@@ -69,3 +99,34 @@ func _run() -> void:
 func _refresh() -> void:
 	for frame in 5:
 		await process_frame
+
+## Refresh the scorebug text now (it updates at TEXT_HZ, not every frame), then wait for a draw.
+func _draw_text(overlay) -> void:
+	overlay._text_t = 0.0
+	await process_frame
+	await process_frame
+	await RenderingServer.frame_post_draw
+
+## Unlit columns between team `t`'s code and its score in `img` (#413): the code's last lit
+## column on its own rows to the score's first one right of the code's box, on the score's rows.
+## Both are clipped to the team's cell (Teko's tall line boxes reach the details row below).
+func _ink_gap(img: Image, overlay, t: int) -> int:
+	var cell: Rect2 = overlay.team_score[t].get_parent().get_global_rect()
+	var code: Rect2 = overlay._abbr_l[t].get_global_rect().intersection(cell)
+	var score: Rect2 = overlay.team_score[t].get_global_rect().intersection(cell)
+	var last := -1
+	for x in range(int(code.position.x), int(code.end.x) + 1):
+		if _lit(img, x, code):
+			last = x
+	for x in range(int(code.end.x) + 1, int(score.end.x)):
+		if _lit(img, x, score):
+			return x - last - 1
+	return -1
+
+## Near-white text in column `x` within `rows`; the panel and text shadow are dark.
+func _lit(img: Image, x: int, rows: Rect2) -> bool:
+	for y in range(int(rows.position.y), int(rows.end.y)):
+		var c := img.get_pixel(x, y)
+		if minf(c.r, minf(c.g, c.b)) > 0.55:
+			return true
+	return false

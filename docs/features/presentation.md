@@ -30,7 +30,8 @@ attempts read `TRY FOR N`. Kickoffs and the coin toss leave the down cell empty:
 (#131). At FINAL the cell empties too, beside the clock's `FINAL`, and the Tab board reads `GAME OVER`
 (#485). The period label follows the match rules, which use halves today. The play clock turns
 orange-red at 5 s only when your team has the ball (#168). Training and practice show their drill
-title under the bug, and the queue search shows there while you warm up.
+title under the bug, and the queue search shows there while you warm up. Each score sits in a
+38 px cell, so a two-digit score keeps at least 8 px of air from the team code (#413).
 
 **HUD layout (#116).** The scorebug sits on the bottom edge at one fixed width: down & distance
 takes the slack, so the bug doesn't jump when the play-clock cell hides at the snap. The movement
@@ -222,7 +223,7 @@ lobby, match intro and game overview are #235, and on the jumbotron #135.
   - `tests/render_budget.gd` and `tests/test_render_perf.gd` cap tris, instances, shadows, materials and skinned meshes (`./scripts/perf.sh`)
   - Visuals are verified with `./scripts/shot.sh` PNGs (`../TESTING.md`)
   - `tests/visual/team_rings_test.gd` (#503) asserts one ring per athlete in its team color, under him within 5 cm, none under you and your dashed, bigger ring there instead, pre-snap, mid-play, on the training ground, after a 3v3 rebuild and in an instant replay; and that all team rings are one shadowless MultiMesh. Captures `team-rings-presnap`, `team-rings-live`, `team-rings-replay`.
-  - `tests/game_flow.gd` exercises the live overlay. `./scripts/visual_test.sh` checks and captures the scorebug in scrimmage, kickoff and conversion states, and `tests/visual/you_marker_test.gd` checks the ground ring (and no floating chevron) in a match, an instant replay and the training ground.
+  - `tests/game_flow.gd` exercises the live overlay. `./scripts/visual_test.sh` checks and captures the scorebug in scrimmage, kickoff and conversion states and with two-digit scores (`scorebug_test.gd` measures the code-to-score gap in pixels for 11..99, #413), and `tests/visual/you_marker_test.gd` checks the ground ring (and no floating chevron) in a match, an instant replay and the training ground.
   - `tests/test_helmet_fit.gd` skins the cranium on the CPU (GLB data via `GLTFDocument`) for 66 poses across every clip the view plays plus all taunts. It asserts no vertex crosses the helmet shell, the skull stays covered and the crown and median gaps stay within 1.2 cm and 2.5 cm. `tests/visual/helmet_fit_test.gd` captures head close-ups (front, back, profile, opponent) in eight poses.
   - `tests/visual/camera_framing_test.gd` (#128) projects your ring to the screen and asserts it sits above the scorebug pre-snap on defense, every frame of a backpedal at max aim range, and at a sack's whistle; and that every offensive teammate within 8 yd of the QB is whole in the pre-snap POV. `tests/test_main_scene.gd` checks `_framed_look` across camera distances, FOVs, aim ranges and lag.
   - `tests/test_camera_zoom.gd` (#140) covers the wheel step, both clamps, easing, the limits' clearance from the player and stands, and settings persistence. `tests/game_flow.gd` frames 12300-12390 drive the real wheel and middle-click handler pre-snap and live, check the saved file, and that POV aim, the taunt wheel and replays ignore it. `tests/visual/camera_zoom_test.gd` captures the same pre-snap at 0.6x, 1.0x and 1.6x (ring above the scorebug at each) plus 1.6x on the own 1.
@@ -255,4 +256,3 @@ lobby, match intro and game overview are #235, and on the jumbotron #135.
 - #272 Follow camera behind your own goalposts: the uprights cut across the view near your end line
 - #234 Team picker: host picks teams in the lobby, random for vs-bots, synced over the protocol
 - #235 Team logos on the lobby/match intro and game overview/POTG
-- #413 Scorebug: two-digit scores crowd the team code
