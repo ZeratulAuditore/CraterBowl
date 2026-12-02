@@ -33,6 +33,8 @@ esac
 # Dummy-renderer mesh spam (`Parameter "m" is null`, mesh_storage.h) used to be allowed
 # here; src/game/headless_mesh_guard.gd removes it (#92), so every run below fails on it.
 MESH_NULL='Parameter "m" is null'
+source scripts/engine_errors.sh
+report280() { engine_errors "$2" > .report280 && { echo "REPORT280 $1:"; cat .report280; } || true; }
 if grep -E "SCRIPT ERROR|Parse Error|ERROR:|at: " .smoke-output.log | grep -q .; then
   echo "SMOKE FAIL: errors during boot"; exit 1
 fi
@@ -50,6 +52,7 @@ grep -E "FLOW|GAME FLOW" .flow-output.log
 if [ $flow -ne 0 ] || grep -E "SCRIPT ERROR|Parse Error|$MESH_NULL" .flow-output.log | grep -q .; then
   grep -E "SCRIPT ERROR|Parse Error|$MESH_NULL|at: " .flow-output.log | head; echo "GAME FLOW FAIL"; exit 1
 fi
+report280 game_flow .flow-output.log
 # Out-of-game flow: real menu scene + Launch autoload + in-process matchmaker
 timeout 90 "$GODOT" --headless --path . --fixed-fps 60 -s res://tests/menu_flow.gd -- --settings-file=user://test_menu_settings.cfg > .menu-flow.log 2>&1
 menu=$?
@@ -57,6 +60,7 @@ grep -E "MENU (OK|FAIL|FLOW)" .menu-flow.log | grep -vE "MENU OK" ; echo "menu c
 if [ $menu -ne 0 ] || grep -E "SCRIPT ERROR|Parse Error|$MESH_NULL" .menu-flow.log | grep -q .; then
   grep -E "SCRIPT ERROR|Parse Error|$MESH_NULL|at: " .menu-flow.log | head; echo "MENU FLOW FAIL"; exit 1
 fi
+report280 menu_flow .menu-flow.log
 # Two-process online test (host + client over localhost)
 ./scripts/net_test.sh || exit 1
 # Lobby seat cap (#54): in-process host + 8 joiners over localhost, random port
@@ -66,6 +70,7 @@ grep -E "CAP FAIL|NET CAPACITY" .net-capacity.log
 if [ $cap -ne 0 ] || grep -E "SCRIPT ERROR|Parse Error" .net-capacity.log | grep -q .; then
   grep -E "SCRIPT ERROR|Parse Error|at: " .net-capacity.log | head; echo "NET CAPACITY FAIL"; exit 1
 fi
+report280 net_capacity .net-capacity.log
 # Matchmaking: matchmaker + 2 queued clients
 # A failing run prints its whole output (what never happened + log tails), not just the verdict (#283).
 for mode in casual competitive party chaos dupname; do
@@ -82,6 +87,7 @@ grep -E "COOP (FAIL|FLOW)" .coop-flow.log; echo "coop checks ok: $(grep -c 'COOP
 if [ $coop -ne 0 ] || grep -E "SCRIPT ERROR|Parse Error|$MESH_NULL" .coop-flow.log | grep -q .; then
   grep -E "SCRIPT ERROR|Parse Error|$MESH_NULL|at: " .coop-flow.log | head; tail -20 .coop-flow.log; echo "COOP FLOW FAIL"; exit 1
 fi
+report280 coop_flow .coop-flow.log
 after=$(ls -l --time-style=+%s "$USERDATA"/{profile,leaderboard,ranked}.json "$USERDATA"/settings.cfg "$USERDATA"/replays 2>/dev/null)
 if [ "$before" != "$after" ]; then echo "USER DATA TOUCHED BY TESTS: $after"; exit 1; fi
 echo "USER DATA UNTOUCHED"

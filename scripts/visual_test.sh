@@ -43,6 +43,7 @@ fresh_userdata() {
   local dir; dir="$(mktemp -d "$userdata/$1.XXXXXX")"
   export XDG_DATA_HOME="$dir/data" XDG_CONFIG_HOME="$dir/config"
 }
+source scripts/engine_errors.sh
 fresh_userdata import
 timeout 180 "$GODOT" --headless --path . --import
 
@@ -67,6 +68,7 @@ for test in "${tests[@]}"; do
     exit 1
   fi
   cat "$log"
+  engine_errors "$log" > "$userdata/report280" && { echo "REPORT280 $name:"; cat "$userdata/report280"; } || true
   if grep -Eq 'SCRIPT ERROR|Parse Error' "$log" ||
       ! find "$VISUAL_CASE_OUTPUT" -maxdepth 1 -name '*.png' -size +0c -print -quit | grep -q .; then
     echo "VISUAL FAIL: $name reported a script error or produced no PNG." >&2

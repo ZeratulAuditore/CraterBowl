@@ -24,6 +24,7 @@ step() {
   if "$@" > "${TMPDIR:-/tmp}/fl-check-$$-$name.log" 2>&1; then
     echo "   ok ($name)"
     grep -h "SIZE WARN" "${TMPDIR:-/tmp}/fl-check-$$-$name.log" | sed 's/^/   /'   # warnings survive a pass
+    grep -h -A21 "REPORT280" "${TMPDIR:-/tmp}/fl-check-$$-$name.log" | sed "s/^/   /"   # TEMP #280 baseline survey, reverted before review
     rm -f "${TMPDIR:-/tmp}/fl-check-$$-$name.log"
   else
     tail -25 "${TMPDIR:-/tmp}/fl-check-$$-$name.log"; echo "CHECK FAIL: $name (full log: ${TMPDIR:-/tmp}/fl-check-$$-$name.log)"; exit 1

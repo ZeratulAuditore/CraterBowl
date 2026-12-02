@@ -6,7 +6,7 @@ cd "$(dirname "$0")/.."
 fixture="$(mktemp -d)"
 trap 'rm -rf "$fixture"' EXIT
 mkdir "$fixture/scripts"
-cp scripts/smoke.sh "$fixture/scripts/"
+cp scripts/smoke.sh scripts/engine_errors.sh "$fixture/scripts/"
 cat > "$fixture/godot" <<'GODOT'
 #!/usr/bin/env bash
 if [[ "$*" == *res://tests/game_flow.gd* ]]; then
