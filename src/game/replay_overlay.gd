@@ -9,8 +9,9 @@ const NAVY := Color(0.055, 0.078, 0.14, 0.9)
 const ACCENT := Color(0.36, 0.88, 1.0)
 const REC := Color(1.0, 0.26, 0.22)
 const GOLD := Color(1.0, 0.86, 0.3)
-## Live-only match-overlay widgets hidden during a replay (missing names are skipped).
-const LIVE_WIDGETS := ["card", "picker", "coaching_text", "me_panel", "hints", "throw_panel", "mode_l", "status_pill"]
+## Live-only match-overlay widgets hidden during a replay (missing names are skipped). The event
+## banner too: an auto highlight starts 1 s after the whistle, while it is still up (#607).
+const LIVE_WIDGETS := ["card", "picker", "coaching_text", "me_panel", "hints", "throw_panel", "mode_l", "status_pill", "banner", "banner_sub"]
 
 var main
 var root: Control

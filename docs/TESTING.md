@@ -18,6 +18,17 @@ Run the full one before every commit that touches code. The pre-commit hook runs
 | **What it looks like** (visuals, HUD, camera, art) | `./scripts/shot.sh ...` then view the PNGs | ~30s |
 | **What changed visually** (PR evidence) | `./scripts/before_after.sh ...` then `./scripts/pr_evidence.sh <PR#> <out>` | ~1–4 min |
 
+**Windows checkouts and WSL.** `.gitattributes` pins LF for every text file (`* text=auto eol=lf`;
+images, audio, fonts and models are `binary`), so a checkout or worktree made on Windows with Git's
+default `core.autocrlf=true` still gets LF. The scripts run from WSL (no `bash\r` errors), and a Godot
+`--import` rewrites `.import` files byte for byte, so `git status` stays clean (#511, #545). `lint.sh` fails
+if a tracked text file lacks `eol=lf` or is stored with CRLF. Before that
+rule, `.import` files checked out as CRLF and showed as modified after every import: Godot writes them
+with LF, and `git status` flags a size change without comparing content, while `git diff` showed nothing.
+A checkout from before the rule keeps CRLF on disk for files git hasn't rewritten since. `git checkout --
+'assets/*.import'` clears the stale `.import` entries. To convert every file, commit your work first, then
+`git rm -rq --cached . && git reset -q --hard`.
+
 ## The gate tiers (`scripts/check.sh`)
 
 The gate checks that Godot is available before running lint. Set `GODOT=/path/to/godot` when using
@@ -29,7 +40,10 @@ CI (`.github/workflows/pr-tests.yml`) runs three jobs side by side, each with a 
 `visual (1/2)` and `visual (2/2)` split `scripts/visual_test.sh` with `VISUAL_SHARD=k/n` (every n-th case from the
 k-th), and `check` runs the setup, case-filter and before/after script tests, then `./scripts/check.sh`. A final `test` job merges
 their captures into the one `visual-test-evidence` artifact and fails unless all of them passed. Before the split the
-rendered suite alone took 15-26 min, so one shared job got cancelled on slow runners.
+rendered suite alone took 15-26 min, so one shared job got cancelled on slow runners. The workflow uses
+`actions/checkout@v7` and `actions/upload-artifact@v7` (plus its `merge` sub-action), which run on node24 (#408). If a job's
+annotations say "Node.js 20 is deprecated", one of them has fallen behind; check with
+`gh api repos/bpenwell/CraterBowl/check-runs/<job-id>/annotations`.
 
 | Tier | Steps | Catches |
 |---|---|---|

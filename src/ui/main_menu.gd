@@ -19,6 +19,7 @@ const GameOverview := preload("res://src/ui/game_overview.gd")
 const DifficultyPicker := preload("res://src/ui/difficulty_picker.gd")
 const PlaybookEditor := preload("res://src/ui/playbook_editor.gd")
 const PlaybookPickers := preload("res://src/ui/playbook_pickers.gd")
+const MenuArt := preload("res://src/ui/menu_art.gd")
 const QUEUE_HOST_PORT := 24566    # fixed so UPnP can map it before queueing
 const SIZES := [3, 5, 7]
 const TOP_H := 78
@@ -97,7 +98,7 @@ func build() -> void:
 	lobby.set_anchors_preset(Control.PRESET_FULL_RECT)
 	lobby.invite_pressed.connect(func(): show_screen("online"))
 	add_child(lobby)
-	var shade := Shade.new()
+	var shade := MenuArt.Shade.new()
 	shade.set_anchors_preset(Control.PRESET_FULL_RECT)
 	lobby.add_child(shade)
 	lobby.move_child(shade, 1)   # over the 3D view, under the name/invite pins
@@ -133,20 +134,10 @@ static func _place(c: Control, a: Array, o: Array) -> void:
 	c.offset_right = o[2]
 	c.offset_bottom = o[3]
 
-func _bar_style(top_edge: bool) -> StyleBoxFlat:
-	var s := UITheme.box(Color(UITheme.SPACE, 0.86), Color(UITheme.CYAN, 0.22), 0, 0)
-	if top_edge:
-		s.border_width_top = 1
-	else:
-		s.border_width_bottom = 1
-	s.content_margin_left = 28
-	s.content_margin_right = 28
-	return s
-
 func _build_top_bar() -> void:
 	var bar := PanelContainer.new()
 	bar.name = "TopBar"
-	bar.add_theme_stylebox_override("panel", _bar_style(false))
+	bar.add_theme_stylebox_override("panel", MenuArt.bar_style(false))
 	_place(bar, [0, 0, 1, 0], [0, 0, 0, TOP_H])
 	add_child(bar)
 	var h := HBoxContainer.new()
@@ -169,7 +160,7 @@ func _build_top_bar() -> void:
 		b.pressed.connect(func(): show_screen(id))
 		h.add_child(b)
 		nav_buttons[id] = b
-		_style_tab(b, false)
+		MenuArt.style_tab(b, false)
 	var fill := Control.new()
 	fill.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	h.add_child(fill)
@@ -205,8 +196,8 @@ func _build_top_bar() -> void:
 	gear.tooltip_text = "Settings"
 	gear.custom_minimum_size = Vector2(44, 44)
 	gear.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_style_tab(gear, false)
-	gear.draw.connect(func(): _draw_gear(gear))
+	MenuArt.style_tab(gear, false)
+	gear.draw.connect(func(): MenuArt.draw_gear(gear))
 	gear.pressed.connect(func(): show_screen("settings"))
 	h.add_child(gear)
 	nav_buttons["settings"] = gear
@@ -318,7 +309,7 @@ func _build_level_ring() -> void:
 	hud_right.alignment = BoxContainer.ALIGNMENT_END
 	_place(hud_right, [1, 1, 1, 1], [-420, -FOOT_H - 210, -36, -FOOT_H - 22])
 	add_child(hud_right)
-	level_ring = LevelRing.new()
+	level_ring = MenuArt.LevelRing.new()
 	level_ring.custom_minimum_size = Vector2(160, 188)
 	hud_right.add_child(level_ring)
 	var keys := VBoxContainer.new()
@@ -365,7 +356,7 @@ func _build_panel() -> void:
 func _build_footer() -> void:
 	var bar := PanelContainer.new()
 	bar.name = "Footer"
-	bar.add_theme_stylebox_override("panel", _bar_style(true))
+	bar.add_theme_stylebox_override("panel", MenuArt.bar_style(true))
 	_place(bar, [0, 1, 1, 1], [0, -FOOT_H, 0, 0])
 	add_child(bar)
 	var h := HBoxContainer.new()
@@ -380,7 +371,7 @@ func _build_footer() -> void:
 		b.text = str(l[0]).to_upper()
 		b.focus_mode = Control.FOCUS_NONE
 		b.add_theme_font_size_override("font_size", 16)
-		_style_tab(b, false)
+		MenuArt.style_tab(b, false)
 		b.pressed.connect(l[1])
 		h.add_child(b)
 	var spacer := Control.new()   # the status used to sit here, clipped at ~190 px (#221)
@@ -433,33 +424,6 @@ func _gap(w: int) -> Control:
 	c.custom_minimum_size = Vector2(w, 0)
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return c
-
-## Tabs are flat text; the selected one is a filled cyan pill.
-func _style_tab(b: Button, selected: bool) -> void:
-	var clear := UITheme.box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 6)
-	var pill := UITheme.box(UITheme.CYAN, UITheme.CYAN.lightened(0.3), 1, 6)
-	pill.shadow_color = Color(UITheme.CYAN, 0.35)
-	pill.shadow_size = 10
-	var hover := UITheme.box(Color(UITheme.CYAN, 0.12), Color(0, 0, 0, 0), 0, 6)
-	b.add_theme_stylebox_override("normal", pill if selected else clear)
-	b.add_theme_stylebox_override("hover", pill if selected else hover)
-	b.add_theme_stylebox_override("pressed", pill)
-	b.add_theme_stylebox_override("focus", UITheme.box(Color(0, 0, 0, 0), Color(UITheme.CYAN, 0.8), 1, 6))
-	var fc := UITheme.SPACE if selected else Color(UITheme.CREAM, 0.88)
-	b.add_theme_color_override("font_color", fc)
-	b.add_theme_color_override("font_hover_color", UITheme.SPACE if selected else UITheme.CYAN)
-	b.add_theme_color_override("font_focus_color", UITheme.SPACE if selected else UITheme.CYAN)
-	b.add_theme_color_override("font_pressed_color", UITheme.SPACE)
-	b.set_meta("selected", selected)
-
-func _draw_gear(b: Button) -> void:
-	var c := b.size / 2.0
-	var col := UITheme.SPACE if b.get_meta("selected", false) else (UITheme.CYAN if b.is_hovered() else UITheme.CREAM)
-	for i in 8:
-		var d := Vector2.from_angle(TAU * i / 8.0)
-		b.draw_line(c + d * 7.0, c + d * 12.0, col, 4.0)
-	b.draw_arc(c, 8.0, 0, TAU, 24, col, 4.0, true)
-	b.draw_arc(c, 3.0, 0, TAU, 12, col, 2.0, true)
 
 ## ------------------------------------------------------------------ home
 func _mode() -> Dictionary:
@@ -527,7 +491,7 @@ func show_screen(id: String) -> void:
 		content.remove_child(c)
 		c.queue_free()
 	for k in nav_buttons:
-		_style_tab(nav_buttons[k], k == id)
+		MenuArt.style_tab(nav_buttons[k], k == id)
 		nav_buttons[k].queue_redraw()
 	var home := id == "home"
 	panel.visible = not home
@@ -1095,40 +1059,3 @@ func _mode_picker() -> void:
 			_sync_size_picker()
 			_sync_playbook_pickers())
 		h.add_child(b)
-
-## Top/bottom darkening so the bars and HUD read over the 3D lobby.
-class Shade extends Control:
-	func _ready() -> void:
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-	func _draw() -> void:
-		var s := size
-		var dark := Color(0.0, 0.0, 0.02, 0.75)
-		var clear := Color(0.0, 0.0, 0.02, 0.0)
-		draw_polygon(PackedVector2Array([Vector2(0, 0), Vector2(s.x, 0), Vector2(s.x, 190), Vector2(0, 190)]),
-			PackedColorArray([dark, dark, clear, clear]))
-		var y := s.y - 300.0
-		draw_polygon(PackedVector2Array([Vector2(0, y), Vector2(s.x, y), Vector2(s.x, s.y), Vector2(0, s.y)]),
-			PackedColorArray([clear, clear, dark, dark]))
-	func _notification(what: int) -> void:
-		if what == NOTIFICATION_RESIZED:
-			queue_redraw()
-
-## Level badge: XP progress arc around the level number.
-class LevelRing extends Control:
-	const C := preload("res://src/ui/ui_theme.gd")
-	var level := 1
-	var xp := 0
-	var need := 500
-	func _draw() -> void:
-		var r := minf(size.x, size.y - 30.0) / 2.0 - 8.0
-		var c := Vector2(size.x / 2.0, r + 8.0)
-		draw_circle(c, r, Color(C.SPACE, 0.7))
-		draw_arc(c, r, 0, TAU, 64, Color(C.CREAM, 0.12), 9.0, true)
-		var f := clampf(float(xp) / maxf(need, 1), 0.0, 1.0)
-		if f > 0.0:
-			draw_arc(c, r, -PI / 2, -PI / 2 + TAU * f, 64, C.CYAN, 9.0, true)
-		var small := C.font(600)
-		var big := C.font(700)
-		draw_string(small, c + Vector2(-r, -r * 0.3), "LEVEL", HORIZONTAL_ALIGNMENT_CENTER, r * 2, 16, Color(C.CREAM, 0.75))
-		draw_string(big, c + Vector2(-r, r * 0.42), str(level), HORIZONTAL_ALIGNMENT_CENTER, r * 2, 58, C.CREAM)
-		draw_string(small, Vector2(0, size.y - 4), "XP  %d / %d" % [xp, need], HORIZONTAL_ALIGNMENT_CENTER, size.x, 20, C.CYAN)

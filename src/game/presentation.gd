@@ -200,6 +200,11 @@ func _crew_part(parent: Node3D, at: Vector3, dimensions: Vector3, material: Mate
 func on_event(n: String, d: Dictionary) -> void:
 	if not is_inside_tree():
 		return
+	if main.replay_active:   # #567: online the match runs on under a replay; only its bookkeeping shows
+		if n in ["snap", "throw"]:
+			_pass_thrower = int(d.get("by", -1)) if n == "throw" else -1
+		overlay.on_event(n, d)   # its banners stay hidden while the replay is up (Overlay.refresh)
+		return
 	match n:
 		"tackle", "sack":
 			var id: int = d.get("carrier", d.get("by", -1))
@@ -243,8 +248,6 @@ const TACKLE_MASS := 18.0   # the carrier's ragdoll weighs 82; tuned so a hit re
 const CONTACT_HEIGHT := 0.55   # yd
 
 func _tackle_fall(carrier: int, by: int, fumble := false) -> void:
-	if main.replay_active:
-		return
 	var run := _sim_velocity(carrier)
 	if fumble:   # the sim already slowed him (world.gd _fumble): use how he was moving into the hit
 		run = main.views[carrier]._vel
@@ -478,9 +481,9 @@ func _update_rings(w) -> void:
 		if pv.athlete.team != _ring_team:
 			_ring_team = pv.athlete.team
 			(ring.material_override as ShaderMaterial).set_shader_parameter("color", Color(tc.r, tc.g, tc.b, 0.9))
-	var b = w.ball
+	var b = main.replay.ball_state() if main.replay_active else w.ball   # #567: a replay's glow: its recorded holder
 	var hv = main.views[b.holder_id] if int(b.state) == 0 and b.holder_id >= 0 and b.holder_id < main.views.size() else null
-	carrier_glow.visible = hv != null and hv != pv and int(w.phase) == 1
+	carrier_glow.visible = hv != null and hv != pv and (main.replay.phase() if main.replay_active else int(w.phase)) == 1
 	if carrier_glow.visible:
 		carrier_glow.position = Vector3(hv.global_position.x, 0.03, hv.global_position.z)
 
