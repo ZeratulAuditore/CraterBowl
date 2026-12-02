@@ -709,7 +709,7 @@ func _screen_replays() -> void:
 	if files.is_empty():
 		_text("No saved replays yet. Every finished match is saved here automatically.")
 		return
-	_text("Space pause · ←/→ previous/next play · [ ] speed · Esc menu")
+	_text("%s pause · ←/→ previous/next play · [ ] speed · Esc menu" % Controls.hint("snap"))
 	for f in files.slice(0, 30):
 		_button(f.get_file().get_basename().replace("_", " "), func(): _watch_replay(f))
 
