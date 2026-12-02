@@ -96,7 +96,7 @@ Full guide: `docs/TESTING.md`.
   real input handler (`flow._key()`). Run just yours with `-s res://tests/game_flow.gd -- --segment=<name>`. New networked behavior extends `tests/net_client.gd`.
 - A new check must go red when you plant the bug it's meant to catch. Try it once.
 - Don't weaken or delete older tests to go green. `check.sh` isolates `user://` (temp
-  `XDG_DATA_HOME`), so tests can't touch real saves.
+  `XDG_DATA_HOME`, and `APPDATA` on Windows), so tests can't touch real saves.
 - Run `./scripts/check.sh` before you commit. An opt-in pre-commit hook (`./scripts/install-hooks.sh`) runs
   `check.sh --fast` on commits that stage code files. Nothing installs it by default, and installing it turns it on for every
   worktree of the clone. Details: `docs/TESTING.md`.
