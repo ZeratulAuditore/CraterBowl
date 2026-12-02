@@ -1563,7 +1563,7 @@ func _step_loose(dt: float) -> void:
 			best = a
 	if best:
 		ball.hold(best.id)
-		event.emit("recovery", {"by": best.id, "team": best.team, "turnover": best.team != last_possession})
+		event.emit("recovery", {"by": best.id, "team": best.team, "turnover": best.team != last_possession, "at": bp})
 		last_possession = best.team
 
 func _end_play() -> void:

@@ -12,9 +12,15 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 ## How it plays
 
 ### Automatic highlight replays (offline)
-- Highlights are plays tagged TOUCHDOWN, INTERCEPTION, FUMBLE LOST, TURNOVER or SACK, plus any gain or loss of 20+ yards.
+- Highlights are plays tagged TOUCHDOWN, INTERCEPTION, FUMBLE LOST, TURNOVER, SACK, BLOCKED PUNT or BLOCKED KICK,
+  plus any gain or loss of 20+ yards.
   A normal kick return is "kickoff return for 23 yd" (or "punt return"), not a TURNOVER. Its yards count from where
   it was fielded, and length alone doesn't make it a highlight. A touchdown or lost fumble does (#564).
+- Every blocked kick is a highlight, on purpose: a block is rare and is the play's big moment wherever the ball ends
+  up (#578). BLOCKED PUNT, or BLOCKED KICK for a field goal or extra point. The defense picking it up is a return
+  ("BLOCKED PUNT: punt return for 8 yd", yards from where they picked it up), not a FUMBLE LOST or TURNOVER. The
+  kicking team keeping it, or the ball rolling out of bounds, is "BLOCKED PUNT: punt for a loss of 12, out of
+  bounds", not a run. A fumble after someone has picked the ball up is still FUMBLE LOST.
 - About 1 s after the whistle (`AUTO_REPLAY_DELAY`), a highlight replays once at 1×, and its last 2 s run at 0.35×.
   A touchdown celebration plays out first: the replay and the next play wait while any view still has one to play (`main.celebrating()`, #450). `tests/visual/td_celebration_test.gd` runs a TD in and checks no celebration frame is under the replay (capture `td-celebration-finishes`; on main the replay cut in at 61 of 89 frames).
   The match is paused while it shows. V or Enter skips it, and a skipped play never auto-replays again.
@@ -103,7 +109,8 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   like for a touchback, out of bounds, downed or fair catch. These have 0 yards and are never highlights. Each play stores:
   - the line of scrimmage, the offense and the QB at the snap
   - pass or run (a throw makes it a pass)
-  - tags from interception, recovery-turnover and sack events
+  - tags from interception, recovery-turnover, blocked-kick and sack events (the first pickup of a blocked
+    kick isn't a recovery-turnover; the sim's loose-ball `recovery` event carries its spot, `at`)
   - yards (end spot minus LOS, clamped to the goal lines; the offense always attacks +y)
   - a summary, a highlight flag, and the clock/down context
   Label: `Play 7 (Q2 1:12, 3rd & 4 at OWN 30): TOUCHDOWN: pass for 31 yd`.
@@ -193,6 +200,10 @@ post-game overview or the command line. Online skip votes, a free camera and cli
     `tests/visual/replay_field_goal_test.gd` (a field goal, replayed with V): capture `replay-field-goal-label`
   - `tests/test_kicking.gd` (real kickoff and punt returns), `tests/test_replay.gd` and
     `tests/visual/replay_kick_return_label_test.gd` (a long kickoff return, replayed with V): capture `replay-kick-return-label`
+  - `tests/test_kicking.gd` (real blocked kicks: returned by the defense, scoop and score, kept by the kicking team,
+    rolled out of bounds), `tests/test_replay.gd` (a real fumble after the block) and
+    `tests/visual/replay_blocked_punt_label_test.gd` (a blocked punt run back, replayed with V): capture
+    `replay-blocked-punt-label`
   - `tests/visual/replay_arms_test.gd`: replayed views run, not the live sim's clips
   - `tests/visual/replay_handoff_test.gd` and the `replay_pose_handoff` flow segment: a prone diver and a live taunt
     across V open and close (no blend, prone again, bubble hidden then back, no jog on the spot): captures

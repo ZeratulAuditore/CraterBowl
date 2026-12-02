@@ -89,19 +89,32 @@ func record_event(n: String, d: Dictionary) -> void:
 		"kick":
 			p["kick"] = d.get("kind", "")
 		"kick_catch":   # fielded: the other team having it is the return, not a turnover (#564)
-			p["kind"] = "%s return" % ("kick" if p.get("kick", "") in ["", "fg"] else p["kick"])
-			if d.get("at") is Vector2:   # a catch can be a bit past the goal line
-				p["return_from"] = clampf(d["at"].y, _world.field.goal_line_a(), _world.field.goal_line_b()) if _world else d["at"].y
+			_start_return(p, d, "kick" if p.get("kick", "") in ["", "fg"] else p["kick"])
+		"kick_blocked":   # a loose ball the kicking team still owns (#578)
+			var kick := "punt" if p.get("kick", "") == "punt" else "kick"
+			p["kind"] = kick
+			p["blocked"] = true
+			tags.append("BLOCKED " + kick.to_upper())
 		"interception":
 			if not tags.has("INTERCEPTION"):
 				tags.append("INTERCEPTION")
 		"recovery":
-			if d.get("turnover", false) and not tags.has("FUMBLE LOST"):
+			# The first pickup of a blocked kick: the return team's is a return, not a fumble (#578).
+			if p.erase("blocked"):
+				if d.get("turnover", false):
+					_start_return(p, d, p["kind"])
+			elif d.get("turnover", false) and not tags.has("FUMBLE LOST"):
 				tags.append("FUMBLE LOST")
 	if END_EVENTS.has(n) or KICK_ENDS.has(n):
 		p["end"] = frames.size()
 		_finish(_open, n, d)
 		_open = -1
+
+## The return team has the kick: its yards count from `d.at`, where they got it (at most the goal line).
+func _start_return(p: Dictionary, d: Dictionary, kick: String) -> void:
+	p["kind"] = "%s return" % kick
+	if d.get("at") is Vector2:   # a catch can be a bit past the goal line
+		p["return_from"] = clampf(d["at"].y, _world.field.goal_line_a(), _world.field.goal_line_b()) if _world else d["at"].y
 
 ## The ball has left the passer's hands by the next recorded frame, so the move starts on it.
 func _record_move(n: String, d: Dictionary) -> void:
