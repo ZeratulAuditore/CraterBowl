@@ -384,7 +384,10 @@ func on_event(n: String, d: Dictionary) -> void:
 			var credit := float(d.get("progress", 0.0))
 			if credit >= T.FORWARD_PROGRESS_BANNER:
 				show_banner("FORWARD PROGRESS", "+%d YD" % maxi(1, roundi(credit)), ACCENT, 1.6)
-		"recovery": show_banner("RECOVERED", "TURNOVER" if d.get("turnover", false) else "", ACCENT)
+		"kick_blocked": show_banner(_blocked_kick(), "", ALERT)
+		"recovery":   # the first pickup of a blocked kick is a return or the kicker's ball, not a TURNOVER (#607)
+			var blk: bool = d.get("blocked_kick", false)
+			show_banner(_blocked_kick() if blk else "RECOVERED", "RECOVERED" if blk else ("TURNOVER" if d.get("turnover", false) else ""), ACCENT)
 		"explode": show_banner("BALL EXPLODED", "", ALERT, 1.6)
 		"clock_warning": show_banner("ONE-MINUTE WARNING", "", ACCENT)
 		"timeout":
@@ -405,6 +408,10 @@ func _show_flag(text: String) -> void:
 	flag_l.text = text
 	flag_pill.visible = text != ""
 
+## The replay's words for a block (#578): BLOCKED PUNT, or BLOCKED KICK for a field goal or PAT.
+func _blocked_kick() -> String:
+	return "BLOCKED PUNT" if _play.get("kick", "") == "punt" else "BLOCKED KICK"
+
 ## Remember what the current play did, for the dead-ball summary.
 func _track_play(n: String, d: Dictionary) -> void:
 	var w = _last_world
@@ -416,8 +423,10 @@ func _track_play(n: String, d: Dictionary) -> void:
 			_play["pass"] = true
 		"interception":
 			_play["tags"] = ["INTERCEPTION"]
+		"kick_blocked":
+			_play["tags"] = [_blocked_kick()]
 		"recovery":
-			if d.get("turnover", false):
+			if d.get("turnover", false) and not d.get("blocked_kick", false):
 				_play["tags"] = ["FUMBLE LOST"]
 		"tackle", "out_of_bounds":
 			_play["end"] = n
@@ -453,6 +462,7 @@ func refresh(main, delta: float) -> void:
 		return
 	_refresh_picker(main, final)
 	scoreboard.visible = main.scoreboard_held
+	if main.replay_active: banner_t = 0.0   # #567: no live banner over a replay (online the match runs on under it)
 	_animate_banner(delta)
 	_text_t -= delta
 	if _text_t > 0.0 and not _was_pre_game:

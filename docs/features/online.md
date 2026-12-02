@@ -118,8 +118,5 @@ Bots fill every empty slot, so a 1v1 friend game or a two-player casual queue st
 - #32 B07 NAT relay for CGNAT/strict routers + hosted public matchmaker
 - #44 C29 Events and variety: weather, time of day, rotating modes
 - #48 Decide: host the public matchmaker (VPS/AWS + DNS)?
-- #85 Joining a bad code / unreachable host hangs forever
 - #175 A host that crashes while you're in the lobby still takes ENet's 5-30 s timeout
-- #221 Menu footer status clips long reasons
 - #222 Matchmaker serves more than one protocol version during a rollout
-- #75 Stadium screen shows a running-match clock in the private lobby
