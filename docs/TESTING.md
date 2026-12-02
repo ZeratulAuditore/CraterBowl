@@ -57,6 +57,7 @@ doesn't start from its state (#258). We picked the trap over a temp `XDG_DATA_HO
 exists for: a test writing `profile.json` or `settings.cfg` instead of its `test_` file. The
 scenarios already use distinct file prefixes, so they don't need separate dirs. `net_test.sh`'s
 host saves replays to `user://test_net_replays`, not game_flow's `test_flow_replays`.
+Under Git Bash, `smoke.sh` guards and cleans `$APPDATA/crater-bowl`, because Windows Godot ignores XDG (#497).
 
 `scripts/net_test.sh` gives its host and client fresh profile files on every run, including
 standalone runs on Windows. This keeps achievements from previous runs out of the match XP
