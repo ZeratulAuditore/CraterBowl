@@ -138,7 +138,7 @@ func _build_scorebug() -> void:
 	rows.add_theme_constant_override("separation", 4)
 	bug.add_child(rows)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 14)
+	row.add_theme_constant_override("separation", 13)   # 13, not 14: pays for the wider score cells (#413)
 	rows.add_child(row)
 	for t in 2:
 		var cell := HBoxContainer.new()
@@ -164,7 +164,7 @@ func _build_scorebug() -> void:
 		team_label.add_child(meter)
 		cell.add_child(team_label)
 		var sc := _label(30, Color.WHITE, 800)
-		sc.custom_minimum_size.x = 34
+		sc.custom_minimum_size.x = 38   # two digits are 35 px and Teko's overhang their box: >= 8 px from the code (#413)
 		sc.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 		cell.add_child(sc)
 		team_score.append(sc)
