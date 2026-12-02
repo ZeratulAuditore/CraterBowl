@@ -459,11 +459,12 @@ func refresh(main, delta: float) -> void:
 		return
 	_text_t = 1.0 / TEXT_HZ
 	_was_pre_game = false
+	for c in down_l.get_parent().get_children().slice(0, down_l.get_index()):   # #147: a drill hides the team cells + game clock; its own line gets the row
+		c.visible = main.drill == null
 	for t in 2:
 		(team_tab[t] as ColorRect).color = main.TEAM_COLORS[t]
 		(team_score[t] as Label).text = str(s.score[t])
 		(poss[t] as Label).modulate.a = 1.0 if w.possession_team() == t and not final else 0.0
-		timeout_meters[t].visible = main.drill == null
 		timeout_meters[t].set_state(s.clock.timeouts[t], s.clock.timeout_limit, main.TEAM_COLORS[t])
 	clock_l.text = s.clock.label() if final else ("" if main.drill != null else s.clock.label())
 	down_l.text = _down_text(main)
