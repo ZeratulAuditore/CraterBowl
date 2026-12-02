@@ -60,6 +60,15 @@ func test_menu_skipped_for_cli_and_headless() -> void:
 	assert_true(Launch.should_skip_menu(PackedStringArray(["--host"]), "x11"), "--host skips")
 	assert_true(Launch.should_skip_menu(PackedStringArray(["--join=ABCDE-FGHJK"]), "windows"), "--join skips")
 
+## #650: a track still playing when a headless run quits leaks its playback ("resources still in
+## use at exit"), which smoke's menu flows now fail on (#280). --headless has no audio device.
+func test_menu_music_silent_headless() -> void:
+	var m = preload("res://src/ui/music_player.gd").new()
+	m._ready()
+	assert_true(not m.tracks.is_empty(), "playlist loads")
+	assert_true(m.player.stream == null and not m.player.playing, "no track starts under --headless")
+	m.free()
+
 func test_settings_roundtrip_and_validation() -> void:
 	var path := TMP + "_settings.cfg"
 	var s := Settings.new()
