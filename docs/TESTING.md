@@ -29,7 +29,10 @@ CI (`.github/workflows/pr-tests.yml`) runs three jobs side by side, each with a 
 `visual (1/2)` and `visual (2/2)` split `scripts/visual_test.sh` with `VISUAL_SHARD=k/n` (every n-th case from the
 k-th), and `check` runs the setup, case-filter and before/after script tests, then `./scripts/check.sh`. A final `test` job merges
 their captures into the one `visual-test-evidence` artifact and fails unless all of them passed. Before the split the
-rendered suite alone took 15-26 min, so one shared job got cancelled on slow runners.
+rendered suite alone took 15-26 min, so one shared job got cancelled on slow runners. The workflow uses
+`actions/checkout@v7` and `actions/upload-artifact@v7` (plus its `merge` sub-action), which run on node24 (#408). If a job's
+annotations say "Node.js 20 is deprecated", one of them has fallen behind; check with
+`gh api repos/bpenwell/CraterBowl/check-runs/<job-id>/annotations`.
 
 | Tier | Steps | Catches |
 |---|---|---|
