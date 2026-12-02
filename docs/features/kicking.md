@@ -51,7 +51,7 @@ A kickoff or punt return touchdown counts as a special-teams score in the [postg
 - `src/sim/world.gd`: `call_kick`, `setup_kickoff`, `kick`, `kick_velocity`, block and rest rules, `signal_fair_catch` / `kick_in_air` and the fair-catch branch of `_field_kick`
 - `src/sim/match.gd`: toss, `_kickoff`, kick outcomes and spots
 - `src/sim/tuning.gd`: `KICK_*`, `PUNT_*`, `FG_*`, `ONSIDE_*`, `AI_FG_MAX`
-- `src/sim/ai.gd`: `_kick_protect`, `_bot_kick`, `_kick_coverage`, the 4th-down rule, `wants_fair_catch`
+- `src/sim/ai.gd`: the 4th-down rule; `src/sim/ai_kick.gd`: bot punt/FG protection and kick (`protect`), kick coverage and returns (`coverage`), `wants_fair_catch` (#588)
 - `src/net/protocol.gd`: the `snap` action signals a fair catch for a returner; snapshot `fc`
 - `src/game/player.gd` (raised arm + `FAIR CATCH` label), `src/game/overlay.gd` (`fair_catch_prompt`)
 - `src/sim/stats.gd`: kicking stats (#67): FG made/att/long, XP, punts and gross yards, kick and punt return yards. Rules and display: `progression.md` "Stats"
