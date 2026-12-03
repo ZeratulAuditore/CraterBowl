@@ -167,7 +167,7 @@ new actions rejected as unknown, a different lobby shape).
   sends `welcome` at kickoff, so the client sat (and could ready up) in its lobby until then. The
   host now also puts `v` on `lobby` state, and the client runs the same check on it
   (`NetSession._host_version_ok`, shared with `welcome`): refused before the lobby is ever shown.
-  Unlike #224 this did bump `VERSION` (23 → 24): a v23 host built before #317 sends `lobby` with no
+  Unlike #224 this did bump `VERSION` (24 → 25): a v24 host built before #317 sends `lobby` with no
   `v`, which a new client would take for a pre-#165 host. With the bump that host refuses the new
   client's hello first.
 - **Matchmaker.** `mm_client` puts `v` on `enq`. `mm_server` answers a mismatch (or a missing `v`)
