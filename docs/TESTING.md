@@ -319,6 +319,11 @@ Mouse clicks on GUI controls are another exception: a headless viewport doesn't 
 toss cards, `_click()`), and the hit-tested click lives in a `tests/visual` test under Xvfb
 (`coin_toss_test.gd`).
 
+Holding bots still: `main.ai.offense_enabled = false` / `defense_enabled = false` stop that side's
+off-ball bots, including breaking on a pass in the air (#353), so placed athletes stay put while the
+real frame loop flies a pass (`tests/flow/segments/contested_catch.gd`). A bot ball carrier, its
+escorts and a loose-ball scramble still run; the contract is the comment on the switches in `src/sim/ai.gd`.
+
 Scripted contact: to make one body push another, place the pusher at a fixed overlap each frame
 (e.g. 0.75 yd). Moving it a fixed step per frame lets it pass through the other body on the software-GL
 path, so the push never happens (`tests/visual/forward_progress_test.gd`).

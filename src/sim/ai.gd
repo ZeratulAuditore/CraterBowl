@@ -12,6 +12,11 @@ const Steer := preload("res://src/sim/ai_steer.gd")
 const RunAI := preload("res://src/sim/ai_run.gd")
 const Kick := preload("res://src/sim/ai_kick.gd")
 
+## Test switches, on in every real game. Off, that side's bots get no input for their off-ball
+## jobs (routes, blocks, coverage, kick lanes, breaking on a pass in the air #353), so a fixture
+## can place athletes and keep them there. Offense = world.offense_team; once the ball changes
+## hands, defense_enabled gates whoever pursues the carrier. Never switched off: a bot ball
+## carrier (QB reads and throws, runner), teammates escorting the carrier, a loose-ball scramble.
 var defense_enabled := true
 var offense_enabled := true
 
@@ -219,7 +224,7 @@ func think(world, human_ids: Array) -> Dictionary:
 			out[a.id] = {"dir": to_r.normalized() if to_r.length() > 0.3 else Vector2.ZERO, "sprint": false}
 			continue
 		if in_air and ball_chasers.has(a.id) and (a.team != world.offense_team or world.is_eligible_receiver(a)):
-			if a.team != world.offense_team and not defense_enabled:
+			if not (offense_enabled if a.team == world.offense_team else defense_enabled):
 				continue
 			out[a.id] = Steer.arrive(a, landing)
 			continue
