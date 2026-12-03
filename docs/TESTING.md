@@ -4,19 +4,19 @@
 real window on the user's desktop, and several sessions doing it at once is disruptive. Use the tools
 below instead. Every check here runs offscreen and in parallel with other sessions.
 
-**The one command:** `./scripts/check.sh` (full, about 3–4 min) or `./scripts/check.sh --fast` (about 45 s).
+**The one command:** `./scripts/check.sh` (full, about 3â€“4 min) or `./scripts/check.sh --fast` (about 45 s).
 Run the full one before every commit that touches code. The pre-commit hook runs `--fast`.
 
 | What you want to know | Command | Time |
 |---|---|---|
-| Everything below in order, fail-fast | `./scripts/check.sh [--fast]` | 45s / 3–4 min |
+| Everything below in order, fail-fast | `./scripts/check.sh [--fast]` | 45s / 3â€“4 min |
 | Every script compiles + perf/purity lint rules | `./scripts/lint.sh` | ~5s |
 | Rules/sim logic is right | `./scripts/test.sh` | ~10s |
 | Nothing got slower (render budget + CPU medians) | `./scripts/perf.sh` | ~30s |
-| Scene boots clean + scripted play works | `./scripts/smoke.sh` (also runs net + mm) | ~2–3 min |
+| Scene boots clean + scripted play works | `./scripts/smoke.sh` (also runs net + mm) | ~2â€“3 min |
 | Networked behavior | `./scripts/net_test.sh` (host + client flow, then a host-loss phase that SIGKILLs a second host, #56, then a client forced to `--protocol-version=0` that must be refused with the version reason, #165), `./scripts/mm_test.sh`, `./scripts/mm_coop_test.sh` (co-op vs bots host + matched client, #263); lobby seat cap: `godot --headless --path . -s res://tests/net_capacity.gd` (one process, host + 8 joiners; run by smoke.sh) | ~15s each |
 | **What it looks like** (visuals, HUD, camera, art) | `./scripts/shot.sh ...` then view the PNGs | ~30s |
-| **What changed visually** (PR evidence) | `./scripts/before_after.sh ...` then `./scripts/pr_evidence.sh <PR#> <out>` | ~1–4 min |
+| **What changed visually** (PR evidence) | `./scripts/before_after.sh ...` then `./scripts/pr_evidence.sh <PR#> <out>` | ~1â€“4 min |
 
 **Windows checkouts and WSL.** `.gitattributes` pins LF for every text file (`* text=auto eol=lf`;
 images, audio, fonts and models are `binary`), so a checkout or worktree made on Windows with Git's
@@ -52,7 +52,7 @@ it on fixture diffs in a temp git repo. Rule and opt-out: `docs/design/netcode.m
 |---|---|---|
 | `lint` | `tools/lint.gd` compiles every `.gd` (src, tests, tools); grep rules: no default-tessellation primitive meshes in `player.gd`, no engine/time/random calls in `src/sim` | parse errors in files no test loads; perf anti-patterns; sim purity breaks (determinism, server safety) |
 | `unit` | `tests/test_*.gd` via `tests/run_tests.gd` | rule/sim regressions. Includes `test_determinism.gd` (two 7v7 and Chaosball bot games stay bit-identical) and `test_render_perf.gd` (view interpolation, cache sharing, low-poly primitives) |
-| `perf` | `tests/render_budget.gd` (triangles, instances, shadow casters, materials, skinned meshes in the real scene: counts, so they never flake) plus `tools/bench.gd` (median per-tick CPU, object growth) | order-of-magnitude slowdowns, per-frame allocation leaks. Budgets: `docs/optimization/README.md` §4 |
+| `perf` | `tests/render_budget.gd` (triangles, instances, shadow casters, materials, skinned meshes in the real scene: counts, so they never flake) plus `tools/bench.gd` (median per-tick CPU, object growth) | order-of-magnitude slowdowns, per-frame allocation leaks. Budgets: `docs/optimization/README.md` Â§4 |
 | `smoke-timeout` | `bash tests/smoke_flow_timeout_test.sh`, a disposable gameplay process that hangs, fails an assertion, or passes but logs an engine `ERROR:` | timeout diagnostics; the engine-error check (#280) |
 | `smoke-cleanup` | `bash tests/smoke_cleanup_test.sh`, stub Godot runs of `smoke.sh` that fail at boot, fail in the net test, or get SIGTERM mid-flow | scratch saves left in the user dir (#258) |
 | `smoke` | boot 300 frames, `tests/game_flow.gd`, `tests/menu_flow.gd`, net, matchmaking (casual and competitive), user-data guard | anything player-facing end to end |
@@ -140,11 +140,12 @@ your change**, and stage only your own paths (`AGENTS.md` "Shipping").
    smoke.sh fails its boot and every single-process run (game_flow, menu_flow, net_capacity,
    coop_queue_flow) on any `ERROR:` line, mesh spam included, and prints it with its `at:` line
    (`scripts/engine_errors.sh`, #280). net_test.sh uses the same matcher on its host logs (#622);
-   its client logs and the mm scripts still check only script errors (#659). The menu music stays silent under `--headless`: a track still playing when a run
+   its client logs and the mm scripts still check only script errors (#659). The menu music stays
+   silent under `--headless`: a track still playing when a run
    quits leaks its playback in Godot 4.3's audio teardown (`resources still in use at exit`, #650).
 2. **Xvfb + Mesa software GL** (`scripts/shot.sh`). Real Compatibility (OpenGL 3) renderer on
    `llvmpipe` (CPU) inside a private virtual X display. You get real lighting, shadows, materials
-   and HUD, and nothing appears on screen. It is slower (~6–7 fps), so capture a few frames rather
+   and HUD, and nothing appears on screen. It is slower (~6â€“7 fps), so capture a few frames rather
    than playing whole drives. Needs `xvfb-run` (`sudo apt install xvfb`; already installed here).
 
 `--write-movie` and other in-engine capture need a real renderer too, so they also need mode 2.
@@ -226,7 +227,7 @@ page and check that every image displays.
 **Rules**
 - **Same capture on both sides.** Never pair a fresh "after" with an old screenshot from a
   different run, frame or resolution. `before_after.sh` guarantees this; hand-made pairs don't.
-- **Show the change, not everything.** Publish the pairs that show the change (usually 2–6). Also include
+- **Show the change, not everything.** Publish the pairs that show the change (usually 2â€“6). Also include
   one screen your change should *not* affect, to show nothing else broke.
 - **Captions say what to look at, in plain words** ("panel is opaque: no lobby player or INVITE pin
   behind the text"), not the file name or jargon. They become the alt text and the first column.
@@ -241,7 +242,7 @@ page and check that every image displays.
   as `<0.1%` (#357). Menu animation can move a few percent of pixels. Look at the paired images
   to verify what changed. `bash tests/before_after_test.sh` exercises an identical pair and a
   single-pixel change.
-- **Sides run one after the other** (about 3–4 min for `menu`). `PARALLEL=1` halves that, but two
+- **Sides run one after the other** (about 3â€“4 min for `menu`). `PARALLEL=1` halves that, but two
   llvmpipe renders at once load the CPU enough that time-driven motion drifts: an untouched
   `scorebug` frame measured 39% changed in parallel and 0.4% serial (2026-11-25, WSL, 1280x720).
 - **Comparison write errors fail the command.** The error names the output directory or PNG that failed, and the
