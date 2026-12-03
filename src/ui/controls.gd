@@ -116,6 +116,15 @@ const PAD_TRIGGERS := {JOY_AXIS_TRIGGER_RIGHT: "throw", JOY_AXIS_TRIGGER_LEFT: "
 ## match reads it next to the mouse button (Grab is right mouse on keyboard, main.gd).
 const PAD_ONLY_KEYS := {"grab": KEY_F13}
 const PAD_PAUSE := JOY_BUTTON_START
+## Keys the match reads literally, outside ACTIONS (#649): key -> what it does. Launch would
+## translate a key bound to an action before main.gd saw it, so rebind() refuses these.
+## test_controls keeps this in sync with the KEY_ literals under src/game.
+const RESERVED_KEYS := {
+	KEY_K: "kick call", KEY_BACKSPACE: "back to the training ground", KEY_ESCAPE: "pause menu",
+	KEY_3: "lobby size", KEY_5: "lobby size", KEY_7: "lobby size", KEY_M: "lobby mode", KEY_I: "lobby pass marker",
+	KEY_LEFT: "replay", KEY_RIGHT: "replay", KEY_HOME: "replay", KEY_COMMA: "replay", KEY_PERIOD: "replay",
+	KEY_BRACKETLEFT: "replay", KEY_BRACKETRIGHT: "replay", KEY_KP_ENTER: "next play",
+}
 
 ## Saved bindings are stored as overrides of the default keys, so a default change
 ## needs a migration. Version 1 = before #138 (C dash, U timeout, T taunt, R next).
@@ -165,9 +174,12 @@ static func action_for_key(key: int, bindings: Dictionary) -> String:
 			return a[0]
 	return ""
 
-## Rebind; if another action already uses the key, the two swap keys.
+## Rebind; if another action already uses the key, the two swap keys. A reserved key is
+## refused: the bindings come back unchanged (refusal() says why).
 static func rebind(bindings: Dictionary, action: String, key: int) -> Dictionary:
 	var b := bindings.duplicate()
+	if RESERVED_KEYS.has(key):
+		return b
 	var other := action_for_key(key, b)
 	if other != "" and other != action:
 		var mine := key_for(action, b)
@@ -180,6 +192,10 @@ static func rebind(bindings: Dictionary, action: String, key: int) -> Dictionary
 	else:
 		b[action] = key
 	return b
+
+## Why a key can't take an action ("" = it can), for the Settings status line.
+static func refusal(key: int) -> String:
+	return "%s is fixed in matches (%s). Pick another key." % [key_name(key), RESERVED_KEYS[key]] if RESERVED_KEYS.has(key) else ""
 
 ## Bring bindings saved under an older default layout up to BINDINGS_VERSION.
 ## Actions the player never rebound take the new defaults; rebound actions keep their key.
@@ -242,7 +258,7 @@ static func _launch() -> Node:
 ## The key a hint names for an action (#215): the player's bound key, never a literal default.
 ## Every in-match hint goes through here. On a pad (#309) it names the pad input instead (A, RT);
 ## an action with no pad input (pitch, timeout, taunt, scoreboard, moves) keeps its key name.
-## Fixed keys that aren't actions (K kick call, Backspace, replay , . [ ] arrows) stay literal.
+## Fixed keys that aren't actions (RESERVED_KEYS: K kick call, Backspace, replay , . [ ] arrows) stay literal.
 static func hint(action: String, bindings: Dictionary = bound(), pad: bool = using_pad()) -> String:
 	if pad:
 		var inputs := pad_inputs(action)

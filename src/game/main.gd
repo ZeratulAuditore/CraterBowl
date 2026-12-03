@@ -1715,7 +1715,7 @@ func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 	if is_server():
 		net_tick += 1
 		if net_tick % SNAPSHOT_EVERY == 0:
-			net.broadcast_snapshot(Protocol.encode_snapshot(series, net_tick, net.acks()))
+			net.broadcast_snapshot(Protocol.encode_snapshot(series, net_tick))
 
 ## Play clock ran out: a bot offense snaps its own way (kickoff depth), a human one gets
 ## the default snap / kick.

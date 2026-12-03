@@ -470,7 +470,7 @@ func refresh(main, delta: float) -> void:
 		return
 	_text_t = 1.0 / TEXT_HZ
 	_was_pre_game = false
-	for c in down_l.get_parent().get_children().slice(0, down_l.get_index()):   # #147: a drill hides the team cells + game clock; its own line gets the row
+	for c in down_l.get_parent().get_children().slice(0, down_l.get_index()) + board_logo:   # #147: a drill hides the team cells + game clock (#630: + Tab board logos)
 		c.visible = main.drill == null
 	for t in 2:
 		(team_tab[t] as ColorRect).color = main.TEAM_COLORS[t]
@@ -495,9 +495,9 @@ func refresh(main, delta: float) -> void:
 	bug.visible = true
 	_layout_stack()
 	if scoreboard.visible:
-		# #131: mode/size lives here, on the hold-to-view board, not on the live HUD.
-		scoreboard_label.text = "%s\n%s     %d – %d     %s\n%s     ·     %s\n%s possession" % [
-			_mode_text(main) if main.drill == null else _hud_title(main),
+		# #131: mode/size on the hold-to-view board, not the live HUD. #630: a drill has no score or possession.
+		scoreboard_label.text = "%s\n%s" % [_hud_title(main), _down_text(main)] if main.drill != null else \
+			"%s\n%s     %d – %d     %s\n%s     ·     %s\n%s possession" % [_mode_text(main),
 			TEAM_NAMES[0], s.score[0], s.score[1], TEAM_NAMES[1], clock_l.text,
 			_down_text(main, true), TEAM_NAMES[w.possession_team()]]
 	# First down detection (same offense, down reset, chains moved).
@@ -537,8 +537,8 @@ func _down_text(main, board := false) -> String:
 		return "KICKOFF" if board else ""
 	if int(s.state) == 3:
 		return "COIN TOSS" if board else ""
-	if main.world.is_chaos():
-		return "STREAK %d  ·  TD %d" % [main.world.streak, main.world.streak_points()]
+	if main.world.is_chaos():   # #604: the TD value is on the board only; on the bug it grew the cell past BUG_W presnap
+		return "STREAK %d" % main.world.streak + ("  ·  TD %d" % main.world.streak_points() if board else "")
 	var lab: String = s.downs.label()
 	var at := lab.find(" at ")
 	return (lab.substr(0, at) if at > 0 else lab).to_upper()

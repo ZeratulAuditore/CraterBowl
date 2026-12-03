@@ -231,7 +231,7 @@ func _end_play(n: String, d: Dictionary) -> void:
 	var gain: float = d["spot"].y - _los if on_offense else 0.0
 	if n == "touchdown" and on_offense:
 		gain = world.field.length - _los
-	if n == "tackle" and c.role == Athlete.Role.QB and not _thrown and on_offense and d["spot"].y < _los:
+	if n == "tackle" and c.role == Athlete.Role.QB and not _thrown and on_offense and not world.kicked and d["spot"].y < _los:
 		_add(d.get("by", -1), "sack")
 		return
 	if not on_offense:
@@ -247,6 +247,10 @@ func _end_play(n: String, d: Dictionary) -> void:
 		if n == "touchdown":
 			_add_credit(_passer_credit, "pass_td")
 			_add_credit(_receiver_credit, "rec_td")
+	elif world.kicked:
+		# The kicking team has its own kick back (onside, own blocked kick, a muff): not a rush (#628).
+		if n == "touchdown":
+			_add_credit(credit, "ret_td")
 	elif not _thrown and not _rushing_fumble:
 		var rush_credit := current_credit
 		if not returning:
