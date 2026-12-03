@@ -200,6 +200,9 @@ func _on_event(n: String, d: Dictionary) -> void:
 					_add_credit(credit, "car", 1.0, true)
 					_add_credit(credit, "rush_yds", gain)
 		"recovery":
+			# Picking up a blocked kick or an onside kick isn't a fumble recovery: no stat (#603).
+			if d.get("blocked_kick", false) or d.get("onside", false):
+				return
 			_add(d["by"], "fr")
 			if d.get("turnover", false):
 				_start_return(d["by"], world.get_athlete(d["by"]).position.y, "fr_ret_yds")
