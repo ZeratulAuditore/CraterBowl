@@ -259,9 +259,15 @@ func take_input(aid: int) -> Dictionary:
 func acks() -> Dictionary:
 	return _input_acks.duplicate()
 
+## Each seated peer gets the snapshot with only its own input ack: an ack for every client grew
+## the shared packet 16 bytes per client, past ENet's MTU in a full 7v7 (#645).
 func broadcast_snapshot(snap: Dictionary) -> void:
-	if mode == Mode.SERVER and not peer_athlete.is_empty():
-		_send(0, snap, false)
+	if mode != Mode.SERVER:
+		return
+	for id in peer_athlete:
+		var aid: int = peer_athlete[id]
+		snap["ack"] = {aid: _input_acks[aid]} if _input_acks.has(aid) else {}
+		_send(id, snap, false)
 
 func broadcast_event(n: String, d: Dictionary) -> void:
 	if mode == Mode.SERVER and not peer_athlete.is_empty():

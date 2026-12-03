@@ -89,4 +89,8 @@ fi
 if grep -nE "^ERROR:" .net-host.log .net-host2.log .net-host3.log; then
   echo "NET TEST FAIL: engine errors in a host log"; exit 1
 fi
+# #645: Godot warns when an unreliable packet (a snapshot) passes ENet's MTU and gets fragmented.
+if grep -n "above the MTU" .net-host.log .net-host2.log .net-host3.log; then
+  echo "NET TEST FAIL: a host sent an unreliable packet over ENet's MTU"; exit 1
+fi
 echo "NET TEST PASS"
