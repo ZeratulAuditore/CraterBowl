@@ -65,10 +65,12 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
 | `refused` | S→C | reliable, ch 0 | `why` (reason text), `v` (server protocol version, only on a version mismatch) | from peer 1; cut to 120 chars. Client stores `refused_reason` (and `version_refused` when `v` is present), emits `refused`, closes its peer and ignores later packets |
 | `welcome` | S→C | reliable, ch 0 | `aid`, `size`, `mode`, `v` (host's protocol version, #224) | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host (see [Version handshake](#version-handshake-165)); `aid` must index an athlete, `size` is 3, 5 or 7 (default 7), and `mode` is classic (default) or chaosball. Invalid fields leave the current assignment intact |
 | `snap` | S→each seated peer | unreliable-ordered, ch 1, 30 Hz | see Snapshots | from peer 1; tick `t` > last seen |
-| `ev` | S→all | reliable, ch 0 | `n` (event name), `d` | from peer 1; `d` forced to Dictionary |
-| `lobby` | S→all | reliable, ch 0 | `s` = `lobby.to_dict()`, with host settings including boolean `pass_marker` (#108); `v` (host's protocol version, #317) | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host as on `welcome`; `s` is a Dictionary |
+| `ev` | S→each admitted peer | reliable, ch 0 | `n` (event name), `d` | from peer 1; `d` forced to Dictionary |
+| `lobby` | S→each admitted peer | reliable, ch 0 | `s` = `lobby.to_dict()`, with host settings including boolean `pass_marker` (#108); `v` (host's protocol version, #317) | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host as on `welcome`; `s` is a Dictionary |
 
-`snap` and `ev` are only broadcast once at least one peer holds an athlete; `lobby` once any peer exists.
+`snap` and `ev` are only broadcast once at least one peer holds an athlete.
+`ev` and `lobby` go to each admitted peer, one send each: seated in the lobby or holding an athlete
+(`NetSession._send_admitted`, #667, #675). A peer still in `_awaiting_hello` or being refused hears neither.
 `snap` goes to each peer that holds an athlete, one send each, so its `ack` can carry only that peer's
 entry (`NetSession.broadcast_snapshot`, #645).
 The host re-broadcasts every world event from `main.gd:_on_world_event`, plus match-level `looks`,
@@ -150,9 +152,9 @@ new actions rejected as unknown, a different lobby shape).
   `Protocol.build()` is the `VERSION` file (`0.1.0`): a human label that is sent and logged but never
   compared, because two different releases can be wire-compatible.
 - **Game session.** `NetSession.join` hooks `connected_to_server` and sends `hello {v, build}` first.
-  The host holds every new peer in `_awaiting_hello`: no lobby seat, no athlete, no welcome. A
-  matching hello goes on to `_admit` (lobby or seat, as before). A mismatch is refused through the
-  existing `refuse()` path with `why` from `Protocol.version_refusal` and the extra field `v`, and the
+  The host holds every new peer in `_awaiting_hello`: no lobby seat, no athlete, no welcome, and no
+  `lobby` state or events (#667, #675). A matching hello goes on to `_admit` (lobby or seat, as
+  before). A mismatch is refused through the existing `refuse()` path with `why` from `Protocol.version_refusal` and the extra field `v`, and the
   client shows it on its join screen (without the "bigger match" hint, which is only for capacity).
   A peer that sends no hello within `HELLO_TIMEOUT` (5 s) is a build from before the handshake and
   is refused with "you have an older build". Those builds already understand `refused` (#54).
