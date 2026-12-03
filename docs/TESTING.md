@@ -140,9 +140,11 @@ your change**, and stage only your own paths (`AGENTS.md` "Shipping").
    smoke.sh fails its boot and every single-process run (game_flow, menu_flow, net_capacity,
    coop_queue_flow) on any `ERROR:` line, mesh spam included, and prints it with its `at:` line
    (`scripts/engine_errors.sh`, #280). net_test.sh uses the same matcher on its host logs (#622);
-   its client logs and the mm scripts still check only script errors (#659). The menu music stays
-   silent under `--headless`: a track still playing when a run
-   quits leaks its playback in Godot 4.3's audio teardown (`resources still in use at exit`, #650).
+   its client logs and the mm scripts still check only script errors (#659). A sound still playing
+   when a run quits leaks its playback in Godot 4.3's audio teardown (`resources still in use at
+   exit`, #650). So the menu music stays silent under `--headless`, and game_flow ends through
+   `tests/audio_drain.gd`, which stops every player and waits until the audio server has dropped
+   each playback. A new runner that quits mid-match should do the same.
 2. **Xvfb + Mesa software GL** (`scripts/shot.sh`). Real Compatibility (OpenGL 3) renderer on
    `llvmpipe` (CPU) inside a private virtual X display. You get real lighting, shadows, materials
    and HUD, and nothing appears on screen. It is slower (~6–7 fps), so capture a few frames rather
