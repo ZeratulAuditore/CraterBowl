@@ -281,7 +281,7 @@ func test_unmirrored_jukes_shed_with_a_burst() -> void:
 	var d: Athlete = w.athletes[3]
 	var at := _juke_run(w, false, 60)
 	assert_true(at >= 0 and _has_event("leverage_shed"), "the bar emptied: shed (tick %d)" % at)
-	assert_true(at < roundi(T.BLOCK_HOLD / DT), "before the hold ran out")
+	assert_true(at < roundi(LinePlay.hold(w.block_mode()) / DT), "before the hold ran out")
 	assert_true(d.burst_t > 0.0 and d.immune_t > 0.0, "burst and immunity")
 	assert_true(w.athletes[2].immune_t > T.BLOCK_IMMUNITY, "blocker beaten")
 

@@ -160,7 +160,8 @@ read rewards the blocker who reads, not the one who waits.
 | 0.5 s | timeout, bar +0.75 (3/3) | timeout, +0.75 | timeout, bar -0.35 | ends at 0.42 s (out of range) |
 
 - The window is a hard cliff at `MIRROR_WINDOW` (0.2 s): every mirror up to 200 ms lands, everything later misses.
-- A rusher juking every 0.5 s or slower can't be pancaked from a tie inside `BLOCK_HOLD` (3 x 0.25 = +0.75); he
+- A rusher juking every 0.5 s or slower can't be pancaked from a tie inside the hold (pass: 3 x 0.25 = +0.75 by
+  `ANCHOR_HOLD` 1.8 s; run: 2 x 0.25 + 0.18 drift = +0.68 by `DRIVE_HOLD` 1.2 s); he
   only risks a pancake by juking faster, which is what he must do to shed. That is the intended trade.
 - Fixed blocker strategies vs 0.3 s jukes: standing square sheds at 1.18 s (0/4); holding one side ties out (2/3,
   timeout); a blocker on his own 0.25 s rhythm happened to phase-lock and pancaked (4/4), so guessing a rhythm
