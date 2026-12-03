@@ -70,6 +70,7 @@ Reps pause `REP_PAUSE` (1.2 s) after the result, then reset at the drill line (`
   countdown, the pocket clock (blocking: plus the last read's coaching line) and the live dash timer. Banners call out clean pocket, sacks, level-ups, target hits and new bests.
 - **No match scoreboard (#147):** the jumbotron shows the drill title (`TRAINING GROUND`, `BLOCKING`, `PRACTICE FIELD`…)
   and the scorebug drops the team score cells and game clock, so its row is the drill's own line (`FREE ROAM`, streak, race).
+  Holding Tab shows the same two lines (title over the drill line), with no team names, score, possession or logos (#630).
 
 ### Queue waiting lobby
 `--queue=...` (Quick match / Ranked / party / Chaosball) spawns you on the training ground instead of a frozen

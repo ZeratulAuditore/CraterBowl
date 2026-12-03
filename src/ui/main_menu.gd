@@ -815,8 +815,8 @@ func _label_binds() -> void:
 	for b in content.find_children("Bind_*", "Button", true, false):
 		b.text = Controls.key_name(Controls.key_for(b.name.trim_prefix("Bind_"), settings().bindings))
 
-## Rebind (tests call this directly too).
-func capture_binding(action: String, key: int) -> void:
+func capture_binding(action: String, key: int) -> void:   # rebind; tests call this directly too
+	_status(Controls.refusal(key))   # #649: a fixed match key (K kick call...) is refused, with why
 	settings().bindings = Controls.rebind(settings().bindings, action, key)
 	launch.save_settings()
 

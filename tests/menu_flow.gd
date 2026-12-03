@@ -224,9 +224,16 @@ func _setup() -> void:
 			var bind: Button = menu.content.find_child("Bind_snap", true, false)
 			bind.pressed.emit()
 			_key(KEY_K)],
+		[304, func():
+			# #649: K is the kick call, read literally by the match; binding Snap there is refused.
+			check(not launch.settings.bindings.has("snap") and not launch._xlate.has(KEY_K), "K refused for Snap")
+			check(menu.status_bar.visible and menu.status_label.text.contains("kick call"), "refusal says why: " + menu.status_label.text)
+			menu.content.find_child("Bind_snap", true, false).pressed.emit()
+			_key(KEY_Y)],
 		[306, func():
-			check(launch.settings.bindings.get("snap") == KEY_K, "rebind through real key press")
-			check(launch._xlate.get(KEY_K) == KEY_SPACE, "translation live")
+			check(launch.settings.bindings.get("snap") == KEY_Y, "rebind through real key press")
+			check(launch._xlate.get(KEY_Y) == KEY_SPACE, "translation live")
+			check(not menu.status_bar.visible, "a good rebind clears the refusal")
 			menu.show_screen("online")
 			menu.pick_size = 3
 			menu.pick_mode = "classic"   # earlier steps picked Chaosball; this host covers classic size
@@ -276,11 +283,11 @@ func _setup() -> void:
 		[962, func():
 			var g = current_scene
 			check(g.world.phase == g.World.Phase.PRESNAP, "old Space key disabled after rebind")
-			_key(KEY_K)],
+			_key(KEY_Y)],
 		[964, func():
 			var g = current_scene
-			check(g.world.phase != g.World.Phase.PRESNAP, "rebound K snaps the ball (real input path)")
-			_key(KEY_K, false)
+			check(g.world.phase != g.World.Phase.PRESNAP, "rebound Y snaps the ball (real input path)")
+			_key(KEY_Y, false)
 			var m := InputEventJoypadMotion.new()
 			m.axis = JOY_AXIS_LEFT_X
 			m.axis_value = 1.0
@@ -300,7 +307,7 @@ func _setup() -> void:
 			var help = launch._overlay.find_child("ControlsHelp", true, false)
 			var rows: Dictionary = help.rows("keyboard")
 			check(help.visible and rows.get("Grab") == ["R-CLICK"] and rows.get("Scoreboard") == ["TAB"]
-				and rows.get("Snap") == ["K"], "pause Controls lists the gameplay bindings (rebound snap K): %s" % str(rows))
+				and rows.get("Snap") == ["Y"], "pause Controls lists the gameplay bindings (rebound snap Y): %s" % str(rows))
 			button.pressed.emit()
 			check(not help.visible, "Controls toggles the existing help")
 			_key(KEY_ESCAPE)],
