@@ -227,22 +227,35 @@ static func key_name(k: int) -> String:
 
 ## The local player's bindings: the Launch autoload's settings ({} = the defaults without it).
 static func bound() -> Dictionary:
-	var tree := Engine.get_main_loop() as SceneTree
-	var launch: Node = tree.root.get_node_or_null("Launch") if tree != null else null
+	var launch := _launch()
 	return launch.settings.bindings if launch != null else {}
 
+## True while the local player's last press came from a gamepad (Launch tracks it, #309).
+static func using_pad() -> bool:
+	var launch := _launch()
+	return launch != null and launch.pad_last
+
+static func _launch() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null("Launch") if tree != null else null
+
 ## The key a hint names for an action (#215): the player's bound key, never a literal default.
-## Every in-match hint goes through here. Keyboard only: pad-aware hints (#309) switch here.
+## Every in-match hint goes through here. On a pad (#309) it names the pad input instead (A, RT);
+## an action with no pad input (pitch, timeout, taunt, scoreboard, moves) keeps its key name.
 ## Fixed keys that aren't actions (K kick call, Backspace, replay , . [ ] arrows) stay literal.
-static func hint(action: String, bindings: Dictionary = bound()) -> String:
+static func hint(action: String, bindings: Dictionary = bound(), pad: bool = using_pad()) -> String:
+	if pad:
+		var inputs := pad_inputs(action)
+		if not inputs.is_empty():
+			return inputs[0]
 	return key_name(key_for(action, bindings))
 
 ## Sim text can't see bindings (src/sim is pure), so it writes "{snap}" and the HUD fills in
-## the bound key, upper case like the HUD.
-static func fill(text: String, bindings: Dictionary = bound()) -> String:
+## the bound key (or pad input), upper case like the HUD.
+static func fill(text: String, bindings: Dictionary = bound(), pad: bool = using_pad()) -> String:
 	if text.contains("{"):
 		for a in ACTIONS:
-			text = text.replace("{%s}" % a[0], hint(a[0], bindings).to_upper())
+			text = text.replace("{%s}" % a[0], hint(a[0], bindings, pad).to_upper())
 	return text
 
 ## Gamepad inputs that act as an action (triggers first: RT throw reads better than nothing).
