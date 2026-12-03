@@ -15,6 +15,7 @@ const PlayCallMenu := preload("res://src/game/play_call_menu.gd")
 const Teams := preload("res://src/sim/teams.gd")
 const TeamLogos := preload("res://src/game/art/team_logos.gd")
 const TimeoutMeter := preload("res://src/game/timeout_meter.gd")
+const Controls := preload("res://src/ui/controls.gd")
 ## The two teams on the bug (#233): team 0 = HELIOS, team 1 = NEBULA until the team picker
 ## (#234) calls set_teams(). Names/codes come from src/sim/teams.gd, not literals.
 var team_ids: Array = Teams.DEFAULT_IDS.duplicate()
@@ -469,11 +470,12 @@ func refresh(main, delta: float) -> void:
 		return
 	_text_t = 1.0 / TEXT_HZ
 	_was_pre_game = false
+	for c in down_l.get_parent().get_children().slice(0, down_l.get_index()):   # #147: a drill hides the team cells + game clock; its own line gets the row
+		c.visible = main.drill == null
 	for t in 2:
 		(team_tab[t] as ColorRect).color = main.TEAM_COLORS[t]
 		(team_score[t] as Label).text = str(s.score[t])
 		(poss[t] as Label).modulate.a = 1.0 if w.possession_team() == t and not final else 0.0
-		timeout_meters[t].visible = main.drill == null
 		timeout_meters[t].set_state(s.clock.timeouts[t], s.clock.timeout_limit, main.TEAM_COLORS[t])
 	clock_l.text = s.clock.label() if final else ("" if main.drill != null else s.clock.label())
 	down_l.text = _down_text(main)
@@ -609,7 +611,7 @@ func _status_text(main) -> String:
 	if s.is_final():
 		return ""
 	if _training(main):
-		return main.drill.status(w)
+		return Controls.fill(main.drill.status(w))   # sim text: {snap} -> bound key (#215)
 	match int(w.phase):
 		0:
 			var mine: bool = w.offense_team == w.get_athlete(main.my_id).team
@@ -621,7 +623,7 @@ func _status_text(main) -> String:
 			# #131: the kicker keeps the J / click hint (the only place a new player learns to
 			# kick; #68's meter shows power, not the key); the return team gets no narration.
 			if w.kick_play == "kickoff":
-				return "PRESS J OR CLICK TO KICK" if mine else ""
+				return ("PRESS %s OR CLICK TO KICK" % Controls.hint("throw").to_upper()) if mine else ""
 			if w.kick_play != "" and mine:
 				return ("PUNT" if w.kick_play == "punt" else "FIELD GOAL") + "  ·  PRESS K TO CHANGE"
 			# #183: a set defender is told how to roam until they've done it once this session.
@@ -642,7 +644,7 @@ static func fair_catch_prompt(w, my_id: int) -> String:
 		return "FAIR CATCH SIGNALED  ·  CATCH IT TO END THE PLAY"
 	if w.fair_catch_id >= 0:
 		return "FAIR CATCH SIGNALED"
-	return "PRESS SPACE FOR A FAIR CATCH" if w.can_signal_fair_catch(my_id) else ""
+	return ("PRESS %s FOR A FAIR CATCH" % Controls.hint("snap").to_upper()) if w.can_signal_fair_catch(my_id) else ""
 
 func _refresh_picker(main, final: bool) -> void:
 	picker.refresh(main, final)

@@ -46,6 +46,13 @@ func _btn(root_node: Node, text: String) -> Button:
 			return n
 	return null
 
+## #286: Settings is up and its CONTROLS heading sits inside the panel's scroll viewport.
+func _controls_in_view(m) -> bool:
+	for c in m.content.get_children():
+		if c is Label and c.text == "CONTROLS":
+			return m.current == "settings" and m.content_scroll.get_global_rect().encloses(c.get_global_rect())
+	return false
+
 ## #83: the Size row's state as "<pressed size>/<enabled|disabled>", e.g. "7/enabled".
 func _size_row(root_node: Node) -> String:
 	var on := []
@@ -325,6 +332,18 @@ func _setup() -> void:
 				"private lobby keeps the menu's Chaosball 3v3 %s" % str(g.lobby.settings))
 			check(g.hud.text.contains("Chaosball 3v3"), "lobby HUD shows Chaosball 3v3")
 			launch.go_to_menu()],
+		[1130, func():
+			# #286: the footer's Controls link opens Settings at the Controls section, not its top.
+			current_scene.show_screen("replays")
+			_btn(current_scene.get_node("Footer"), "Controls").pressed.emit()],
+		[1132, func():
+			check(_controls_in_view(current_scene), "footer Controls link scrolls Settings to the Controls heading")
+			current_scene.content_scroll.scroll_vertical = 0],
+		[1134, func():
+			check(not _controls_in_view(current_scene), "Controls heading starts below the fold at Settings' top")
+			_btn(current_scene.get_node("Footer"), "Controls").pressed.emit()],
+		[1136, func():
+			check(_controls_in_view(current_scene), "footer Controls link scrolls there while Settings is already open")],
 	]
 
 func _physics_process(_dt: float) -> bool:

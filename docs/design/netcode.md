@@ -191,7 +191,14 @@ Why a single integer rather than semver or the build string: the check must be e
 "compatible" is a property of the wire and the sim, not of the release number. Bumping when unsure
 costs one forced update; not bumping costs broken online play for everyone mixed. Two PRs that both
 bump will conflict on the constant, which is the point: the second one re-bumps after merging.
-Whether CI should enforce the bump is #223; today it's a review rule.
+CI enforces it (#223): the `Protocol version` workflow (`.github/workflows/protocol-check.yml`) runs
+`scripts/protocol_check.sh BASE HEAD`, which fails the PR when anything under `src/sim`, or
+`src/net/protocol.gd`, `wire_check.gd`, `net_session.gd` or `mm_*.gd`, changed since the merge base and
+`const VERSION` didn't go up. Run it locally with `./scripts/protocol_check.sh origin/main`. The paths
+are whole files, so a change there that provably never reaches a client (host-side bot AI, a tuning
+value only the host reads) opts out with a `[no-protocol-bump]` line in the PR body or the
+`protocol-unchanged` label, plus a sentence in the PR saying why. Editing the body or labels re-runs
+only that workflow. When unsure, bump.
 
 ## Snapshots (`protocol.gd:encode_snapshot` / `apply_snapshot`)
 

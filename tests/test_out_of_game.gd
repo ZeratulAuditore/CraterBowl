@@ -57,6 +57,9 @@ func test_menu_skipped_for_cli_and_headless() -> void:
 	assert_true(Launch.should_skip_menu(PackedStringArray(), "headless"), "headless skips")
 	assert_true(not Launch.should_skip_menu(PackedStringArray(), "x11"), "plain launch shows menu")
 	assert_true(not Launch.should_skip_menu(PackedStringArray(["--settings-file=a.cfg", "--no-migrate"]), "x11"), "menu-only flags")
+	assert_true(not Launch.should_skip_menu(PackedStringArray(["--menu"]), "windows"), "--menu keeps menu")
+	assert_true(Launch.should_skip_menu(PackedStringArray(["--menu", "--no-migrate"]), "headless"), "headless skips even with menu flags")
+	assert_true(Launch.should_skip_menu(PackedStringArray(["--menu", "--host"]), "x11"), "other flag beside --menu skips")
 	assert_true(Launch.should_skip_menu(PackedStringArray(["--host"]), "x11"), "--host skips")
 	assert_true(Launch.should_skip_menu(PackedStringArray(["--join=ABCDE-FGHJK"]), "windows"), "--join skips")
 
