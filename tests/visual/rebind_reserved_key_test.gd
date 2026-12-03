@@ -31,7 +31,7 @@ func _run() -> void:
 	k.physical_keycode = KEY_K
 	k.pressed = true
 	root.push_input(k)   # the real capture path: _unhandled_key_input -> capture_binding
-	UITheme.scroll_to_heading(menu.content_scroll, "Controls")   # the rebuilt screen opens at its top
+	UITheme.scroll_to_heading(menu.content_scroll, "Controls")   # Settings opened at its top
 	await _frames(10)   # the scroll waits a frame for layout; the rest lets the panel settle
 	check(not launch.settings.bindings.has("snap"), "Snap is not bound to K")
 	bind = menu.content.find_child("Bind_snap", true, false)
