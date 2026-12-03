@@ -1319,7 +1319,7 @@ func _step_blocks(prev: Array, inputs: Dictionary, dt: float) -> void:
 		if bar != LinePlay.Bar.HOLD:
 			if bar == LinePlay.Bar.SHED:
 				_release_block(d, b)
-			LinePlay.finish(bar, b, d)
+			LinePlay.finish(bar, b, d, mode)
 			event.emit("pancake" if bar == LinePlay.Bar.PANCAKE else "leverage_shed", {"blocker": b.id, "defender": d.id})
 			continue
 		var d_delta: Vector2 = d.position - prev[d.id]
