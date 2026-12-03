@@ -362,18 +362,16 @@ func _build_footer() -> void:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 26)
 	bar.add_child(h)
-	var links := [["Replays", func(): show_screen("replays")], ["Controls", func(): show_screen("settings")],
+	var links := [["Replays", func(): show_screen("replays")],
+			["Controls", func(): show_screen("settings"); UITheme.scroll_to_heading(content_scroll, "Controls")],
 			["Report a bug", func(): OS.shell_open(BUG_URL)], ["Quit", func(): show_screen("quit")]]
 	if not launch.last_match.is_empty():
 		links.push_front(["Last game", func(): show_screen("overview")])
 	for l in links:
-		var b := Button.new()
-		b.text = str(l[0]).to_upper()
+		var b := _button(str(l[0]), l[1], h)
 		b.focus_mode = Control.FOCUS_NONE
 		b.add_theme_font_size_override("font_size", 16)
 		MenuArt.style_tab(b, false)
-		b.pressed.connect(l[1])
-		h.add_child(b)
 	var spacer := Control.new()   # the status used to sit here, clipped at ~190 px (#221)
 	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -709,7 +707,7 @@ func _screen_replays() -> void:
 	if files.is_empty():
 		_text("No saved replays yet. Every finished match is saved here automatically.")
 		return
-	_text("Space pause · ←/→ previous/next play · [ ] speed · Esc menu")
+	_text("%s pause · ←/→ previous/next play · [ ] speed · Esc menu" % Controls.hint("snap"))
 	for f in files.slice(0, 30):
 		_button(f.get_file().get_basename().replace("_", " "), func(): _watch_replay(f))
 

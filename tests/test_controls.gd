@@ -6,6 +6,8 @@ extends "res://tests/test_case.gd"
 
 const Controls := preload("res://src/ui/controls.gd")
 const Settings := preload("res://src/ui/settings_store.gd")
+const Wheel := preload("res://src/game/taunt_wheel.gd")
+const BlockingCoach := preload("res://src/sim/blocking_coach.gd")
 
 const TMP := "user://test_controls_settings.cfg"
 
@@ -57,6 +59,22 @@ func test_hint_copy_names_new_keys() -> void:
 	assert_true(help.to_lower().find("shield") < 0 and help.find("Block") < 0, "no shield / block copy: it's Grab (#517)")
 	assert_true(help.find("T performs") < 0, "no stale taunt copy")
 	assert_true(help.find("wheel: pick taunt") < 0, "the mouse wheel no longer picks taunts (#139)")
+
+## #215: in-match hints name the player's bound key (Controls.hint), not the default.
+## Taunt is X by default (#517), so the rebind goes to Z to tell the two apart.
+func test_hints_name_the_bound_key() -> void:
+	var b := Controls.rebind({}, "taunt", KEY_Z)
+	assert_eq(Wheel.hub_lines("nope", b)[1], "RELEASE Z", "taunt rebound to Z: the wheel hub says Z")
+	assert_eq(Wheel.hub_lines("nope", {})[1], "RELEASE X", "default taunt key")
+	assert_eq(Wheel.hub_lines("", b), ["TAUNT", "DRAG TO PICK"], "nothing highlighted yet")
+	assert_eq(Controls.hint("snap", {"snap": KEY_B}), "B", "rebound snap")
+	assert_eq(Controls.hint("snap"), "Space", "no Launch settings here: the default")
+	# src/sim can't see bindings: its text carries {action} and the HUD fills the key in.
+	var dip := BlockingCoach.coach_line(BlockingCoach.O.SLIP, "dip")
+	assert_true(dip.contains("{snap}"), "coach line leaves the key to the HUD: %s" % dip)
+	assert_true(Controls.fill(dip, {"snap": KEY_B}).contains("JUMP (B) OVER A DIP"), "filled with the bound key")
+	assert_eq(Controls.fill("{snap} TO SNAP NOW", {}), "SPACE TO SNAP NOW", "default, upper case like the HUD")
+	assert_eq(Controls.fill("NO KEYS {", b), "NO KEYS {", "text without a token is unchanged")
 
 ## #134: the Pause -> Controls page.
 static func _row(sections: Array, label: String) -> Dictionary:

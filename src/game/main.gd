@@ -1410,8 +1410,7 @@ static var roamed_once := false
 func roam_hint_key() -> String:
 	if roamed_once or not world.can_break_stance(world.get_athlete(my_id)):
 		return ""
-	var launch := get_node_or_null("/root/Launch")
-	return Controls.key_name(Controls.key_for("snap", launch.settings.bindings if launch else {})).to_upper()
+	return Controls.hint("snap").to_upper()
 
 func next_play() -> void:
 	if drill != null and drill.kind == "plays":
@@ -1999,8 +1998,8 @@ func _process(delta: float) -> void:
 		if is_client() and net.refused_reason != "":
 			hud.text = "COULDN'T JOIN THE MATCH\n%s%s" % [net.refused_reason, "" if net.version_refused else "\n\nAsk the host for a bigger match, or try again later."]
 			return
-		var host_keys := "\nHost: [3/5/7] size   [M] mode   [H] quarter length   [I] pass marker" if is_server() else ""
-		var lobby_text := "PRIVATE MATCH LOBBY   Invite code: %s\n%s\n[Enter] ready. Starts when everyone is ready.%s" % [lobby.code, lobby.summary(), host_keys]
+		var host_keys := ("\nHost: [3/5/7] size   [M] mode   [%s] quarter length   [I] pass marker" % Controls.hint("pitch")) if is_server() else ""
+		var lobby_text := "PRIVATE MATCH LOBBY   Invite code: %s\n%s\n[%s] ready. Starts when everyone is ready.%s" % [lobby.code, lobby.summary(), Controls.hint("next"), host_keys]
 		if is_server() and lobby.notice != "":
 			lobby_text += "\n" + lobby.notice
 		if is_server() and port_mapping_notice != "":
