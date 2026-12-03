@@ -3,8 +3,10 @@ extends "res://tests/visual/harness.gd"
 ## drill's title instead of HELIOS 0 NEBULA 0 and a frozen game clock, and the scorebug hides
 ## the team score cells and game clock so the drill's own line (FREE ROAM, a station's
 ## streak or race) gets the whole row. #631: every drill's widest realistic line then fits
-## the fixed-width bug with the movement meters on a 1280 px screen. Back in a match, the
-## score cells, clock and match jumbotron come back.
+## the fixed-width bug with the movement meters on a 1280 px screen. #630: holding Tab (main's
+## real input handler) opens the drill's own board, its title over its line, with no team names,
+## score, possession or team logos. Back in a match, the score cells, clock, match jumbotron and
+## match Tab board come back. Captures `training-ground-scoreboard`, `training-ground-tab-board`.
 
 ## Drill state that gives each kind its widest realistic scorebug line (#631 measured 416-512 px).
 const WIDEST := {
@@ -34,18 +36,38 @@ func _run() -> void:
 	check(overlay.mode_l.text == "TRAINING GROUND", "details row names the training ground (%s)" % overlay.mode_l.text)
 	await capture("training-ground-scoreboard")
 
+	# #630: holding Tab (the real input handler) opens the drill's own board, not the match board.
+	_tab(game, true)
+	await _refresh(overlay)
+	var board: String = overlay.scoreboard_label.text
+	check(overlay.scoreboard.is_visible_in_tree() and board == "TRAINING GROUND\nFREE ROAM",
+		"hub: Tab board is the title + FREE ROAM, no score or possession (%s)" % board.replace("\n", " / "))
+	_check_board(game, overlay)
+	await capture("training-ground-tab-board")
+	_tab(game, false)
+	await _refresh(overlay)
+	check(not overlay.scoreboard.visible, "hub: releasing Tab hides the board")
+
 	for kind in WIDEST:
 		game.start_practice(kind)
 		for field in WIDEST[kind]:
 			game.drill.set(field, WIDEST[kind][field])
+		_tab(game, true)   # configure() drops the hold
 		await _refresh(overlay)
 		check(game.drill.kind == kind, "%s drill loaded" % kind)
 		_check_drill(game, overlay)
+		_check_board(game, overlay)
 
-	# Back to a match: the score cells, game clock and match jumbotron return.
+	# Back to a match: the score cells, game clock, match jumbotron and match Tab board return.
 	game.configure(7)
 	game.series.start(0, 30.0)
+	_tab(game, true)
 	await _refresh(overlay)
+	var match_board: String = overlay.scoreboard_label.text
+	check(match_board.begins_with("7v7 CLASSIC\nHELIOS     0 – 0     NEBULA\n") and match_board.ends_with(" possession"),
+		"match: Tab board shows the score and possession (%s)" % match_board.replace("\n", " / "))
+	for logo in overlay.board_logo:
+		check(logo.is_visible_in_tree(), "match: Tab board logos are back")
 	check(game.drill == null, "match configured")
 	for t in 2:
 		check(overlay.team_score[t].is_visible_in_tree() and overlay.timeout_meters[t].is_visible_in_tree(), "match: team %d score cell is back" % t)
@@ -76,6 +98,24 @@ func _check_drill(game, overlay) -> void:
 	var vp := root.get_visible_rect()
 	check(vp.encloses(bug) and vp.encloses(meters) and meters.end.x <= bug.position.x,
 		"%s: bug and movement meters fit the %.0f px screen (meters at x=%.0f)" % [kind, vp.size.x, meters.position.x])
+
+## Tab held (#630): the board is the bug's title line over the drill line, with no team names,
+## score, possession or team logos. Both lines come from the same refresh, so the race clock matches.
+func _check_board(game, overlay) -> void:
+	var kind: String = game.drill.kind
+	var board: String = overlay.scoreboard_label.text
+	check(overlay.scoreboard.is_visible_in_tree() and board == "%s\n%s" % [overlay.mode_l.text, overlay.down_l.text],
+		"%s: Tab board is the drill title + line (%s)" % [kind, board.replace("\n", " / ")])
+	check(not ("HELIOS" in board or "NEBULA" in board or "possession" in board), "%s: Tab board has no teams, score or possession" % kind)
+	for logo in overlay.board_logo:
+		check(not logo.is_visible_in_tree(), "%s: Tab board shows no team logos" % kind)
+
+## Hold or release Tab through main's real input handler (as team_logos_test.gd does).
+func _tab(game, pressed: bool) -> void:
+	var tab := InputEventKey.new()
+	tab.keycode = KEY_TAB
+	tab.pressed = pressed
+	game._input(tab)
 
 ## Refresh the scorebug text now (it updates at TEXT_HZ), expire any drill banner, and let it lay out.
 func _refresh(overlay) -> void:

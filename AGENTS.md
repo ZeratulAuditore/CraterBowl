@@ -189,7 +189,7 @@ offense huddles; the menu owns the mouse while it is up. Feature doc: `docs/feat
   (`Playbook.resolve` copies the spots in before a call). Every play from the wire or a save goes
   through `Playbook.sanitize_play`: a new field or job lands in the sanitizer in the same PR.
 - Built-in plays keep their name-based actions. Custom plays travel whole (`cplay`/`cdefense`) and reach
-  clients once as a `custom_call` event; snapshots only carry `"*"` (they sit at their 1400-byte budget).
+  clients once as a `custom_call` event; snapshots only carry `"*"` (a snapshot must fit one ENet packet: `docs/design/netcode.md` "Snapshot size").
 - A new job (route, block, coverage) needs the sanitizer, `World`/`AI` behavior, `PlayDiagram.geometry`,
   route art, an editor control and a `tests/test_playbook.gd` case.
 - Huddles (`src/sim/huddle.gd`, both teams) are on only when `Match.huddles` (real matches): a snap lines up first.

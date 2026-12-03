@@ -816,8 +816,8 @@ func _unhandled_key_input(e: InputEvent) -> void:
 	current = ""
 	show_screen("settings")
 
-## Rebind (tests call this directly too).
-func capture_binding(action: String, key: int) -> void:
+func capture_binding(action: String, key: int) -> void:   # rebind; tests call this directly too
+	_status(Controls.refusal(key))   # #649: a fixed match key (K kick call...) is refused, with why
 	settings().bindings = Controls.rebind(settings().bindings, action, key)
 	launch.save_settings()
 

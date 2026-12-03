@@ -90,4 +90,8 @@ source scripts/engine_errors.sh   # the matcher smoke.sh and visual_test.sh use 
 for log in .net-host.log .net-host2.log .net-host3.log; do
   engine_errors "$log" && { echo "NET TEST FAIL: engine errors in $log"; exit 1; }
 done
+# #645: Godot warns when an unreliable packet (a snapshot) passes ENet's MTU and gets fragmented.
+if grep -n "above the MTU" .net-host.log .net-host2.log .net-host3.log; then
+  echo "NET TEST FAIL: a host sent an unreliable packet over ENet's MTU"; exit 1
+fi
 echo "NET TEST PASS"

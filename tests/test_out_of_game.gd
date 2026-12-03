@@ -115,10 +115,10 @@ func test_settings_roundtrip_and_validation() -> void:
 	assert_eq(Settings.split_address("10.0.0.2", 24600), ["10.0.0.2", 24600], "default port")
 
 func test_controls_rebind_moves_and_swaps() -> void:
-	var b := Controls.rebind({}, "snap", KEY_K)
-	assert_eq(b, {"snap": KEY_K}, "rebind to free key")
+	var b := Controls.rebind({}, "snap", KEY_Y)
+	assert_eq(b, {"snap": KEY_Y}, "rebind to free key")
 	var tr := Controls.translation(b)
-	assert_eq(tr.get(KEY_K), KEY_SPACE, "K acts as snap")
+	assert_eq(tr.get(KEY_Y), KEY_SPACE, "Y acts as snap")
 	assert_eq(tr.get(KEY_SPACE), KEY_NONE, "old key disabled (moved, not duplicated)")
 	# rebinding to a key in use swaps
 	var c := Controls.rebind({}, "snap", KEY_F)

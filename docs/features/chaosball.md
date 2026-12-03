@@ -14,7 +14,9 @@ worth more the more teammate passes you complete, and holding the ball too long 
   Picking Chaosball forces size 3 in the menu/CLI (`--mode=chaosball`), the private lobby (host key M) and the matchmaker.
   On the Online and VS Bots screens the Size row then shows a dimmed 3v3 and can't be changed; switching back to Classic restores the earlier size pick (#83).
 - Queues: casual or competitive with `game = chaosball`; Chaosball and classic entries never match together.
-- HUD: `CHAOSBALL 3v3`, plus `STREAK n -> TD v | BALL t s`; the scorebug shows `STREAK n · TD v`.
+- HUD: `CHAOSBALL 3v3`, plus `STREAK n -> TD v | BALL t s`. The scorebug's down cell shows `STREAK n`, and the
+  hold-Tab board `STREAK n · TD v`. With the TD value on the bug the cell was ~180 px, past the ~129 px it has
+  while the play clock is up, and every presnap grew the bug to ~804 px and pushed the movement meters off a 1280 px screen (#604).
 
 ### Rules that differ from classic (`World.set_ruleset("chaosball")`)
 | Rule | Value |
@@ -66,6 +68,8 @@ Lobs matter here because a flat pass outruns a sprinter, so self-catches need th
 - Tests: `tests/test_chaosball.gd` (`test_chaos_calls_passes_only`), `tests/test_chaos_scoring.gd`, `tests/test_matchmaker.gd`
   (`test_chaosball_queue_separate_and_3v3`), `tests/game_flow.gd`, `scripts/mm_test.sh`,
   `tests/visual/chaos_play_call_test.gd` (`chaos-play-menu-offense`, `chaos-presnap-defense`).
+  `tests/visual/chaos_scorebug_test.gd` (#604) keeps the bug at `BUG_W` presnap (88-88, `PLAY :40`, streak 0 and 12)
+  and live, with the TD value on the Tab board; it captures `chaos-scorebug-presnap`.
 
 ## Open issues
 - None open with a Chaosball-specific scope.

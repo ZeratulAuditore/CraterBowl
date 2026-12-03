@@ -88,7 +88,10 @@ a plain `kill` makes the native godot call `ExitProcess` from an injected thread
 tear down under a live engine and the log fills with bogus `BUG: Unreferenced static string` /
 `Pages in use exist at exit` errors (#622). A godot that quits normally logs none of them. Because
 no host runs engine teardown, `net_test.sh` fails on any `ERROR:` line in a host log: such a line
-was printed while the host was running.
+was printed while the host was running. It also fails on Godot's `Sending N bytes unreliably which is
+above the MTU` warning in a host log (#645): a snapshot that big is split into ENet fragments. That
+warning only fires past 1392 bytes; the real limit (1364) is asserted by
+`test_protocol.gd::test_worst_case_snapshot_fits_one_enet_packet` (see netcode.md "Snapshot size").
 
 **Pre-commit hook (opt-in).** Nothing enables it on clone. `./scripts/install-hooks.sh` sets
 `core.hooksPath=scripts/githooks` in the clone's git config, so it applies to every worktree at once,
@@ -327,6 +330,11 @@ Mouse clicks on GUI controls are another exception: a headless viewport doesn't 
 `root.push_input` mouse events (#251), so game_flow emits the control's own `gui_input` (the #129
 toss cards, `_click()`), and the hit-tested click lives in a `tests/visual` test under Xvfb
 (`coin_toss_test.gd`).
+
+Holding bots still: `main.ai.offense_enabled = false` / `defense_enabled = false` stop that side's
+off-ball bots, including breaking on a pass in the air (#353), so placed athletes stay put while the
+real frame loop flies a pass (`tests/flow/segments/contested_catch.gd`). A bot ball carrier, its
+escorts and a loose-ball scramble still run; the contract is the comment on the switches in `src/sim/ai.gd`.
 
 Scripted contact: to make one body push another, place the pusher at a fixed overlap each frame
 (e.g. 0.75 yd). Moving it a fixed step per frame lets it pass through the other body on the software-GL
