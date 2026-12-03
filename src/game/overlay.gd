@@ -537,8 +537,8 @@ func _down_text(main, board := false) -> String:
 		return "KICKOFF" if board else ""
 	if int(s.state) == 3:
 		return "COIN TOSS" if board else ""
-	if main.world.is_chaos():
-		return "STREAK %d  ·  TD %d" % [main.world.streak, main.world.streak_points()]
+	if main.world.is_chaos():   # #604: the TD value is on the board only; on the bug it grew the cell past BUG_W presnap
+		return "STREAK %d" % main.world.streak + ("  ·  TD %d" % main.world.streak_points() if board else "")
 	var lab: String = s.downs.label()
 	var at := lab.find(" at ")
 	return (lab.substr(0, at) if at > 0 else lab).to_upper()
