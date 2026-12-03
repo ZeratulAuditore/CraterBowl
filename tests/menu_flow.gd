@@ -53,6 +53,11 @@ func _controls_in_view(m) -> bool:
 			return m.current == "settings" and m.content_scroll.get_global_rect().encloses(c.get_global_rect())
 	return false
 
+## #646: Settings is up and the rebind button for an action sits inside the panel's scroll viewport.
+func _bind_in_view(m, action: String) -> bool:
+	var b: Control = m.content.find_child("Bind_" + action, true, false)
+	return m.current == "settings" and b != null and m.content_scroll.get_global_rect().encloses(b.get_global_rect())
+
 ## #83: the Size row's state as "<pressed size>/<enabled|disabled>", e.g. "7/enabled".
 func _size_row(root_node: Node) -> String:
 	var on := []
@@ -350,7 +355,22 @@ func _setup() -> void:
 			check(not _controls_in_view(current_scene), "Controls heading starts below the fold at Settings' top")
 			_btn(current_scene.get_node("Footer"), "Controls").pressed.emit()],
 		[1136, func():
-			check(_controls_in_view(current_scene), "footer Controls link scrolls there while Settings is already open")],
+			check(_controls_in_view(current_scene), "footer Controls link scrolls there while Settings is already open")
+			current_scene.content_scroll.ensure_control_visible(current_scene.content.find_child("Bind_try2", true, false))],
+		[1138, func():
+			# #646: rebinding a low row (real key press) and Reset controls keep Settings scrolled there.
+			check(_bind_in_view(current_scene, "try2"), "Settings scrolled down to the last rebind row")
+			current_scene.content.find_child("Bind_try2", true, false).pressed.emit()
+			_key(KEY_B)],
+		[1140, func():
+			check(launch.settings.bindings.get("try2") == KEY_B and current_scene.content.find_child("Bind_try2", true, false).text == "B",
+				"last row rebound to B through a real key press")
+			check(_bind_in_view(current_scene, "try2"), "rebinding keeps the rebound row in the panel's view (#646)")
+			_btn(current_scene.content, "Reset controls to defaults").pressed.emit()],
+		[1142, func():
+			check(launch.settings.bindings.is_empty() and current_scene.content.find_child("Bind_try2", true, false).text == "2",
+				"Reset controls relabels the row back to its default")
+			check(_bind_in_view(current_scene, "try2"), "Reset controls keeps the row in the panel's view (#646)")],
 	]
 
 func _physics_process(_dt: float) -> bool:
