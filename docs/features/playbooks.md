@@ -162,7 +162,7 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
   are untouched. Custom plays go over the wire whole (`cplay` / `cdefense`), validated field by field
   (`Playbook.sanitize_play`); the host never needs anyone's playbook file.
 - **Custom calls don't ride snapshots.** The first version put the call in every pre-snap snapshot; a 7v7 pre-snap
-  snapshot is already 1392 of its 1400-byte budget and the calls added up to 940 bytes. Now the host sends a call
+  snapshot was already 1392 of its then 1400-byte budget (the real limit is 1364, #645) and the calls added up to 940 bytes. Now the host sends a call
   once, as a reliable `custom_call` event, and the snapshot's `pl`/`dc` say `"*"` (smaller than any built-in
   name). A client that joined after the call shows the play's name as "Custom play" and no drawn-route art until
   the next call.

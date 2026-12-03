@@ -88,7 +88,10 @@ a plain `kill` makes the native godot call `ExitProcess` from an injected thread
 tear down under a live engine and the log fills with bogus `BUG: Unreferenced static string` /
 `Pages in use exist at exit` errors (#622). A godot that quits normally logs none of them. Because
 no host runs engine teardown, `net_test.sh` fails on any `ERROR:` line in a host log: such a line
-was printed while the host was running.
+was printed while the host was running. It also fails on Godot's `Sending N bytes unreliably which is
+above the MTU` warning in a host log (#645): a snapshot that big is split into ENet fragments. That
+warning only fires past 1392 bytes; the real limit (1364) is asserted by
+`test_protocol.gd::test_worst_case_snapshot_fits_one_enet_packet` (see netcode.md "Snapshot size").
 
 **Pre-commit hook (opt-in).** Nothing enables it on clone. `./scripts/install-hooks.sh` sets
 `core.hooksPath=scripts/githooks` in the clone's git config, so it applies to every worktree at once,
