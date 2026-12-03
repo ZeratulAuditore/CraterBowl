@@ -86,7 +86,8 @@ if [ $status -ne 0 ] || grep -E "SCRIPT ERROR|Parse Error" .net-version.log .net
   grep -E "SCRIPT ERROR|Parse Error|at: |NET refused" .net-version.log .net-host3.log | head; show_logs .net-version.log .net-host3.log; echo "NET TEST FAIL (version mismatch)"; exit 1
 fi
 # #622: hosts end by kill_tree (no engine teardown), so an engine ERROR: in a host log is real.
-if grep -nE "^ERROR:" .net-host.log .net-host2.log .net-host3.log; then
-  echo "NET TEST FAIL: engine errors in a host log"; exit 1
-fi
+source scripts/engine_errors.sh   # the matcher smoke.sh and visual_test.sh use (#280)
+for log in .net-host.log .net-host2.log .net-host3.log; do
+  engine_errors "$log" && { echo "NET TEST FAIL: engine errors in $log"; exit 1; }
+done
 echo "NET TEST PASS"
