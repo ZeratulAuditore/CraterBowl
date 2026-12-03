@@ -913,6 +913,8 @@ func _host_game(port: int, opts: Dictionary) -> String:
 		net = null
 		_launch_failed.call_deferred(HOST_BIND_FAILED_STATUS % port)
 		return ""
+	# #513: a peer seated mid-match missed the custom calls in effect (snapshots only say "*").
+	net.peer_joined.connect(func(peer, _aid): net.send_event(peer, "custom_call", world.custom_calls()))
 	if opts.get("no_lobby", false):
 		return ""
 	lobby = Lobby.new()

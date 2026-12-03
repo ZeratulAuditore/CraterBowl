@@ -77,6 +77,9 @@ The host re-broadcasts every world event from `main.gd:_on_world_event`, plus ma
 A custom playbook call reaches clients once, as the world event `custom_call` (`{"o": play}` with the routes
 in effect, Flip play included, or `{"d": call}`), which `components/playbook_caller.gd` hands to
 `Protocol.receive_custom_call` (sanitized into `World.wire_calls`). Snapshots then only mark it (below).
+A peer seated mid-match missed those events: on `NetSession.peer_joined` the host sends that peer alone one
+`custom_call` with every call in effect (`World.custom_calls()`, `NetSession.send_event`; #513). Old clients
+already take both keys in one event, so this needed no `Protocol.VERSION` bump.
 Why not in the snapshot: snapshots must fit one ENet packet (see [Snapshot size](#snapshot-size-645)), and the calls are up to ~940 bytes.
 
 At the final whistle, `awards` carries `{xp, ctx}` keyed by each recipient's athlete ID (#156).
