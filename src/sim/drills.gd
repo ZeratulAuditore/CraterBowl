@@ -488,7 +488,7 @@ func status(world) -> String:
 	match kind:
 		"blocking", "catching":
 			if world.phase == world.Phase.PRESNAP:
-				return "SNAP IN %.1f  ·  SPACE TO SNAP NOW" % maxf(0.0, SNAP_DELAY - _presnap)
+				return "SNAP IN %.1f  ·  {snap} TO SNAP NOW" % maxf(0.0, SNAP_DELAY - _presnap)   # {snap}: the HUD names the bound key (Controls.fill, #215)
 			if kind == "blocking" and world.phase == world.Phase.LIVE and not rep_over:
 				return "POCKET  %.1f%s" % [maxf(0.0, POCKET_TIME[level - 1] - world.play_time), ("  ·  " + coach.tip) if coach.tip != "" else ""]
 			return last_result

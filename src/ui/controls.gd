@@ -1,7 +1,8 @@
 extends RefCounted
 ## Controls: action table, rebinding and gamepad support as a translation layer.
 ## The match code reads fixed default keys (main.gd); the Launch autoload turns the
-## player's bound key / gamepad input into those default key events. Pure + testable.
+## player's bound key / gamepad input into those default key events. Pure + testable,
+## except bound(), which reads the player's bindings off Launch for on-screen hints.
 
 ## [action id, label, default key]. Gridiron layout (#138): WASD, Q/E spin, F dive,
 ## R dash, T timeout; next play moved off R to Enter. Line Play 2.0 (#517): C is Low
@@ -223,6 +224,26 @@ static func stick_keys(v: Vector2) -> Dictionary:
 
 static func key_name(k: int) -> String:
 	return "None" if k == KEY_NONE else OS.get_keycode_string(k)
+
+## The local player's bindings: the Launch autoload's settings ({} = the defaults without it).
+static func bound() -> Dictionary:
+	var tree := Engine.get_main_loop() as SceneTree
+	var launch: Node = tree.root.get_node_or_null("Launch") if tree != null else null
+	return launch.settings.bindings if launch != null else {}
+
+## The key a hint names for an action (#215): the player's bound key, never a literal default.
+## Every in-match hint goes through here. Keyboard only: pad-aware hints (#309) switch here.
+## Fixed keys that aren't actions (K kick call, Backspace, replay , . [ ] arrows) stay literal.
+static func hint(action: String, bindings: Dictionary = bound()) -> String:
+	return key_name(key_for(action, bindings))
+
+## Sim text can't see bindings (src/sim is pure), so it writes "{snap}" and the HUD fills in
+## the bound key, upper case like the HUD.
+static func fill(text: String, bindings: Dictionary = bound()) -> String:
+	if text.contains("{"):
+		for a in ACTIONS:
+			text = text.replace("{%s}" % a[0], hint(a[0], bindings).to_upper())
+	return text
 
 ## Gamepad inputs that act as an action (triggers first: RT throw reads better than nothing).
 static func pad_inputs(action: String) -> Array:

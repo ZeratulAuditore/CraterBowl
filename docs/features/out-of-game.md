@@ -18,6 +18,7 @@ Feature-level doc: how this works **today** on `main`. The in-match game is in t
   - `start_game(opts)` stores options that `main._cli_args()` merges in. **A menu choice is the same thing as a CLI launch** (`{"host": true}` == `--host`), so every menu path runs code the test suite already covers.
   - Owns the in-match **Esc overlay** (resume / controls / leave match / quit). Offline play pauses; online play keeps running.
   - **Rebinding and gamepad** work as a translation layer: the player's key, or a gamepad button/stick/trigger, is re-injected as the default key that `main.gd` reads (`src/ui/controls.gd`). Match code never needs to know about bindings. While the Esc overlay is open, presses go only to the menu, but **releases still go through the layer** (#476): a remapped key or pad sprint held into the menu and let go there releases its action, so nothing stays held after Resume. `Launch._key_held` remembers which default key each held key pressed, so the release matches the press even if bindings changed in between. Why releases only: forwarding presses would let menu navigation leak into the match; dropping releases (the old behavior) left the synthesized key down. Covered by `tests/flow/segments/menu_remap_release.gd`.
+  - **On-screen hints name the bound key** (#215). Every hint that names an action's key (taunt wheel hub, kick / fair-catch / roam prompts, hot-route pill, drill status, replay key bar, lobby, post-game stage, the playbook editor's motion tip) asks `Controls.hint(action)`, which reads the player's bindings off `Launch` (`Controls.bound()`). `src/sim` text can't see bindings, so it writes `{snap}` and the overlay fills in the key (`Controls.fill`). Keys that aren't actions stay literal: K kick call, Backspace (training hub), the lobby's 3/5/7, M and I, and the replay's `,` `.` `[` `]` and arrows (binding an action onto one of those swallows it, #649). Keyboard names only; pad-aware hints are #309 and would switch inside `Controls.hint`. Covered by `tests/test_controls.gd` and `tests/visual/rebound_hint_test.gd` (capture `taunt-wheel-rebound-z`).
 - Settings live in `user://settings.cfg` (`src/ui/settings_store.gd`): name, fullscreen, vsync, 3D resolution, frame cap, master volume, matchmaker address, UPnP, key bindings, camera zoom (set in-match with the mouse wheel, #140), playbook picks per side and size. Custom playbooks live in `user://playbooks.cfg` (`src/ui/playbook_store.gd`). Headless runs ignore the player's file.
 
 ## Menu map
@@ -64,7 +65,6 @@ Open owner decisions and known gaps moved to GitHub issues on 2026-11-25 (#1):
 - #32 B07 NAT relay for CGNAT/strict routers + hosted public matchmaker
 - #33 Gamepad: right-stick aiming
 - #207 Gamepad can't play a full match (no pad block, timeout, taunt or kick call; K isn't rebindable)
-- #215 In-match key hints ignore rebinds (the pause Controls page shows bound keys since #134)
 - #46 Windows exe icon (rcedit)
 - #24 C18 Guided tutorial
 - #25 C19 Accessibility & camera options
