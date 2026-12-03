@@ -66,7 +66,7 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
 | `welcome` | S→C | reliable, ch 0 | `aid`, `size`, `mode`, `v` (host's protocol version, #224) | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host (see [Version handshake](#version-handshake-165)); `aid` must index an athlete, `size` is 3, 5 or 7 (default 7), and `mode` is classic (default) or chaosball. Invalid fields leave the current assignment intact |
 | `snap` | S→each seated peer | unreliable-ordered, ch 1, 30 Hz | see Snapshots | from peer 1; tick `t` > last seen |
 | `ev` | S→all | reliable, ch 0 | `n` (event name), `d` | from peer 1; `d` forced to Dictionary |
-| `lobby` | S→all | reliable, ch 0 | `s` = `lobby.to_dict()`, with host settings including boolean `pass_marker` (#108) | from peer 1; `s` is a Dictionary |
+| `lobby` | S→all | reliable, ch 0 | `s` = `lobby.to_dict()`, with host settings including boolean `pass_marker` (#108); `v` (host's protocol version, #317) | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host as on `welcome`; `s` is a Dictionary |
 
 `snap` and `ev` are only broadcast once at least one peer holds an athlete; `lobby` once any peer exists.
 `snap` goes to each peer that holds an athlete, one send each, so its `ack` can carry only that peer's
@@ -163,6 +163,13 @@ new actions rejected as unknown, a different lobby shape).
   reason on its join screen, never seated. Adding `v` to `welcome` needed no `VERSION` bump: older
   clients ignore the extra key and nothing else changed, so a v3 client from before #224 still
   plays a v3 host from after it, and the reverse.
+- **Lobby hosts (#317).** A pre-#165 lobby host seats a joiner in its lobby on connect and only
+  sends `welcome` at kickoff, so the client sat (and could ready up) in its lobby until then. The
+  host now also puts `v` on `lobby` state, and the client runs the same check on it
+  (`NetSession._host_version_ok`, shared with `welcome`): refused before the lobby is ever shown.
+  Unlike #224 this did bump `VERSION` (24 → 25): a v24 host built before #317 sends `lobby` with no
+  `v`, which a new client would take for a pre-#165 host. With the bump that host refuses the new
+  client's hello first.
 - **Matchmaker.** `mm_client` puts `v` on `enq`. `mm_server` answers a mismatch (or a missing `v`)
   with `{"k":"refused","why":…,"v":…}` and doesn't queue the player. `mm_client` emits `refused` and
   hangs up, and `main.gd:_queue_up` sends the player back to the menu with the reason as the status.
@@ -171,8 +178,7 @@ new actions rejected as unknown, a different lobby shape).
   is vX, you have vY)`; no version → `…(server is vX, you have an older build)`. The client-side
   `Protocol.host_version_refusal` says the same from the client's side (`server is an older build`
   when the welcome has no `v`).
-- **Not covered yet.** A pre-#165 *lobby* host only sends `welcome` at kickoff, so the client sits in
-  its lobby until then (#317). The server browser (`list`, `register`) is not version-aware, and
+- **Not covered yet.** The server browser (`list`, `register`) is not version-aware, and
   the matchmaker refuses rather than queueing each version separately during a rollout (#222).
 
 ### When to bump `Protocol.VERSION`
