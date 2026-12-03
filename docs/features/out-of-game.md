@@ -33,7 +33,7 @@ Feature-level doc: how this works **today** on `main`. The in-match game is in t
 | Leaderboards | Ranked rating + per-position career tables |
 | Last game | Reopen the postgame overview. Team stats keep both columns clear of the scrollbar. |
 | Replays | Saved match replays, newest first |
-| Settings | Player, video, audio, online, controls (click to rebind; conflicts swap; fixed match keys are refused, #649). The footer's CONTROLS link opens it scrolled to the Controls section, not its top (#286; `tests/visual/settings_controls_link_test.gd` captures `settings-controls-link`) |
+| Settings | Player, video, audio, online, controls (click to rebind; conflicts swap; fixed match keys are refused, #649). The footer's CONTROLS link opens it scrolled to the Controls section, not its top (#286; `tests/visual/settings_controls_link_test.gd` captures `settings-controls-link`). A rebind or Reset controls relabels the buttons in place, so the panel keeps its scroll and focus instead of jumping back to the top (#646; `tests/visual/settings_rebind_scroll_test.gd` captures `settings-rebind-scroll`) |
 
 ### Design decisions
 
