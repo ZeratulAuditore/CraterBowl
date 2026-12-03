@@ -27,7 +27,7 @@ func _run() -> void:
 	check(ov.status_l.text == "PRE-SNAP: SET  ·  SPACE ×2 TO ROAM", "keyboard first: %s" % ov.status_l.text)
 	_button(JOY_BUTTON_A, true)
 	_button(JOY_BUTTON_A, false)
-	await _frames(4)
+	await _hud_tick()
 	check(launch.pad_last, "an A press through Launch marks the pad")
 	check(ov.status_l.text == "PRE-SNAP: SET  ·  A ×2 TO ROAM", "roam hint names A: %s" % ov.status_l.text)
 	await _capture_still(game, game.my_id, "pad-hint-roam")
@@ -37,7 +37,8 @@ func _run() -> void:
 	root.push_input(shift)
 	shift.pressed = false
 	root.push_input(shift)
-	await _frames(4)
+	check(not launch.pad_last, "a key press through Launch marks the keyboard")
+	await _hud_tick()
 	check(ov.status_l.text == "PRE-SNAP: SET  ·  SPACE ×2 TO ROAM", "a key press: back to SPACE (%s)" % ov.status_l.text)
 	# Fair catch (#189): the bot offense punts; you return it.
 	series.start(1 - mine, 30.0)
@@ -53,11 +54,11 @@ func _run() -> void:
 			break
 	check(w.kicked and w.ball.state == 1, "punt in the air")
 	ret.position = game.ai._landing_point(w)
-	await _frames(41)
+	await _frames(39)
 	check(ov.status_l.text == "PRESS SPACE FOR A FAIR CATCH", "keyboard prompt: %s" % ov.status_l.text)
 	_stick(0.9)   # the right stick only aims (main.gd polls it): it marks the pad and does nothing here
 	_stick(0.0)
-	await _frames(4)
+	await _hud_tick()
 	check(ov.status_l.text == "PRESS A FOR A FAIR CATCH", "fair catch names A: %s" % ov.status_l.text)
 	await _capture_still(game, ret.id, "pad-hint-fair-catch")
 	finish()
@@ -83,6 +84,11 @@ func _stick(value: float) -> void:
 	e.axis = JOY_AXIS_RIGHT_X
 	e.axis_value = value
 	root.push_input(e)
+
+## The HUD text refreshes at overlay.TEXT_HZ (20 Hz). At 60 fps that is every 4th frame (3 x 1/60
+## falls just short of 0.05), and capture() resumes after a frame's _process, so wait 6 frames.
+func _hud_tick() -> void:
+	await _frames(6)
 
 func _frames(n: int) -> void:
 	for i in n:
