@@ -166,6 +166,18 @@ func test_each_peer_snapshot_carries_only_its_own_ack() -> void:
 	assert_eq(acks, {2: {0: 7}, 3: {5: 11}, 4: {}}, "one snapshot per seated peer, each with only its own ack")
 	host.free()
 
+## #280: a seat whose peer isn't connected (a visual case's stand-in, a peer gone this frame) gets
+## no snapshot. Sending one made SceneMultiplayer log `ERR_BUG` on every snapshot (test.sh fails on it).
+func test_snapshot_skips_a_seat_with_no_connected_peer() -> void:
+	var host := NetSession.new()
+	host.api = SceneMultiplayer.new()
+	host.api.multiplayer_peer = OfflineMultiplayerPeer.new()
+	host.mode = NetSession.Mode.SERVER
+	host.peer_athlete[7] = 0
+	host.broadcast_snapshot({"k": "snap", "t": 1})
+	assert_true(host.api.get_peers().is_empty(), "no peer is connected")
+	host.free()
+
 func test_bursty_inputs_match_delayed_reference_motion() -> void:
 	var host := _input_host()
 	var expected := Athlete.new()

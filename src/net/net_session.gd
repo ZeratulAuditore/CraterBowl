@@ -150,6 +150,10 @@ func human_athletes() -> Array:
 	return peer_athlete.values()
 
 func _send(target: int, msg: Dictionary, reliable: bool) -> void:
+	# A peer only our bookkeeping knows (gone this frame, or a test's stand-in seat) gets nothing:
+	# SceneMultiplayer would drop it anyway and log ERR_BUG, which the test runners fail on (#280).
+	if target > 1 and not api.get_peers().has(target):
+		return
 	var m := MultiplayerPeer.TRANSFER_MODE_RELIABLE if reliable else MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED
 	api.send_bytes(var_to_bytes(msg), target, m, 0 if reliable else 1)
 
