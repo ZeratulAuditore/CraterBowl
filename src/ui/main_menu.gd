@@ -71,7 +71,6 @@ var pick_mode := "classic"
 var _size_buttons: Array[Button] = []   # current screen's Size row (#83: locked to 3v3 under Chaosball)
 var _playbook_box: VBoxContainer   # current screen's pre-match playbook pickers
 var _capture_action := ""     # controls screen: waiting for a key for this action
-var _capture_button: Button
 var browser: Node
 var list_public := true
 var host_port := NetSession.DEFAULT_PORT
@@ -482,6 +481,7 @@ func show_screen(id: String) -> void:
 	if id == current:
 		return
 	current = id
+	_capture_action = ""   # leaving Settings mid-rebind cancels it
 	if browser:
 		browser.queue_free()
 		browser = null
@@ -781,13 +781,9 @@ func _screen_settings() -> void:
 		b.custom_minimum_size = Vector2(160, 0)
 		b.text = Controls.key_name(Controls.key_for(a[0], s.bindings))
 		var act: String = a[0]
-		b.pressed.connect(func(): _capture_action = act; _capture_button = b; b.text = "PRESS A KEY…")
+		b.pressed.connect(func(): _capture_action = act; b.text = "PRESS A KEY…")
 		h.add_child(b)
-	_button("Reset controls to defaults", func():
-		s.bindings = {}
-		launch.save_settings()
-		current = ""
-		show_screen("settings"))
+	_button("Reset controls to defaults", func(): s.bindings = {}; launch.save_settings(); _label_binds())
 	content.add_child(UITheme.heading("Music credits", 22, UITheme.CYAN))
 	for t in Music.load_playlist():
 		_text(str(t.get("credit", "%s - %s" % [t.get("artist", ""), t.get("title", "")]))).add_theme_font_size_override("font_size", 14)
@@ -809,12 +805,15 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			play_selected()
 		return
 	get_viewport().set_input_as_handled()
-	var act := _capture_action
-	_capture_action = ""
 	if e.keycode != KEY_ESCAPE:
-		capture_binding(act, e.keycode)
-	current = ""
-	show_screen("settings")
+		capture_binding(_capture_action, e.keycode)
+	_capture_action = ""
+	_label_binds()
+
+## Relabel the rebind buttons in place. Rebuilding Settings would jump its scroll to the top (#646).
+func _label_binds() -> void:
+	for b in content.find_children("Bind_*", "Button", true, false):
+		b.text = Controls.key_name(Controls.key_for(b.name.trim_prefix("Bind_"), settings().bindings))
 
 func capture_binding(action: String, key: int) -> void:   # rebind; tests call this directly too
 	_status(Controls.refusal(key))   # #649: a fixed match key (K kick call...) is refused, with why
