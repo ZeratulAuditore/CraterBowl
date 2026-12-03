@@ -13,7 +13,7 @@ Feature-level doc: how this works **today** on `main`. The in-match game is in t
 - **User data** lives in a fixed dir, `crater-bowl` (`config/use_custom_user_dir`), so a future rename can't orphan profiles. On first windowed launch, `Launch.migrate()` copies data from the old `Fourth & Long` dir. It never overwrites, skips `test_*`, and runs once (`.migrated` marker).
 
 ## Architecture (how the menu drives the game)
-- `scenes/menu.tscn` is the main scene. It forwards straight to `main.tscn` when headless or when any CLI flag is given, so tests, dedicated hosts and the matchmaker behave exactly as before.
+- `scenes/menu.tscn` is the main scene. It forwards straight to `main.tscn` when headless or when any user arg (after `--`) is given, so tests, dedicated hosts and the matchmaker behave exactly as before. Three flags are the exception and keep a windowed launch on the menu: `--menu`, `--no-migrate` (skip the legacy-dir copy) and `--settings-file=<path>`. Any other flag alongside them still skips it. Headless boots always skip the menu. Rule: `Launch.should_skip_menu()`, tested in `tests/test_out_of_game.gd`.
 - **Autoload `Launch`** (`src/ui/launch.gd`):
   - `start_game(opts)` stores options that `main._cli_args()` merges in. **A menu choice is the same thing as a CLI launch** (`{"host": true}` == `--host`), so every menu path runs code the test suite already covers.
   - Owns the in-match **Esc overlay** (resume / controls / leave match / quit). Offline play pauses; online play keeps running.
