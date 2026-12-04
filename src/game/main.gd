@@ -1544,19 +1544,22 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		return
 	if not (e is InputEventKey and e.pressed and not e.echo):
 		return
+	var code: int = e.keycode
+	if code == KEY_E and Controls.using_pad() and (in_lobby() or replay_active or world.phase != World.Phase.LIVE):
+		code = KEY_H   # #662: no pitch button on a pad, so outside live play its Y (spin right) is H
 	if in_lobby():
 		if not searching():
-			lobby_key(e.keycode)
+			lobby_key(code)
 		return
-	if coin_toss != null and coin_toss.key(e.keycode):
+	if coin_toss != null and coin_toss.key(code):
 		return   # the toss cutscene owns the keys; only 1 / 2 fall through
-	if e.keycode == KEY_V:
+	if code == KEY_V:
 		toggle_replay()
 		return
 	if replay_active:
-		replay_key(e.keycode)
+		replay_key(code)
 		return
-	match e.keycode:
+	match code:
 		KEY_SPACE:
 			# Offense snaps on one press. A set defender needs a double-tap to roam (#142).
 			var breaking := world.can_break_stance(world.get_athlete(controlled_id))
