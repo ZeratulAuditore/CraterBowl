@@ -1497,7 +1497,12 @@ func _is_strip(diver: Athlete, c: Athlete) -> bool:
 	if normal.is_zero_approx():
 		normal = diver.facing
 	var impact := maxf(0.0, (diver.velocity - c.velocity).dot(normal))
-	var risk := fumble_risk(impact, c.stamina, diver.facing.dot(c.facing), c.last_sprinting)
+	# The diver is behind him only if behind both ways he can face: his travel facing and a backpedal,
+	# eyes upfield. They agree for a carrier moving upfield or across; one moving back toward his own goal
+	# could be either, so neither the rusher he gives ground to nor a diver he runs into hits him from behind (#119).
+	var backpedal := Vector2(c.facing.x, absf(c.facing.y) * attack_sign(c.team))
+	var behind := minf(diver.facing.dot(c.facing), diver.facing.dot(backpedal))
+	var risk := fumble_risk(impact, c.stamina, behind, c.last_sprinting)
 	return _impact_roll(diver.id, c.id) < risk
 
 ## Deterministic pseudo-random roll in [0, 1) from the play situation (sim must stay pure).
@@ -1511,7 +1516,7 @@ func _impact_roll(a: int, b: int) -> float:
 static func behind_factor(facing_dot: float) -> float:
 	return clampf((facing_dot - T.FUMBLE_BEHIND_DOT) / (1.0 - T.FUMBLE_BEHIND_DOT), 0.0, 1.0)
 
-## `impact`: closing speed (yd/s); `facing_dot`: diver.facing . carrier.facing;
+## `impact`: closing speed (yd/s); `facing_dot`: diver.facing . carrier.facing, or less for a retreating carrier (_is_strip);
 ## `sprinting`: the carrier was sprinting. Fresh carriers can fumble from big hits;
 ## fatigue multiplies the whole chance.
 static func fumble_risk(impact: float, stamina: float, facing_dot: float = -1.0, sprinting: bool = false) -> float:

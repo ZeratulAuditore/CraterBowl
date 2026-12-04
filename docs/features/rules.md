@@ -107,7 +107,11 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
   (`World.fumble_risk`, numbers in `tuning.gd`): a base `FUMBLE_HIT_RISK` (8%) times force² (closing speed along the
   contact normal over `DIVE_SPEED + SPRINT_SPEED`), so even a fresh carrier can lose it on a big hit; plus a rear term
   that scales from 0 at `FUMBLE_BEHIND_DOT` to `FUMBLE_REAR` (25%) for a hit squarely from behind, or
-  `FUMBLE_REAR_SPRINT` (97%) if the carrier was sprinting. Fatigue below 84% stamina multiplies the whole chance, up to
+  `FUMBLE_REAR_SPRINT` (97%) if the carrier was sprinting. "From behind" means the diver faces the same way as
+  the carrier and also as a backpedaling carrier would (eyes upfield, `World._is_strip`). For a carrier moving
+  upfield or across the two agree; one moving back toward his own goal could be backpedaling or turned and
+  running, so he gets no rear term: a QB retreating from the rusher in front of him is hit head on, not from
+  behind (#119; his travel facing alone made it a rear strip). Fatigue below 84% stamina multiplies the whole chance, up to
   ×(1 + `FUMBLE_FATIGUE_GAIN`) when exhausted; capped at `FUMBLE_MAX_RISK`. The roll is a deterministic hash of the athletes, play tick and impact counter. The ball bounces and rolls
   (`LOOSE_FRICTION`, `LOOSE_BOUNCE`); the nearest standing player within `RECOVER_RADIUS` (0.8 yd) of a low ball recovers.
   A loose ball out of bounds is dead where it crossed and stays with the team that last had it.
