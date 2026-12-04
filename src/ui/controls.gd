@@ -86,6 +86,7 @@ const PAGE_GAMEPAD := [
 	["Ball", [
 		["Aim", ["@R-Stick"], "Passer aim"], ["Snap", ["snap"], ""], ["Throw", ["throw"], ""],
 		["Lob", ["lob"], ""], ["Handoff", ["handoff"], "On a pitch call it pitches"],
+		["Hot route", ["pitch", "tackle"], "QB before the snap: pick a receiver, then change their route"],
 	]],
 	["Line", [
 		["Grab", ["grab"], "Hold to grab"], ["Low", ["low"], "Hold at contact: chop / dip"],
@@ -120,6 +121,11 @@ const PAD_TRIGGERS := {JOY_AXIS_TRIGGER_RIGHT: "throw", JOY_AXIS_TRIGGER_LEFT: "
 ## Pad-only actions: no keyboard action of their own, so the pad synthesizes this key and the
 ## match reads it next to the mouse button (Grab is right mouse on keyboard, main.gd).
 const PAD_ONLY_KEYS := {"grab": KEY_F13}
+## Pad names for inputs PAD_BUTTONS can't list (#662): the left stick's moves, and Y for pitch.
+## The pad has no pitch button. Outside live play main.gd reads its Y (spin right, which only
+## acts live) as H, so a pad picks the hot-route receiver, replay highlights and quarter length.
+const PAD_EXTRA := {"move_up": "L-Stick Up", "move_down": "L-Stick Down", "move_left": "L-Stick Left",
+	"move_right": "L-Stick Right", "pitch": "Y"}
 const PAD_PAUSE := JOY_BUTTON_START
 ## Keys the match reads literally, outside ACTIONS (#649): key -> what it does. Launch would
 ## translate a key bound to an action before main.gd saw it, so rebind() refuses these.
@@ -263,8 +269,8 @@ static func _launch() -> Node:
 	return tree.root.get_node_or_null("Launch") if tree != null else null
 
 ## The key a hint names for an action (#215): the player's bound key, never a literal default.
-## Every in-match hint goes through here. On a pad (#309) it names the pad input instead (A, RT);
-## an action with no pad input (pitch, timeout, taunt, scoreboard, moves) keeps its key name.
+## Every in-match hint goes through here. On a pad (#309) it names the pad input instead (A, RT,
+## L-Stick Down); an action with no pad input (timeout, taunt, scoreboard, #207) keeps its key name.
 ## Fixed keys that aren't actions (RESERVED_KEYS: K kick call, Backspace, replay , . [ ] arrows) stay literal.
 static func hint(action: String, bindings: Dictionary = bound(), pad: bool = using_pad()) -> String:
 	if pad:
@@ -290,6 +296,8 @@ static func pad_inputs(action: String) -> Array:
 	for button in PAD_BUTTONS:
 		if PAD_BUTTONS[button] == action:
 			out.append(PAD_NAMES[button])
+	if PAD_EXTRA.has(action):
+		out.append(PAD_EXTRA[action])
 	return out
 
 ## A Controls page resolved for display: [[heading, [{label, keys, note, tip}, ...]], ...].

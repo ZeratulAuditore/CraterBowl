@@ -625,8 +625,9 @@ func _status_text(main) -> String:
 				return "YOU WON THE TOSS" if won else "%s IS CHOOSING" % TEAM_NAMES[clampi(s.toss_winner, 0, 1)]
 			# #131: the kicker keeps the J / click hint (the only place a new player learns to
 			# kick; #68's meter shows power, not the key); the return team gets no narration.
+			# On a pad it's RT alone: the pad has no click (#662).
 			if w.kick_play == "kickoff":
-				return ("PRESS %s OR CLICK TO KICK" % Controls.hint("throw").to_upper()) if mine else ""
+				return ("PRESS %s%s TO KICK" % [Controls.hint("throw").to_upper(), "" if Controls.using_pad() else " OR CLICK"]) if mine else ""
 			if w.kick_play != "" and mine:
 				return ("PUNT" if w.kick_play == "punt" else "FIELD GOAL") + "  ·  PRESS K TO CHANGE"
 			if mine:   # #91: the QB's spike / kneel keys, in the last minute of a half
