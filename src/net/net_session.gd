@@ -271,11 +271,21 @@ func broadcast_snapshot(snap: Dictionary) -> void:
 
 func broadcast_event(n: String, d: Dictionary) -> void:
 	if mode == Mode.SERVER and not peer_athlete.is_empty():
-		_send(0, {"k": "ev", "n": n, "d": d}, true)
+		_send_admitted({"k": "ev", "n": n, "d": d})
 
 func broadcast_lobby(state: Dictionary) -> void:
-	if mode == Mode.SERVER and not api.get_peers().is_empty():
-		_send(0, {"k": "lobby", "s": state, "v": protocol_version}, true)
+	if mode == Mode.SERVER:
+		_send_admitted({"k": "lobby", "s": state, "v": protocol_version})
+
+## Server, reliable: one send per connected peer seated in the lobby or on an athlete (#667, #675).
+## A peer still awaiting its hello or being refused is in neither, so it hears nothing before it is let in.
+func _send_admitted(msg: Dictionary) -> void:
+	for id in _peers():
+		if peer_athlete.has(id) or (lobby != null and lobby.players.has(id)):
+			_send(id, msg, true)
+
+func _peers() -> PackedInt32Array:   # connected peer ids (tests fake this, as they fake _send)
+	return api.get_peers()
 
 func take_lobby_actions() -> Array:
 	var out := lobby_actions
