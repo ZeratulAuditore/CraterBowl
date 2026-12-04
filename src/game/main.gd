@@ -1601,6 +1601,9 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		KEY_T:
 			if drill == null:
 				do_action({"a": "timeout"})
+		KEY_L, KEY_N:   # #91: the QB's spike / kneel before the snap (src/sim/clock_plays.gd)
+			if drill == null:
+				do_action({"a": "spike" if e.keycode == KEY_L else "kneel"})
 		KEY_J:
 			if pov_active():
 				_set_charging(true)

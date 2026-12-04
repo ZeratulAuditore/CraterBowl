@@ -129,6 +129,15 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
   between plays stops the clock at 1:00.
 - **Timeouts:** T, outside live play, by either team; the scorebug shows a lit (available) or hollow (used) bar per timeout (#133). Resets the play clock if pre-snap.
   Counts reset at halftime. No gamepad binding.
+- **Spike and kneel** (#91, `src/sim/clock_plays.gd`): pre-snap clock plays for the offense's QB on a scrimmage
+  down (never a try, a punt / field-goal call, a kickoff or Chaosball). **L spikes**: the ball is snapped and thrown
+  into the turf at the line, an incomplete pass, so the down is used, the spot stays and the clock stops.
+  **N kneels**: the QB takes the snap and goes down 1 yd behind the line, an in-bounds tackle, so the clock keeps
+  running between plays under the rule above (a 4th-down kneel short of the line is a turnover on downs). Both
+  snap from the huddle like Space and skip a motion man's jog. The dead-ball line reads `SPIKE` / `KNEEL` (not
+  `INCOMPLETE` / `SACK`), and in the last minute of a half (`Clock.half_remaining() <= 60`) the QB's status line
+  shows `L SPIKE · N KNEEL` with his bound keys. Both keys are rebindable (Settings; listed under Pause → Controls →
+  More → Clock plays); no gamepad input, like timeout (#207). Matches only, not practice.
 - A period can end between snaps when the running clock hits 0:00. A play in progress at 0:00 finishes, and a touchdown on it still gets its try.
 - At the end of Q1 and Q3, the next period starts with the same possession, down, spot and remaining timeouts.
 - The coin toss winner chooses to receive or kick the opening kickoff. At halftime after Q2, the other team receives.
@@ -233,6 +242,7 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
 - `src/sim/match.gd` — series flow: scoring, tries, kickoffs, turnovers, safeties, halves, overtime, timeouts.
 - `src/sim/downs.gd` — downs, line to gain, spot clamping, down & distance label.
 - `src/sim/clock.gd` — game/play clock, quarters (Q1-Q4, then OT), one-minute warning, timeout counts.
+- `src/sim/clock_plays.gd` — spike and kneel (#91): who may call them, the snap that ends at once, the HUD prompt.
 - `src/sim/world.gd` — whistles (tackle, out of bounds, touchdown), catches/interceptions, fumbles and loose balls,
   the blocking zone (`blocking_zone_active`, `_check_blocking_zone`, `throw_flag`).
 - `src/sim/penalties.gd` — flag records, `enforce` (the one enforcement path), the defense's option, ruling text.
@@ -252,13 +262,15 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
 - Overtime (#16): `tests/test_overtime.gd` (tie -> OT at every size and ruleset, sudden-death TD/FG/safety/defensive
   TD, scoreless OT ends tied, no OT when not tied, snapshot), the `overtime` flow segment and
   `tests/visual/overtime_test.gd` (OVERTIME banner, `OT 2:00` and `FINAL/OT` scorebug).
+- Spike and kneel (#91): `tests/test_clock_plays.gd` (down, spot, clock and who may call them, over the wire), the
+  `spike_kneel` flow segment (L / N through the key handler) and `tests/visual/spike_kneel_test.gd` (the late-half
+  prompt and the `SPIKE` dead-ball line).
 - `tests/test_ball_snap.gd` and `tests/test_presnap_roam.gd` cover the neutral-zone clamp and the
   offense holding its stance until the snap.
 
 ## Open issues
-- #6 C04c Switching ends, mercy rule and clock actions (mercy rule and clock actions remain)
+- #6 C04c Switching ends, mercy rule and clock actions (mercy rule remains)
 - #90 Host mercy rule (28-point lead)
-- #91 Spike and kneel clock actions
 - #39 B08 Tuning data file editable without code
 - #40 C25 Momentum / "on fire"
 - #42 C27 Backyard rules / trick plays
