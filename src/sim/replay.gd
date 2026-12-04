@@ -144,7 +144,7 @@ func _finish(i: int, n: String, d: Dictionary) -> void:
 		yards = float(p.get("return_from", y)) - y if returned else y - float(p["los"])
 	if n == "touchdown":
 		tags.append("TOUCHDOWN")
-	if n == "tackle" and p["kind"] == "run" and not p.has("kick") and int(d.get("carrier", -2)) == int(p["qb"]) and yards < 0.0:
+	if n == "tackle" and p["kind"] == "run" and not p.has("kick") and int(d.get("carrier", -2)) == int(p["qb"]) and yards < 0.0 and not d.has("clock_play"):   # a kneel (#91) is no sack
 		tags.append("SACK")
 	var what: String
 	if n == "incomplete":
