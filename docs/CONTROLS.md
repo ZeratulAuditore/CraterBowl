@@ -42,7 +42,7 @@ Taunts are cosmetic. There are 8, rate-limited to one per second, and everyone i
   Online, only the chosen taunt id is sent (`emote` action), as before.
 - The 1 s taunt cooldown also runs while you're stance-locked before the snap, so you can taunt more than
   once in a pre-snap (#240: since #142 it only ran for athletes who could move).
-- Gamepad: no pad button opens the wheel yet (#207). Right-stick slice selection is left for #33.
+- Gamepad: no pad button opens the wheel yet (#207). Once it is open the right stick picks a slice like the mouse (#33).
 
 ### Why this layout (#138)
 The defaults match Gridiron's: WASD, Q/E spin, F dive, R dash, T timeout, C taunt. Next play used to be R;
@@ -78,7 +78,8 @@ Chaosball) the mouse is captured and steers an over-the-shoulder camera:
 - The landing reticle and arc preview show where it will come down.
 
 Everyone else uses the orbit camera: mouse X orbits, mouse Y sets how far ahead it looks
-(middle-drag before the snap). The ESC menu releases the mouse. On a gamepad, the right stick aims.
+(middle-drag before the snap). The ESC menu releases the mouse. On a gamepad the right stick does
+what the mouse does (#33): the passer's look, otherwise the orbit and aim range.
 
 ## Camera zoom (#140)
 - **Mouse wheel** dollies the follow camera in (wheel up) or out (wheel down), 10% of the default
@@ -99,7 +100,7 @@ that moment. Keyboard rebinds don't move pad buttons, and the pad itself isn't r
 | Pad | Acts as | What it does |
 |---|---|---|
 | Left stick | WASD | Move (digital, past a 0.4 deadzone) |
-| Right stick | mouse look | QB POV aim while you're the passer (first connected pad). Nothing otherwise (#33) |
+| Right stick | mouse look | Aim (#33). Passer: X turns the throw, Y lofts it. Otherwise (kicks, other carriers, the camera when not aiming): X orbits the camera, Y sets the aim range. Taunt wheel open: picks a slice. Eased, 0.2 deadzone; any pad |
 | A | Space | Snap (offense). Defense: double-tap to break stance. Live: jump. Fair catch while a kick is in the air. Coin toss: skip once the result shows. Replay: pause |
 | B | F | Live: dive / tackle. Before the snap: cycle your route |
 | X | Q | Live: spin left. Before the snap: open / close the play picker |

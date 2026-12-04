@@ -168,6 +168,7 @@ const HotRoute := preload("res://src/game/components/hot_route.gd")
 const PlaybookCaller := preload("res://src/game/components/playbook_caller.gd")
 const Sfx := preload("res://src/game/components/sfx.gd")
 const PlayPractice := preload("res://src/game/components/play_practice.gd")
+const StickAim := preload("res://src/game/components/stick_aim.gd")
 var ctx = GameContext.new(self)
 var components: Array = []
 var route_art: RouteArt
@@ -262,6 +263,7 @@ func _ready() -> void:
 	playbooks = add_component(PlaybookCaller.new())
 	sfx = add_component(Sfx.new())
 	play_practice = add_component(PlayPractice.new())
+	add_component(StickAim.new())
 	for v in views:
 		v.sync()
 	camera = Camera3D.new()
@@ -1256,10 +1258,7 @@ func _unhandled_input(e: InputEvent) -> void:
 			or Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)):
 		if Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE):
 			_mid_drag += e.relative.length()
-		camera_orbit = wrapf(camera_orbit - e.relative.x * 0.004, -PI, PI)
-		cam_yaw = _camera_target_yaw()
-		aim_distance = clampf(aim_distance - e.relative.y * 0.22, 2.0, 65.0)
-		_update_aim()
+		orbit_aim(e.relative)
 	elif e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT:
 		if pov_active():
 			_set_charging(e.pressed)   # hold = power (distance), release = throw
@@ -1311,6 +1310,13 @@ var mouse_captured_override = null
 
 func mouse_captured() -> bool:
 	return mouse_captured_override if mouse_captured_override != null else Input.mouse_mode == Input.MOUSE_MODE_CAPTURED
+
+## Follow camera turn + aim range (pixels of mouse motion; the right stick feeds it too, #33).
+func orbit_aim(rel: Vector2) -> void:
+	camera_orbit = wrapf(camera_orbit - rel.x * 0.004, -PI, PI)
+	cam_yaw = _camera_target_yaw()
+	aim_distance = clampf(aim_distance - rel.y * 0.22, 2.0, 65.0)
+	_update_aim()
 
 ## POV mouse look (pixels of mouse motion). aim_yaw: + = right of downfield.
 func look(rel: Vector2) -> void:
@@ -1950,10 +1956,6 @@ func _process(delta: float) -> void:
 		scoreboard_held = false
 	if taunt_wheel.open and (menu_open or replay_active or in_lobby()):
 		taunt_wheel.close()
-	if pov and not taunt_wheel.open and not Input.get_connected_joypads().is_empty():
-		var rs := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
-		if rs.length() > 0.2:
-			look(rs * delta * 900.0)   # right stick = POV look
 	pov_w = move_toward(pov_w, 1.0 if pov else 0.0, delta * 3.0)
 	if crosshair:
 		crosshair.visible = pov and not replay_active

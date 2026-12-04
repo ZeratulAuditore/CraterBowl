@@ -32,6 +32,7 @@ var _xlate := {}             # pressed key -> default key (rebinding)
 var _key_held := {}          # pressed key -> default key we synthesized a press for
 var _pad_held := {}          # synthesized key -> mask of held gamepad sources
 var _stick := Vector2.ZERO
+var right_stick := Vector2.ZERO   # raw; main.gd aims with it via Controls.right_stick (#33)
 var pad_last := false        # the player's last press came from a gamepad: hints name pad buttons (#309)
 
 func _ready() -> void:
@@ -195,6 +196,8 @@ func _input(e: InputEvent) -> void:
 			var want := Controls.stick_keys(_stick)
 			for k in want:
 				_pad(k, want[k], PadSource.STICK)
+		elif e.axis == JOY_AXIS_RIGHT_X or e.axis == JOY_AXIS_RIGHT_Y:
+			right_stick[e.axis - JOY_AXIS_RIGHT_X] = e.axis_value
 		elif Controls.PAD_TRIGGERS.has(e.axis):
 			_pad(Controls.default_key(Controls.PAD_TRIGGERS[e.axis]), e.axis_value > Controls.TRIGGER_ON, PadSource.TRIGGER)
 
