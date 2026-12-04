@@ -2,8 +2,8 @@ extends RefCounted
 ## #482: a bot QB's pre-snap read. A linebacker or DB walked up into the box shows a blitz, so
 ## the QB hot-routes the wideout nearest him to a SLANT (World.hot_route, one per play): a quick
 ## throw into the space the blitzer leaves. It reads only what anyone at the line can see, the
-## defenders' positions, never the hidden defensive call. A built-in call lines everyone up on the
-## same spots, so only a human defender walking up or a custom defense's spots show this look.
+## defenders' positions, never the hidden defensive call. A built-in blitz walks its LB up to show
+## this look (#674, DefensivePlaybook "show"); so do a human defender walking up and custom spots.
 
 const Athlete := preload("res://src/sim/athlete.gd")
 const World := preload("res://src/sim/world.gd")

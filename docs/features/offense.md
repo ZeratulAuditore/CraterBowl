@@ -29,7 +29,9 @@ defenders. Line play is in [line-play.md](line-play.md); scoring, tries and turn
   snapped (#346).
 - An eligible receiver (WR or RB, not QB) gets a route dropdown (or **F**) to override their own route on a pass play.
 - **Hot route (#347).** On a Classic pass play the QB presses **H** to point at a receiver (left WR, right WR, RB,
-  then none) and **F** to move that receiver to the next route. A pill at the top of the screen reads
+  then none) and **F** to move that receiver to the next route. On a pad it's **Y** then **B** (#662, #481): the pad
+  has no pitch button, so `main.gd` reads Y (spin right, which only acts live) as H outside live play, and the
+  pill names the pad buttons (`L WR: IN · B route · Y next`). A pill at the top of the screen reads
   `HOT L WR: CURL` for the QB and `QB HOT ROUTE: CURL` for the receiver (other teammates see the slot too).
   The team's route art draws the hot route in red and wider. There is one hot route per play: hot-routing
   another receiver puts the first back on their previous route. While hot-routed, a receiver can't override
@@ -172,7 +174,7 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
 - `src/sim/world.gd` — `call_play`, `set_route`, `hot_route`, `flip_play`, `recall_call`, `snap`, `throw`, `handoff`, `pitch`, `pitch_receiver`, `_try_catch`.
 - `src/sim/match.gd` — default call per formation. `src/sim/ai.gd` — bot QB reads, routes, play choice, handoffs.
 - `src/game/main.gd` — aim, reticle and arc, key handling. `src/game/play_call_menu.gd` — the play-call menu and route dropdown. `src/game/overlay.gd` — status. `src/game/components/route_art.gd` — route art.
-- `src/game/components/hot_route.gd` — the QB's H/F hot route and pill (#347). H picks the receiver pre-snap and pitches in live play.
+- `src/game/components/hot_route.gd` — the QB's H/F hot route and pill (#347). H picks the receiver pre-snap and pitches in live play. Pad Y / B (#662): `tests/flow/segments/pad_hot_route.gd`, capture `hot-route-qb-pad` in `tests/visual/qb_hot_route_test.gd`.
 - `src/net/protocol.gd` — host-validated `play`, `route`, `hot`, `flip_play`, `recall_call`, `throw`, `handoff`, `pitch` actions.
 - Tests: `tests/test_passing.gd`, `tests/test_catching.gd`, `tests/test_routes.gd`, `tests/test_hot_routes.gd`, `tests/test_run_game.gd`,
   `tests/test_turnovers.gd` (interceptions), `tests/test_bots.gd`, `tests/game_flow.gd` (real J/Q/G/Space keys),
