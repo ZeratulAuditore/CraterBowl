@@ -626,7 +626,7 @@ func _status_text(main) -> String:
 			if w.kick_play == "kickoff":
 				return ("PRESS %s%s TO KICK" % [Controls.hint("throw").to_upper(), "" if Controls.using_pad() else " OR CLICK"]) if mine else ""
 			if w.kick_play != "" and mine:
-				return ("PUNT" if w.kick_play == "punt" else "FIELD GOAL") + "  ·  PRESS K TO CHANGE"
+				return ("PUNT" if w.kick_play == "punt" else "FIELD GOAL") + "  ·  PRESS %s TO CHANGE" % Controls.hint("kick_call").to_upper()
 			# #183: a set defender is told how to roam until they've done it once this session.
 			var roam_key: String = main.roam_hint_key()
 			return "" if roam_key == "" else main.presnap_defense_prompt(w.get_athlete(main.my_id), roam_key)

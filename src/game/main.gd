@@ -1985,7 +1985,7 @@ func _process(delta: float) -> void:
 	elif series.state == Match.State.TOSS:
 		situation = "COIN TOSS: %s wins" % ("HOME" if series.toss_winner == 0 else "AWAY")   # no key hints (#129)
 	if world.offense_team == my_team and series.state == Match.State.SCRIMMAGE and not world.is_chaos():
-		side += " | KICK: %s [K]" % {"": "none", "punt": "PUNT", "fg": "FIELD GOAL"}.get(world.kick_play, world.kick_play)
+		side += " | KICK: %s [%s]" % [{"": "none", "punt": "PUNT", "fg": "FIELD GOAL"}.get(world.kick_play, world.kick_play), Controls.hint("kick_call")]
 	banner_t = maxf(0.0, banner_t - delta)
 	if banner_t > 0.0:
 		phase_name = banner + "  " + phase_name
