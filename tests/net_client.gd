@@ -82,6 +82,12 @@ var sideline_catch := false
 var sideline_incomplete := false
 var saw_grounded_breakup := false
 var shared_td_line := false   # the host Ann's touchdown sits in the name-keyed summary (#200)
+var rematch_voted_at := -1  # #26: frame we voted Rematch (the host votes at the final whistle)
+var rematch_vote_us := -1
+var rematch_frame := -1      # frame the host's `rematch` event arrived
+var rematch_after := -1.0    # s from our vote to the host's go
+var team_before := -1
+var seq_at_rematch := 0
 var host_loss := false      # #56 mode
 var in_lobby := false       # #175: the host dies while we wait in its lobby
 var lobby_since_us := -1    # wall clock of the first lobby state
@@ -171,6 +177,10 @@ func _on_event(n: String, _d: Dictionary) -> void:
 			"replacement QB's network award excludes the previous player's completion and passing yards")
 		check(line.get("car", 0.0) == 1.0 and line.get("rush_yds", 0.0) == 7.0,
 			"QB's network award includes the fumbled keeper and excludes the previous player's run")
+	if n == "rematch":
+		rematch_frame = f
+		rematch_after = (Time.get_ticks_usec() - rematch_vote_us) / 1e6
+		seq_at_rematch = echoed_input_seq
 	if n == "summary":
 		got_summary = _d.get("mine") is Dictionary and _d["mine"].has(aid)
 		shared_td_line = _d.get("lines", []).any(func(l): return str(l).begins_with("Ann ") and str(l).contains("1TD"))
@@ -267,7 +277,7 @@ func _physics_process(_dt: float) -> bool:
 		_key(KEY_J)
 	if remote_handoff_confirmed and not checked_retreated_keeper:
 		_check_retreated_keeper()
-	if f == 1500 or (remote_handoff_confirmed and got_awards and got_summary):
+	if rematch_voted_at < 0 and (f == 1500 or (remote_handoff_confirmed and got_awards and got_summary)):
 		check(saw_grounded_breakup, "the client's elevated dead ball falls to turf after a breakup")
 		check(saw_lobby and lobby_size == 5 and lobby_code.length() == 11, "joined by code into the private lobby (5v5, code %s)" % lobby_code)
 		check(quarter_lobby_seen and quarter_clock_seen, "host lobby Q and H select three-minute quarters on both machines")
@@ -321,9 +331,39 @@ func _physics_process(_dt: float) -> bool:
 		# The earlier grounding fixture also records the local QB’s incomplete pass.
 		check(mine.filter(func(l): return str(l).contains(" car ")) == ["QB: 0/1 0yd 0TD 0INT | 1 car 7yd 0TD"],
 			"QB's Your game shows only the local player's fumbled keeper (%s)" % str(mine))
+		_vote_rematch()
+	if rematch_voted_at >= 0 and (f == rematch_voted_at + 600 or (rematch_frame >= 0 and f == rematch_frame + 60)):
+		_check_rematch()
 		print("NET FLOW " + ("PASS" if ok else "FAIL"))
 		quit(0 if ok else 1)
 	return false
+
+## #26: at FINAL the vote is open to both humans; our R makes it 2 of 2 with the host's.
+func _vote_rematch() -> void:
+	check(main.rematch.shown.get("of") == 2 and main.rematch.layer.visible,
+		"the host's rematch vote reached the client at FINAL (%s)" % str(main.rematch.shown))
+	team_before = main.world.get_athlete(aid).team if aid >= 0 else -1
+	rematch_voted_at = f
+	rematch_vote_us = Time.get_ticks_usec()
+	var ev := InputEventKey.new()
+	ev.keycode = KEY_R   # the vote key: dash's (does nothing after the whistle)
+	ev.pressed = true
+	main.rematch._unhandled_key_input(ev)
+	check(main.rematch.voted and main.rematch.holds(), "R votes Rematch, and the post-game holds for the vote")
+
+## #26: the vote passed and the host started a new match on this session: same athlete and
+## team, a fresh 0-0 match, our #88 look kept, and the host still taking our inputs.
+func _check_rematch() -> void:
+	check(rematch_frame >= 0 and rematch_after >= 0.0 and rematch_after < 10.0,
+		"2 of 2 voted: the host started the rematch %.2f s after our vote" % rematch_after)
+	var me = main.world.get_athlete(aid)
+	check(main.my_id == aid and main.controlled_id == aid and main.net.my_athlete == aid and me != null and me.team == team_before,
+		"the rematch keeps us on athlete %d, team %d (my_id %d)" % [aid, team_before, main.my_id])
+	check(main.series.score == [0, 0] and not main.series.is_final() and main.postgame == null and not main.rematch.layer.visible,
+		"the rematch is a fresh match: 0-0, not final, post-game and vote closed")
+	check(main.views[aid].number_text == "88", "our #88 look carried into the rematch (%s)" % main.views[aid].number_text)
+	check(input_acks_valid and echoed_input_seq > seq_at_rematch,
+		"the host keeps acknowledging our inputs after the rematch (seq %d -> %d)" % [seq_at_rematch, echoed_input_seq])
 
 func _check_retreated_keeper() -> void:
 	var world = main.world

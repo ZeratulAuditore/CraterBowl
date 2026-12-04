@@ -58,3 +58,15 @@ func do_action(action: Dictionary) -> bool:
 
 func is_client() -> bool:
 	return _main.is_client()
+
+func is_server() -> bool:
+	return _main.is_server()
+
+var net:   # NetSession online, null offline (components/rematch.gd)
+	get: return _main.net
+var ranked: bool:
+	get: return _main.ranked_match
+
+## #26: a new match in this session, every human on the same athlete (main.start_rematch).
+func start_rematch() -> void:
+	_main.start_rematch()

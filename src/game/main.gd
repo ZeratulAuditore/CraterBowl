@@ -168,6 +168,7 @@ const HotRoute := preload("res://src/game/components/hot_route.gd")
 const PlaybookCaller := preload("res://src/game/components/playbook_caller.gd")
 const Sfx := preload("res://src/game/components/sfx.gd")
 const PlayPractice := preload("res://src/game/components/play_practice.gd")
+const Rematch := preload("res://src/game/components/rematch.gd")
 var ctx = GameContext.new(self)
 var components: Array = []
 var route_art: RouteArt
@@ -176,6 +177,7 @@ var hot_route: HotRoute   # #347: the QB's H/F hot route
 var playbooks: PlaybookCaller   # your custom playbooks in this match (the play-call menu reads them)
 var sfx: Sfx   # in-match sound cues (#543)
 var play_practice: PlayPractice   # playbook practice (#544): yard line, reps, in-place editor
+var rematch: Rematch   # #26: the vote at the final whistle of an online match
 var route_mesh: ImmediateMesh:   # tests read the route art's mesh
 	get: return route_art.mesh
 var input_override = null   # tests/bots: Vector2 replaces keyboard movement
@@ -262,6 +264,7 @@ func _ready() -> void:
 	playbooks = add_component(PlaybookCaller.new())
 	sfx = add_component(Sfx.new())
 	play_practice = add_component(PlayPractice.new())
+	rematch = add_component(Rematch.new())
 	for v in views:
 		v.sync()
 	camera = Camera3D.new()
@@ -823,6 +826,9 @@ func match_overview() -> Dictionary:
 func finish_postgame() -> void:
 	if postgame_done:
 		return
+	if rematch.holds():   # #26: a rematch voter stays on the stage until the vote is decided
+		if postgame: postgame.hint_box.hide()
+		return
 	postgame_done = true
 	var ov := match_overview()
 	print("POSTGAME done -> lobby overview: %s" % str(ov["score"]))
@@ -832,6 +838,26 @@ func finish_postgame() -> void:
 	var launch := get_node_or_null("/root/Launch")
 	if launch and launch.from_menu:
 		launch.go_to_menu("", ov)
+
+## #26: the rematch vote passed (host) or the host said so (client): a new match in this session,
+## every human on the same athlete, so the same teams. Quarter length, names and looks carry over.
+## The client's input seq carries on too, so the host's acks stay valid without a new welcome.
+func start_rematch() -> void:
+	var seats := {LOCAL_PLAYER: my_id}
+	if is_server():
+		seats.merge(net.peer_athlete)
+		net.broadcast_event("rematch", {})   # first: configure() sends the new match's looks
+	var quarter := series.clock.quarter_length
+	var seq := predictor.seq
+	configure(match_size, "", match_mode)
+	series.clock.quarter_length = quarter
+	series.clock.reset()
+	predictor.seq = seq
+	for id in seats:
+		roster.claim(id, roster.slot_of_athlete(seats[id]))
+	my_id = seats[LOCAL_PLAYER]
+	set_controlled(my_id)
+	print("NET rematch started: seats %s" % str(seats))
 
 ## Ctrl held on release = lob (high arc; catch your own pass in Chaosball).
 var lob_override = null
@@ -1691,6 +1717,8 @@ func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 			if act is Dictionary and act.get("a", "") == "look":
 				peer_looks[pa[0]] = Cosmetics.sanitize_look(act.get("look", {}))
 				_sync_looks()
+			elif act.get("a", "") == "rematch":
+				rematch.vote_from(pa[0])
 			else:
 				Protocol.apply_action(series, pa[1], act)
 	if world.phase == World.Phase.PRESNAP:
