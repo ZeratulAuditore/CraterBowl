@@ -1474,7 +1474,7 @@ func _update_camera(delta: float) -> void:
 	var offset := FOLLOW_CAM_OFFSET_BLOCKING if drill != null and drill.kind == "blocking" else FOLLOW_CAM_OFFSET
 	cam_zoom_shown = CameraZoom.ease_toward(cam_zoom_shown, cam_zoom, delta)
 	var follow_pos := camera_follow + rot * offset * (1.0 if replay_active else cam_zoom_shown)   # replays: default framing
-	var follow_look := _framed_look(follow_pos, target + rot * Vector3(0, 0, -aim_distance), target, camera.fov)
+	var follow_look := _framed_look(follow_pos, target + rot * Vector3(0, 0, -aim_distance), player.ground_position(), camera.fov)   # the ring as drawn: the ragdoll while down (#540)
 	if pov_w <= 0.0:
 		camera.global_position = follow_pos
 		camera.look_at(follow_look)
@@ -1604,6 +1604,9 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		KEY_T:
 			if drill == null:
 				do_action({"a": "timeout"})
+		KEY_L, KEY_N:   # #91: the QB's spike / kneel before the snap (src/sim/clock_plays.gd)
+			if drill == null:
+				do_action({"a": "spike" if e.keycode == KEY_L else "kneel"})
 		KEY_J:
 			if pov_active():
 				_set_charging(true)
