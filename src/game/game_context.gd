@@ -41,6 +41,13 @@ func in_drill() -> bool:
 func practice_kind() -> String:
 	return _main.drill.kind if _main.drill != null else ""
 
+var drill:   # the practice drill (src/sim/drills.gd, or catch_duel.gd for "duel"), null in a match
+	get: return _main.drill
+
+## Start an offline practice session of `kind` (rebuilds the match, like the Training menu).
+func start_practice(kind: String) -> void:
+	_main.start_practice(kind)
+
 var playbooks:   # components/playbook_caller.gd
 	get: return _main.playbooks
 
