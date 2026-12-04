@@ -323,7 +323,7 @@ func _build_coin() -> Node3D:
 		l.texture = TeamLogos.logo(team_ids[team])
 		l.pixel_size = COIN_R * 1.45 / 512.0   # the 512 px badge, a thin team-colored rim around it
 		l.position.y = up * (COIN_H * 0.5 + 0.006)
-		l.rotation.x = -PI / 2.0 * up
+		l.basis = Basis(Vector3(0, 0, up), Vector3.RIGHT, Vector3(0, up, 0))   # out of the face, top to +x (upright to the result cam)
 		l.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.add_child(l)
 	return n

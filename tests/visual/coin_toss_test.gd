@@ -96,6 +96,8 @@ func _run() -> void:
 		await _at(ct.LAND + 0.45)
 		var face = ct.coin.get_node_or_null("Face0")
 		check(face != null and face.global_transform.basis.z.y > 0.9, "the coin lands HELIOS (the winner's) logo up")
+		var away: Vector3 = (ct.coin.global_position - game.camera.global_position) * Vector3(1, 0, 1)
+		check(face != null and face.global_transform.basis.y.normalized().dot(away.normalized()) > 0.9, "the logo reads upright from the result camera, not sideways")
 		await capture("coin-toss-coin-landed")
 	await _at(ct.CARDS_AT + 1.2 if has_cut else 4.8)
 	if has_cut:
