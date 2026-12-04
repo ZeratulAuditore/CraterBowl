@@ -119,6 +119,10 @@ that moment. Keyboard rebinds don't move pad buttons, and the pad itself isn't r
 
 Not on the pad yet (#207): team timeout (T), the taunt wheel (X), the scoreboard (Tab) and the kick call (K).
 
+On-screen hints follow the device you last pressed (#309): after a pad press they name the pad input
+(`A ×2 TO ROAM`, `PRESS A FOR A FAIR CATCH`, `RT` to kick); a key press or mouse click switches them back.
+Actions with no pad input above still show their key.
+
 In game, Pause (Esc / Start) → **Controls** shows the sticks, Start and every gamepad button and trigger.
 The reference is generated from the same gamepad bindings the game uses (#298).
 
