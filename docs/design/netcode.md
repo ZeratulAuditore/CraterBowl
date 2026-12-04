@@ -51,8 +51,10 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
   a packet after that emits `host_recovered`, and `DROP_AFTER` (4 s) goes through `_lose_host` →
   `host_lost` and closes the peer. `_lose_host` sends `host_lost` once per session, whether the watchdog or
   ENet's `server_disconnected` gets there first. A reconnect (#17) would replace the `DROP_AFTER` branch.
-  Not armed in the lobby, where the host is silent while nothing changes (#175). Why not a shorter ENet
-  timeout: [online.md](../features/online.md#design-decisions).
+  In the lobby (#175) the host has nothing to say while nothing changes, so `_beat_lobby` sends `hb` to
+  its lobby players every `LOBBY_BEAT` (1 s) until the match starts; a client arms the same watchdog
+  (`_host_beats`) once it hears one, with the same thresholds, and snapshots take over from the start.
+  Why not a shorter ENet timeout: [online.md](../features/online.md#design-decisions).
 
 ## Messages — game session (`net_session.gd:_on_packet`)
 
@@ -67,6 +69,7 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
 | `snap` | S→each seated peer (if connected: `_send` skips an id SceneMultiplayer doesn't know, #280) | unreliable-ordered, ch 1, 30 Hz | see Snapshots | from peer 1; tick `t` > last seen |
 | `ev` | S→each admitted peer | reliable, ch 0 | `n` (event name), `d` | from peer 1; `d` forced to Dictionary |
 | `lobby` | S→each admitted peer | reliable, ch 0 | `s` = `lobby.to_dict()`, with host settings including boolean `pass_marker` (#108); `v` (host's protocol version, #317) | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host as on `welcome`; `s` is a Dictionary |
+| `hb` | S→each admitted peer | reliable, ch 0, every `LOBBY_BEAT` (1 s) while the lobby is in `Phase.LOBBY` | none | from peer 1; arms the client's host-silence watchdog in the lobby (#175). Added in protocol 27 |
 
 `snap` and `ev` are only broadcast once at least one peer holds an athlete.
 `ev` and `lobby` go to each admitted peer, one send each: seated in the lobby or holding an athlete
@@ -383,9 +386,9 @@ messages are reliable on channel 0.
   achievement context or XP leaves the local profile untouched. The host remains the authority on
   match outcomes and awards. Ratings and leaderboards live only on the host's disk (#28).
 - No reconnect, leaver handling or forfeit (#17). Losing the host ends the session for a client: ENet's
-  `server_disconnected` or, once seated in the match, the host-silence watchdog (#86: banner after
+  `server_disconnected` or, in the lobby or the match, the host-silence watchdog (#86, #175: banner after
   `STALL_AFTER` 2 s, drop after `DROP_AFTER` 4 s) emits `host_lost`, and the client returns to the menu
-  with "Host disconnected" (#56). In the lobby only ENet's timeout applies (#175). A client that leaves
+  with "Host disconnected" (#56). A client that leaves
   is replaced by a bot. See [Peer / athlete assignment](#peer--athlete-assignment).
 - Prediction covers the local athlete's free movement only (#45). No snapshot deltas or compression.
 - No message rate limits on game or matchmaker sockets.

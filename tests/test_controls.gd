@@ -131,6 +131,7 @@ func test_controls_page_gamepad_matches_pad_map() -> void:
 	assert_eq(_row(pad, "Grab")["keys"], ["LT"], "LT grabs")
 	assert_eq(_row(pad, "Low")["keys"], ["LB"], "LB is Low")
 	assert_eq(_row(pad, "Next play")["keys"], ["D-Up"], "d-pad up next play")
+	assert_eq(_row(pad, "Hot route")["keys"], ["Y", "B"], "#662: Y picks the hot-route receiver, B its route")
 
 func test_migration_untouched_player_gets_new_defaults() -> void:
 	assert_eq(Controls.migrate_bindings({}, 1), {}, "never rebound: empty overrides = new defaults")
