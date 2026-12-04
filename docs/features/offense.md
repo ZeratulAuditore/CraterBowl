@@ -35,6 +35,7 @@ defenders. Line play is in [line-play.md](line-play.md); scoring, tries and turn
   another receiver puts the first back on their previous route. While hot-routed, a receiver can't override
   their own route. Flip play moves the hot tag with its route, a formation change keeps it, and calling or
   recalling a play clears it, as does the next down. It locks at the snap. Not on runs, kicks, Chaosball or custom playbook plays (their routes are drawn by hand).
+  A bot QB hot-routes a WR to a SLANT when a linebacker or DB walks up into the box (#482, [bots.md](bots.md)).
 - Each new formation pre-selects a default: Slants on 3 or fewer yards to go, Deep Shot on 15+ to go with 25+ yards to
   the goal, otherwise Mesh (`match.gd _setup_formation`).
 - **Space** (gamepad A) snaps. The 20 s play clock (`Clock.PLAY_CLOCK`) auto-snaps if nobody does.
