@@ -18,7 +18,8 @@ func test_default_keys_match_gridiron() -> void:
 		"move_up": KEY_W, "move_down": KEY_S, "move_left": KEY_A, "move_right": KEY_D,
 		"sprint": KEY_SHIFT, "snap": KEY_SPACE, "throw": KEY_J, "lob": KEY_CTRL,
 		"tackle": KEY_F, "spin_left": KEY_Q, "spin_right": KEY_E,
-		"dash": KEY_R, "handoff": KEY_G, "pitch": KEY_H, "timeout": KEY_T, "low": KEY_C, "taunt": KEY_X,
+		"dash": KEY_R, "handoff": KEY_G, "pitch": KEY_H, "timeout": KEY_T, "spike": KEY_L, "kneel": KEY_N,
+		"low": KEY_C, "taunt": KEY_X,
 		"scoreboard": KEY_TAB, "next": KEY_ENTER, "replay": KEY_V, "try1": KEY_1, "try2": KEY_2,
 		"kick_call": KEY_K,
 	}
@@ -153,6 +154,15 @@ func test_migration_keeps_custom_bindings() -> void:
 	# Already-migrated files are left alone.
 	assert_eq(Controls.migrate_bindings({"dash": KEY_C}, Controls.BINDINGS_VERSION), {"dash": KEY_C}, "current version untouched")
 
+## #91 (v3 -> v4): spike takes L and kneel N, unless the player already uses one of them;
+## then both start unbound rather than share a key.
+func test_migration_v3_adds_spike_and_kneel() -> void:
+	var b := Controls.migrate_bindings({}, 3)
+	assert_eq([Controls.key_for("spike", b), Controls.key_for("kneel", b)], [KEY_L, KEY_N], "untouched v3 player: L spike, N kneel")
+	var clash := Controls.migrate_bindings({"throw": KEY_N}, 3)
+	assert_eq([Controls.key_for("throw", clash), Controls.key_for("spike", clash), Controls.key_for("kneel", clash)],
+		[KEY_N, KEY_NONE, KEY_NONE], "N taken: throw keeps it, spike and kneel unbound")
+
 ## #517 (v2 -> v3): taunt leaves C for X and the new Low takes C, unless the player's keys
 ## are in the way; then taunt stays on C and Low starts unbound (bind it in Settings).
 func test_migration_v2_moves_taunt_and_adds_low() -> void:
@@ -256,16 +266,16 @@ func test_kick_call_is_rebindable() -> void:
 	assert_eq([Controls.key_for("snap", swap), Controls.key_for("kick_call", swap)], [KEY_K, KEY_SPACE], "Snap onto K swaps with the kick call")
 	assert_eq(_row(Controls.page("more", b), "Kick call")["keys"], ["P"], "the More tab shows the bound kick key")
 
-## #207 (v3 -> v4): a save from before #649 could hold an action on K. That action keeps K and the
+## #207 (v4 -> v5): a save from before #649 could hold an action on K. That action keeps K and the
 ## new kick call starts unbound (bind it in Settings) rather than sharing the key.
-func test_migration_v3_adds_kick_call() -> void:
-	assert_eq(Controls.migrate_bindings({}, 3), {}, "untouched: kick call on K")
-	var clash := Controls.migrate_bindings({"snap": KEY_K}, 3)
+func test_migration_v4_adds_kick_call() -> void:
+	assert_eq(Controls.migrate_bindings({}, 4), {}, "untouched: kick call on K")
+	var clash := Controls.migrate_bindings({"snap": KEY_K}, 4)
 	assert_eq([Controls.key_for("snap", clash), Controls.key_for("kick_call", clash)], [KEY_K, KEY_NONE], "K taken: kick call unbound")
 
 ## #207: the pad had no free buttons for timeout, kick call, taunt and scoreboard, so they are
 ## RB (Lob) + d-pad chords. Hints and the Gamepad tab name the chord; no chord reuses a pad
-## action's own input, and every keyboard action now has a pad input.
+## action's own input, and every keyboard action but #91's spike / kneel (#697) has a pad input.
 func test_pad_chords_cover_the_missing_actions() -> void:
 	var want := {"timeout": "RB+D-Up", "kick_call": "RB+D-Right", "taunt": "RB+D-Down", "scoreboard": "RB+D-Left"}
 	for action in want:
@@ -277,7 +287,8 @@ func test_pad_chords_cover_the_missing_actions() -> void:
 		assert_true(Controls.PAD_BUTTONS.has(button), "a chord rides a mapped d-pad button")
 		assert_true(not Controls.PAD_BUTTONS.values().has(Controls.PAD_CHORDS[button]), "%s has no plain button too" % Controls.PAD_CHORDS[button])
 	for a in Controls.ACTIONS:
-		assert_true(not Controls.pad_inputs(a[0]).is_empty(), "%s has a pad input (#207: a pad plays the whole match)" % a[0])
+		if a[0] not in ["spike", "kneel"]:
+			assert_true(not Controls.pad_inputs(a[0]).is_empty(), "%s has a pad input (#207: a pad plays the whole match)" % a[0])
 	var pad := Controls.page("gamepad", {})
 	assert_eq(_row(pad, "Timeout")["keys"], ["RB+D-Up"], "Gamepad tab: timeout chord")
 	assert_eq(_row(pad, "Kick call")["keys"], ["RB+D-Right"], "Gamepad tab: kick call chord")

@@ -101,9 +101,10 @@ if [ $status -ne 0 ] || grep -E "SCRIPT ERROR|Parse Error" .net-late-join.log | 
   show_logs .net-late-join.log; echo "NET TEST FAIL (late join)"; exit 1
 fi
 # #622: hosts end by kill_tree (no engine teardown), so an engine ERROR: in a host log is real.
-if grep -nE "^ERROR:" .net-host.log .net-host2.log .net-host3.log .net-host4.log; then
-  echo "NET TEST FAIL: engine errors in a host log"; exit 1
-fi
+source scripts/engine_errors.sh   # the matcher smoke.sh and visual_test.sh use (#280)
+for log in .net-host.log .net-host2.log .net-host3.log .net-host4.log; do
+  engine_errors "$log" && { echo "NET TEST FAIL: engine errors in $log"; exit 1; }
+done
 # #645: Godot warns when an unreliable packet (a snapshot) passes ENet's MTU and gets fragmented.
 if grep -n "above the MTU" .net-host.log .net-host2.log .net-host3.log .net-host4.log; then
   echo "NET TEST FAIL: a host sent an unreliable packet over ENet's MTU"; exit 1
