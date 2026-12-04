@@ -801,7 +801,7 @@ func start_postgame() -> void:
 	layer.layer = 60     # over the match HUD, under the Esc menu (90)
 	postgame = PotgStage.new()
 	postgame.setup(potg, {"score": series.score.duplicate(), "winner": series.winner(),
-		"team_colors": TEAM_COLORS, "team_names": Potg.TEAM_NAMES,
+		"team_colors": TEAM_COLORS, "team_names": pres.overlay.TEAM_NAMES.duplicate(), "team_ids": pres.overlay.team_ids.duplicate(),
 		"local_team": world.get_athlete(my_id).team})
 	postgame.finished.connect(finish_postgame)
 	layer.add_child(postgame)
@@ -813,7 +813,7 @@ func match_overview() -> Dictionary:
 	var mine := my_summary if is_client() else stats.player_summary(_player_on_athlete(my_id))
 	var my_team: int = world.get_athlete(my_id).team if world.get_athlete(my_id) else 0
 	return {"score": series.score.duplicate(), "winner": series.winner(), "my_team": my_team,
-		"team_names": Potg.TEAM_NAMES, "mode": match_mode, "size": match_size, "ranked": ranked_match,
+		"team_names": pres.overlay.TEAM_NAMES.duplicate(), "team_ids": pres.overlay.team_ids.duplicate(), "mode": match_mode, "size": match_size, "ranked": ranked_match,
 		"online": net != null, "me": me, "potg": potg, "teams": team_totals,
 		"my_lines": mine,
 		"xp": xp_line, "achievements": achievement_line, "rating": ranked_line, "ranks": my_ranks,
