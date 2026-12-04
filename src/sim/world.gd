@@ -640,14 +640,21 @@ func _align_defense(spots: Dictionary) -> void:
 ## not in snapshots (they sit at their byte budget; protocol.gd marks a custom call with "*").
 ## "o" carries the routes in effect, so a Flip play re-sends it.
 func emit_custom_call(side: String) -> void:
-	if side == "d":
-		event.emit("custom_call", {"d": custom_defense})
-		return
-	var o := custom_play.duplicate()
-	o["routes"] = {}
-	for id in route_of:
-		o["routes"][slot_of(get_athlete(id))] = route_of[id]
-	event.emit("custom_call", {"o": o})
+	event.emit("custom_call", {side: custom_calls()[side]})
+
+## Every custom call in effect, as one "custom_call" payload ({} = none). The host also sends it
+## to a peer seated mid-match, which missed the original events (#513).
+func custom_calls() -> Dictionary:
+	var calls := {}
+	if not custom_defense.is_empty():
+		calls["d"] = custom_defense
+	if not custom_play.is_empty():
+		var o := custom_play.duplicate()
+		o["routes"] = {}
+		for id in route_of:
+			o["routes"][slot_of(get_athlete(id))] = route_of[id]
+		calls["o"] = o
+	return calls
 
 ## The active defense: a custom call, else the built-in id ("" = none).
 func defense_call():
@@ -1319,7 +1326,7 @@ func _step_blocks(prev: Array, inputs: Dictionary, dt: float) -> void:
 		if bar != LinePlay.Bar.HOLD:
 			if bar == LinePlay.Bar.SHED:
 				_release_block(d, b)
-			LinePlay.finish(bar, b, d)
+			LinePlay.finish(bar, b, d, mode)
 			event.emit("pancake" if bar == LinePlay.Bar.PANCAKE else "leverage_shed", {"blocker": b.id, "defender": d.id})
 			continue
 		var d_delta: Vector2 = d.position - prev[d.id]

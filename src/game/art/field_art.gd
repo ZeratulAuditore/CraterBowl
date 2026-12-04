@@ -3,6 +3,7 @@ extends RefCounted
 ## midfield emblem, pylons, goalposts. Purely visual; sizes come from sim Field.
 
 const Mats := preload("res://src/game/art/materials.gd")
+const Goalpost := preload("res://src/game/art/goalpost.gd")
 const TEAM_NAMES := ["HELIOS", "NEBULA"]
 const APRON := 14.0
 
@@ -114,10 +115,12 @@ static func _pylon(root: Node3D, at: Vector3) -> void:
 	mi.name = "Pylon"
 	root.add_child(mi)
 
-## Slingshot goalpost on an end line; `dir` points back toward the field.
+## Slingshot goalpost on an end line; `dir` is the world z sign pointing away from the field.
+## Goalpost0 stands behind the offense (z > 0), Goalpost1 at the end it attacks.
 static func _goalpost(root: Node3D, w: float, y: float, dir: float) -> void:
-	var gp := Node3D.new()
-	gp.name = "Goalpost"
+	var gp := Goalpost.new()
+	gp.name = "Goalpost0" if dir > 0.0 else "Goalpost1"
+	gp.outward = dir   # #272: hides while the camera is past it looking at the field
 	gp.position = Vector3(w / 2.0, 0, -(y - dir * 1.5))
 	root.add_child(gp)
 	var mat := Mats.glossy(Color(1.0, 0.86, 0.2))

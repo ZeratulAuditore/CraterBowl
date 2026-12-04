@@ -66,7 +66,7 @@ can't move at all before the snap. Tackling is in
   in the status pill (the key is your bound snap key, `Controls.hint`, so a rebind shows). After your first double-tap
   roam the pill stays empty on later plays. The flag is a `static var` in `main.gd`: per session, it survives the
   scene reload between matches and resets on relaunch. Not saved in settings: one reminder per launch is cheap, and a
-  settings key would add schema and save paths for a one-line hint. Pads still see the keyboard key (#309).
+  settings key would add schema and save paths for a one-line hint. After a pad press it names the pad button (`A ×2 TO ROAM`, #309).
 - Text HUD (`presnap_defense_prompt`): `PRE-SNAP: SET` (plus the hint above), then `PRE-SNAP: ROAMING`; DL see
   `PRE-SNAP (hold your stance)`. That debug text HUD is hidden in a match (overlay shows it only in the lobby and
   final), so the steady-state SET/ROAMING text isn't on screen; the pose is the cue (#307).
@@ -119,4 +119,3 @@ can't move at all before the snap. Tackling is in
 ## Open issues
 - #35 B02 DB press / jam mechanic
 - #307 visible SET / ROAMING cue in the overlay
-- #309 pad button names in key hints

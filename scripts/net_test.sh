@@ -85,6 +85,13 @@ grep -E "NET " .net-version.log
 if [ $status -ne 0 ] || grep -E "SCRIPT ERROR|Parse Error" .net-version.log .net-host3.log | grep -q . || ! grep -q "NET refused peer .*Update Crater Bowl" .net-host3.log; then
   grep -E "SCRIPT ERROR|Parse Error|at: |NET refused" .net-version.log .net-host3.log | head; show_logs .net-version.log .net-host3.log; echo "NET TEST FAIL (version mismatch)"; exit 1
 fi
+# #513: a peer seated mid-down gets the custom calls already in effect (one process: main hosts, a bare client joins).
+timeout $((30 + WAIT_SECS)) "$GODOT" --headless --path . -s res://tests/net_late_join.gd -- --port=$((PORT + 3000)) --no-kickoff --profile-file="$host_profile" > .net-late-join.log 2>&1
+status=$?
+grep -E "NET (FAIL|LATE)" .net-late-join.log
+if [ $status -ne 0 ] || grep -E "SCRIPT ERROR|Parse Error" .net-late-join.log | grep -q .; then
+  show_logs .net-late-join.log; echo "NET TEST FAIL (late join)"; exit 1
+fi
 # #622: hosts end by kill_tree (no engine teardown), so an engine ERROR: in a host log is real.
 source scripts/engine_errors.sh   # the matcher smoke.sh and visual_test.sh use (#280)
 for log in .net-host.log .net-host2.log .net-host3.log; do
