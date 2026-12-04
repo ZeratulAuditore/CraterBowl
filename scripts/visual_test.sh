@@ -45,9 +45,9 @@ fresh_userdata() {
 }
 # A case fails on any engine `ERROR:` line in its log (#280), except these, which cases log at exit
 # on main today. Each has an open issue; remove its entry with the fix, never add one without.
-#   #657: `N resources still in use at exit`   #658: gles3 `Texture with GL ID of N: leaked`
+#   #657: `N resources still in use at exit`
 source scripts/engine_errors.sh
-known_errors='resources still in use at exit|Texture with GL ID of [0-9]+: leaked'
+known_errors='resources still in use at exit'
 fresh_userdata import
 timeout 180 "$GODOT" --headless --path . --import
 
