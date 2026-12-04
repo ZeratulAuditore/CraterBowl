@@ -133,6 +133,7 @@ const PAD_PAUSE := JOY_BUTTON_START
 const RESERVED_KEYS := {
 	KEY_K: "kick call", KEY_BACKSPACE: "back to the training ground", KEY_ESCAPE: "pause menu",
 	KEY_3: "lobby size", KEY_5: "lobby size", KEY_7: "lobby size", KEY_M: "lobby mode", KEY_I: "lobby pass marker",
+	KEY_O: "lobby opponent names",
 	KEY_LEFT: "replay", KEY_RIGHT: "replay", KEY_HOME: "replay", KEY_COMMA: "replay", KEY_PERIOD: "replay",
 	KEY_BRACKETLEFT: "replay", KEY_BRACKETRIGHT: "replay", KEY_KP_ENTER: "next play",
 }
