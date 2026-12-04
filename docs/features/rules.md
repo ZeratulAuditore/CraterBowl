@@ -111,7 +111,7 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
   the carrier and also as a backpedaling carrier would (eyes upfield, `World._is_strip`). For a carrier moving
   upfield or across the two agree; one moving back toward his own goal could be backpedaling or turned and
   running, so he gets no rear term: a QB retreating from the rusher in front of him is hit head on, not from
-  behind (#119; his travel facing alone made it a rear strip). Fatigue below 84% stamina multiplies the whole chance, up to
+  behind (#119; his travel facing alone made it a rear strip; `Protocol.VERSION` 27 → 28). Fatigue below 84% stamina multiplies the whole chance, up to
   ×(1 + `FUMBLE_FATIGUE_GAIN`) when exhausted; capped at `FUMBLE_MAX_RISK`. The roll is a deterministic hash of the athletes, play tick and impact counter. The ball bounces and rolls
   (`LOOSE_FRICTION`, `LOOSE_BOUNCE`); the nearest standing player within `RECOVER_RADIUS` (0.8 yd) of a low ball recovers.
   A loose ball out of bounds is dead where it crossed and stays with the team that last had it.
