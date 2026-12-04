@@ -215,6 +215,11 @@ func set_assignment(id: int, aid: int) -> void:
 	peer_athlete[id] = aid
 	_send(id, {"k": "welcome", "aid": aid, "size": match_size, "mode": match_mode, "v": protocol_version}, true)
 
+## Server: one reliable event for one peer (#513: catching up a peer seated mid-match).
+func send_event(id: int, n: String, d: Dictionary) -> void:
+	if mode == Mode.SERVER:
+		_send(id, {"k": "ev", "n": n, "d": d}, true)
+
 func _on_peer_disconnected(id: int) -> void:
 	_awaiting_hello.erase(id)
 	if lobby != null and lobby.players.has(id):
