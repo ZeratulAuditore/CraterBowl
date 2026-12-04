@@ -3,8 +3,8 @@ extends "res://tests/visual/harness.gd"
 ## - `stick-aim-kickoff`: your kickoff, the stick pushed right and up. The follow camera orbits
 ##   right and the reticle + arc swing right and deeper (camera heading + aim range, the aim
 ##   kicks and non-QB throws use).
-## - `stick-aim-pov`: the 3v3 QB pre-snap, the stick pushed right. The POV turns right and the
-##   arc follows it.
+## - `stick-aim-pov`: the 3v3 QB just after the snap (nobody else moves), the stick pushed
+##   right. The POV turns right and the arc follows it.
 ## The stick is held a fixed number of frames (--fixed-fps 60), then let go; each capture waits
 ## for the eased tilt to rest and the camera to stop (reproducible, #124).
 
@@ -46,13 +46,23 @@ func _run() -> void:
 	check(game.can_kick() and game.arc_dots[0].visible, "the arc still shows the kick")
 	await capture("stick-aim-kickoff")
 
+	game.opening_kickoff = false   # a scrimmage snap, not another toss + kickoff
 	game.configure(3)
 	game.ai.defense_enabled = false
+	game.ai.offense_enabled = false   # everyone holds still: the capture is the same every run
 	series.start(0)
 	game.set_controlled(game.my_id)
 	game.play_picker_open = false   # X closes the play-call menu on a pad; it holds the stick while up
+	w = game.world
 	await _settle(game)
-	check(game.pov_active() and absf(game.aim_yaw) < 0.001, "QB pre-snap POV, looking downfield")
+	check(game.pov_active() and absf(game.aim_yaw) < 0.001, "QB pre-snap POV, looking downfield (phase %d, kick '%s', yaw %.2f)"
+		% [w.phase, w.kick_play, game.aim_yaw])
+	check(w.snap(), "snap")   # the arc shows once the QB can throw (live)
+	for i in 90:
+		await physics_frame
+		if w.phase == w.Phase.LIVE and w.ball.is_held_by(game.my_id):
+			break
+	check(game.can_pass(), "QB has the ball, live")
 	await _push(Vector2(1.0, 0.0), 15)
 	await _settle(game)
 	check(game.aim_yaw > 0.2, "the stick turned the POV aim right (%.2f rad)" % game.aim_yaw)
