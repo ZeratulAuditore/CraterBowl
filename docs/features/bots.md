@@ -34,6 +34,12 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 | otherwise | Curls, Mesh, Slants, Verticals, Flood |
 
 - With a human on offense, bots don't call; the play defaults to Slants (≤ 3 to go), Deep Shot (≥ 15 to go and ≥ 25 yd from goal) or Mesh.
+- **Hot route against a blitz look (#482).** Once both teams are lined up, a bot QB on a named pass play reads the
+  defense every presnap tick. A linebacker or DB standing within `SHOW_DEPTH` (3 yd) of the line and `BOX_HALF_WIDTH`
+  (5 yd) of the ball shows a blitz: the QB hot-routes the WR nearest him to a SLANT (`World.hot_route`), unless that WR
+  already runs one, then the other WR. One hot route per play; it holds through the snap. The read uses only defender
+  positions, never the hidden call. Built-in calls line everyone up on the same spots, so the look comes from a human
+  defender walking up or a custom defense's spots; all-bot games never show it.
 - Defensive calls are suggested for every defense (bot or human) by `DefensivePlaybook.suggest`: Goal Line Zone within
   `DEFENSE_GOAL_LINE_RANGE` (5 yd) of the goal, Deep Zone on 3rd/4th with ≥ 15 to go and ≤ 60 s left in the half, else Cover 2.
 - Bots never call timeouts, never choose the 2-point try, and never use spin or dash.
@@ -113,6 +119,8 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   Whole timed games (150 s from the opening snap) were too noisy to order the levels in 8 games, so the test plays drive
   shootouts from fixed spots instead.
 - Zone calls were added partly because deep passing was too easy against man-only bots.
+- The bot hot route (#482) reads the alignment a human QB sees rather than `defense_call()`: peeking at the call would
+  make bots read blitzes no human could. The trade-off is that a built-in Edge Blitz shows no look, so bots don't answer it.
 - Bot offense jumps were tried in #435 and dropped: receivers under a deep ball jumped and caught throws meant for the
   deeper receiver, which turned `test_base_zone_reduces_deep_completions_per_snap` red (Cover 2 3 vs legacy 1).
   In 180 all-bot passing plays the defense-only rule jumped 17 times and left completions, interceptions and
@@ -122,6 +130,7 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 - `src/sim/ai.gd` — all bot inputs, play calling, QB reads, coverage.
   `src/sim/ai_steer.gd` — stateless steering it calls: arrive, pursue (and dive), spy, run the ball, escort, block (#410).
   `src/sim/ai_kick.gd` — punts, field goals and kickoffs: protection, the bot kick, coverage, returns, fair catch (#588).
+  `src/sim/ai_hot_route.gd` — the bot QB's pre-snap blitz read and hot route (#482).
 - `src/sim/defensive_playbook.gd` — call catalog and `suggest`.
 - `src/sim/world.gd` — `man_assignments`, `defense_assignment`, `protection_target`, `run_block_assignments`.
 - `src/sim/roster.gd` — slot ownership; `src/game/main.gd` — `_step_authoritative` (snap delay, AI tick).
@@ -131,6 +140,7 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   `tests/flow/segments/bot_difficulty.gd` (menu pick → launch → Hard bots in a real match), `tests/visual/bot_difficulty_test.gd`
   (`bots-difficulty-hard`, `host-difficulty-hard`), `tests/test_bots.gd` (incl. a full all-bot game; `test_bot_jumps_to_contest_a_high_pass`,
   `test_bot_skips_jumps_it_does_not_need`), `tests/visual/bot_jump_contest_test.gd` (`bot-jump-contest`), `tests/test_defensive_playbook.gd`, `tests/test_run_game.gd`,
+  `tests/test_bot_hot_routes.gd` (blitz look → one hot route, base look → none), `tests/visual/bot_hot_route_test.gd` (`bot-hot-route-receiver`),
   `tests/test_chaos_scoring.gd` (`test_ai_passes_before_clock`), `tests/test_match_sizes.gd` (3v3/5v5 bot games).
 
 ## Open issues
