@@ -28,3 +28,5 @@ __pycache__/
 .parity-shots.log
 .net-host3.log
 .net-version.log
+.net-host4.log
+.net-lobbyloss.log
