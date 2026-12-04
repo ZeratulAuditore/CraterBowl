@@ -1407,8 +1407,8 @@ static func presnap_defense_prompt(a, roam_key := "") -> String:
 ## scene reload between matches, resets on relaunch; nothing is saved).
 static var roamed_once := false
 
-## The bound snap key's name while the local defender is set and hasn't roamed yet this
-## session, else "". Keyboard name only: pads aren't tracked yet (#309).
+## The bound snap key's name (the pad button after a pad press, #309) while the local
+## defender is set and hasn't roamed yet this session, else "".
 func roam_hint_key() -> String:
 	if roamed_once or not world.can_break_stance(world.get_athlete(my_id)):
 		return ""
