@@ -1,7 +1,8 @@
 extends "res://tests/test_case.gd"
 ## #482: a bot QB reads the pre-snap look (src/sim/ai_hot_route.gd). A linebacker walked up into
 ## the box gets exactly one hot route, the WR on his side to a SLANT, and it holds through the snap.
-## A base look, a run call and a human offense get none.
+## A built-in blitz call shows that look on its own (#674). A base look, a run call and a human
+## offense get none.
 
 const World := preload("res://src/sim/world.gd")
 const Match := preload("res://src/sim/match.gd")
@@ -71,6 +72,18 @@ func test_walked_up_linebacker_gets_exactly_one_hot_route() -> void:
 	_snap(w, ai)
 	assert_eq(w.phase, World.Phase.LIVE, "the bots snap the hot-routed play")
 	assert_eq(w.route_of[right.id], "SLANT", "the hot route is the route run")
+
+## #674: a built-in blitz call walks the LB up on its own, so the same read answers it.
+func test_built_in_blitz_call_gets_a_hot_route() -> void:
+	for blitz in ["edge_blitz", "goal_blitz"]:
+		var w := _match().world
+		var ai := AI.new()
+		_presnap(w, ai, 1)
+		assert_true(w.call_defense(blitz))
+		_presnap(w, ai)
+		assert_true(w.hot_route_id >= 0, "%s: the bot QB reads the called blitz" % blitz)
+		assert_eq(w.route_of.get(w.hot_route_id), "SLANT", "%s: to a quick SLANT" % blitz)
+		assert_eq(_changed(w), [w.hot_route_id], "%s: exactly one route changed" % blitz)
 
 func test_no_hot_route_on_a_run_call_or_for_a_human_offense() -> void:
 	var w := _match().world
