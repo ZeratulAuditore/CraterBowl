@@ -94,6 +94,7 @@ var own_hitch := 0.0        # #279: s of our own frame gaps past SILENCE_STEP_MA
 var lost_hitch := -1.0      # own_hitch when host_lost fired
 var lost_silence := -1.0    # the watchdog's own clock (host_silence) when host_lost fired
 var _frame_us := -1         # wall clock of the previous process frame
+var _quitting := false
 const NetSession := preload("res://src/net/net_session.gd")
 const HOST_LOSS_SLACK := 0.75   # s over DROP_AFTER: frame granularity + the kill landing mid-gap
 const QUIET_LOBBY := NetSession.DROP_AFTER + 1.0   # s nothing changes in the lobby before the kill (#175)
@@ -102,6 +103,12 @@ func check(cond: bool, msg: String) -> void:
 	print(("  NET OK   " if cond else "  NET FAIL ") + msg)
 	if not cond:
 		ok = false
+
+## A cue still playing at exit leaks in Godot 4.3's audio teardown; net_test.sh fails on that (#659).
+func _quit_quietly(code: int) -> void:
+	_quitting = true
+	await load("res://tests/audio_drain.gd").quiet(self)
+	quit(code)
 
 func _on_snap(s: Dictionary) -> void:
 	snaps += 1
@@ -186,6 +193,8 @@ func _initialize() -> void:
 		current_scene = main   # like a real launch, so Launch.go_to_menu swaps it out
 
 func _physics_process(_dt: float) -> bool:
+	if _quitting:
+		return false
 	f += 1
 	if host_loss:
 		return _host_loss_step()
@@ -322,7 +331,7 @@ func _physics_process(_dt: float) -> bool:
 		check(mine.filter(func(l): return str(l).contains(" car ")) == ["QB: 0/1 0yd 0TD 0INT | 1 car 7yd 0TD"],
 			"QB's Your game shows only the local player's fumbled keeper (%s)" % str(mine))
 		print("NET FLOW " + ("PASS" if ok else "FAIL"))
-		quit(0 if ok else 1)
+		_quit_quietly(0 if ok else 1)
 	return false
 
 func _check_retreated_keeper() -> void:
@@ -439,7 +448,7 @@ func _host_loss_step() -> bool:
 		check(lost_after > 0.0 and detect <= bound, "host loss detected within %.2fs of the last packet, own hitches excluded (%.2fs)" % [bound, detect])
 		check(stall_banner_seen, "'Connection to host lost…' showed before the drop")
 		print("NET HOSTLOSS " + ("PASS" if ok else "FAIL"))
-		quit(0 if ok else 1)
+		_quit_quietly(0 if ok else 1)
 	return false
 
 ## Any packet from the host resets the watchdog (NetSession._heard_host), so it's the reference.
