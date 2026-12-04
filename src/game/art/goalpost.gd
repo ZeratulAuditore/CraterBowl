@@ -6,8 +6,9 @@ extends Node3D
 
 ## World z sign pointing away from the field (field_art.gd's `dir`).
 var outward := 1.0
-## The post's field-side face (the base pad) is this far inside its origin.
-const INNER := 0.34
+## The post's field-side face is this far inside its origin (#673: the origin is the crossbar
+## plane on the end line, and the upright flags, 0.25 m deep, reach furthest toward the field).
+const INNER := 0.13
 
 func _process(_delta: float) -> void:
 	var cam := get_viewport().get_camera_3d()

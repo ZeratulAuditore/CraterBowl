@@ -3,6 +3,7 @@ extends "res://tests/visual/harness.gd"
 ## press through the real Launch autoload turns a set defender's "SPACE ×2 TO ROAM" into
 ## "A ×2 TO ROAM"; a key press turns it back. Then, as the punt returner, a right-stick push
 ## (pad, no action) turns "PRESS SPACE FOR A FAIR CATCH" into "PRESS A FOR A FAIR CATCH".
+## #662: still on the pad, your kickoff reads "PRESS RT TO KICK" (no "or click").
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -61,6 +62,14 @@ func _run() -> void:
 	await _hud_tick()
 	check(ov.status_l.text == "PRESS A FOR A FAIR CATCH", "fair catch names A: %s" % ov.status_l.text)
 	await _capture_still(game, ret.id, "pad-hint-fair-catch")
+	# #662: your kickoff on a pad says RT alone; the pad has no click.
+	series.start_match(1 - mine, false)
+	series.choose_toss(series.toss_winner, "receive")
+	game.set_controlled(game.my_id)
+	await _hud_tick()
+	check(series.state == series.State.KICKOFF and w.offense_team == mine, "your kickoff")
+	check(ov.status_l.text == "PRESS RT TO KICK", "pad kick prompt drops 'or click': %s" % ov.status_l.text)
+	await _capture_still(game, game.my_id, "pad-hint-kickoff")
 	finish()
 
 ## Freeze the match and frame the athlete, so the capture doesn't depend on camera easing.

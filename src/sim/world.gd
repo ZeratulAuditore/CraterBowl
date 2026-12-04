@@ -630,11 +630,16 @@ func call_custom_defense(def) -> bool:
 
 ## #542: a call lines the defense up in its formation (custom spots, Base for everyone else), so a
 ## call from another formation always moves them. A defender out of his stance roams where he is;
-## kick downs keep their return alignment.
+## kick downs keep their return alignment. A built-in blitz walks its blitzers up to the call's
+## "show" depth (#674), so the pressure shows pre-snap.
 func _align_defense(spots: Dictionary) -> void:
+	var show: float = DefensivePlaybook.CALLS.get(defensive_call, {}).get("show", 0.0) if custom_defense.is_empty() else 0.0
 	for a in athletes:
 		if a.team != offense_team and kick_play.is_empty() and (a.set_lock or lineup.has(a.id)):
-			set_spot(a, alignment(a, 0, spots))
+			var p := alignment(a, 0, spots)
+			if show > 0.0 and a.role != Athlete.Role.DL and defense_assignment(a).kind == "rush":
+				p.y = los_y + show
+			set_spot(a, p)
 
 ## Custom calls reach clients once, as a reliable "custom_call" event (main relays world events),
 ## not in snapshots (they sit at their byte budget; protocol.gd marks a custom call with "*").
