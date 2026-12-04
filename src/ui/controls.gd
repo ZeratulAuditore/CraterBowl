@@ -16,6 +16,7 @@ const ACTIONS := [
 	["spin_left", "Spin left (pre-snap: play picker)", KEY_Q], ["spin_right", "Spin right", KEY_E],
 	["dash", "Dash (when charged)", KEY_R], ["handoff", "Handoff", KEY_G], ["pitch", "Pitch (QB pre-snap: pick hot-route receiver)", KEY_H],
 	["timeout", "Team timeout", KEY_T],
+	["spike", "Spike (QB pre-snap: stop the clock, use a down)", KEY_L], ["kneel", "Kneel (QB pre-snap: keep the clock running)", KEY_N],
 	["low", "Low: chop (blocker) / dip (rusher) at contact, hold", KEY_C],
 	["taunt", "Taunt wheel (hold, drag, release)", KEY_X],
 	["scoreboard", "Show scoreboard (hold)", KEY_TAB],
@@ -62,6 +63,10 @@ const PAGE_MORE := [
 		["Hot route", ["pitch", "tackle"], "QB: pick a receiver, then change their route"],
 		["Look around", ["@Middle drag"], "Orbit the camera before the snap"],
 		["Break stance", ["snap", "+x2"], "Defense: double-tap to leave your stance early"],
+	]],
+	["Clock plays", [
+		["Spike", ["spike"], "QB, before the snap: throw it into the turf. Stops the clock, uses a down"],
+		["Kneel", ["kneel"], "QB, before the snap: take a knee 1 yd back. The clock keeps running"],
 	]],
 	["Kicks and tries", [
 		["Fair catch", ["snap"], "Returner: signal before the ball lands"],
@@ -128,13 +133,15 @@ const RESERVED_KEYS := {
 
 ## Saved bindings are stored as overrides of the default keys, so a default change
 ## needs a migration. Version 1 = before #138 (C dash, U timeout, T taunt, R next).
-## Version 2 = before #517 (C taunt, no Low). Each step is [old defaults, new defaults] of
-## the actions it changed; KEY_NONE = the action didn't exist yet.
-const BINDINGS_VERSION := 3
+## Version 2 = before #517 (C taunt, no Low). Version 3 = before #91 (no spike / kneel).
+## Each step is [old defaults, new defaults] of the actions it changed; KEY_NONE = the action
+## didn't exist yet.
+const BINDINGS_VERSION := 4
 const V1_DEFAULTS := {"dash": KEY_C, "timeout": KEY_U, "taunt": KEY_T, "next": KEY_R}
 const MIGRATIONS := [
 	[V1_DEFAULTS, {"dash": KEY_R, "timeout": KEY_T, "taunt": KEY_C, "next": KEY_ENTER}],
 	[{"taunt": KEY_C, "low": KEY_NONE}, {"taunt": KEY_X, "low": KEY_C}],
+	[{"spike": KEY_NONE, "kneel": KEY_NONE}, {"spike": KEY_L, "kneel": KEY_N}],
 ]
 
 static func default_key(action: String) -> int:
