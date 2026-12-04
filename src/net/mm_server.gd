@@ -5,6 +5,7 @@ extends Node
 const MM := preload("res://src/net/matchmaker.gd")
 const Registry := preload("res://src/net/lobby_registry.gd")
 const P := preload("res://src/net/protocol.gd")
+const InviteCode := preload("res://src/net/invite_code.gd")
 const DEFAULT_PORT := 24600
 ## #303: seconds the elected host has to answer `hosting` with its invite code. A healthy host
 ## answers in the frame it gets the order (`main.gd` builds the lobby synchronously), so the reply
@@ -12,6 +13,9 @@ const DEFAULT_PORT := 24600
 ## a lossy link, and still beats waiting for ENet's own disconnect timeout (5-30 s) on a host that
 ## died silently. Past it the match is dropped and the others are re-queued.
 const HOST_REPLY_TIMEOUT := 10.0
+## #55: packets a peer may send per second. A real client sends about one every 3 s (browser `list`
+## every 3 s, lobby `register` every 5 s, one `enq`, one `hosting`); why 20: docs/design/matchmaking.md.
+const RATE_MAX := 20
 
 var api: SceneMultiplayer
 var peer: ENetMultiplayerPeer
@@ -19,6 +23,7 @@ var mm := MM.new()
 var registry := Registry.new()   # public lobbies for the server browser
 var pending := {}   # host peer id -> {"others": [queue entries], "match": Dictionary, "deadline": float}
 var protocol_version := P.local_version()   # queuers must match it (#165)
+var rate := preload("res://src/net/rate_limit.gd").new(RATE_MAX, "MM rate cap")
 
 func start(port: int) -> Error:
 	api = SceneMultiplayer.new()
@@ -60,6 +65,8 @@ func _send(id: int, msg: Dictionary) -> void:
 	api.send_bytes(var_to_bytes(msg), id, MultiplayerPeer.TRANSFER_MODE_RELIABLE, 0)
 
 func _on_packet(from: int, bytes: PackedByteArray) -> void:
+	if not rate.allow(from, _now()):   # before decoding: a flood costs a counter, not a `list` reply
+		return
 	var msg = bytes_to_var(bytes)
 	if not (msg is Dictionary):
 		return
@@ -92,9 +99,9 @@ func _on_packet(from: int, bytes: PackedByteArray) -> void:
 			if _now() >= pending[from]["deadline"]:
 				_expire_host(from)
 				return
-			var code := str(msg.get("code", ""))
-			if code == "":   # nothing to join (#303)
-				_drop_pending(from, "empty invite code")
+			var code = msg.get("code", "")
+			if not (code is String and InviteCode.is_canonical(code)):   # nothing to join (#303, #55)
+				_drop_pending(from, "empty or malformed invite code")
 				return
 			for o in pending[from]["others"]:
 				_send(o["id"], {"k": "match", "role": "join", "code": code})

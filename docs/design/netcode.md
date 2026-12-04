@@ -62,8 +62,8 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
 |---|---|---|---|---|
 | `hello` | C→S | reliable, ch 0, first message | `v` (protocol version, int), `build` (VERSION file, informational) | from a peer in `_awaiting_hello`, once; `P.version_refusal(v)` must be `""`, else `refuse(id, why, true)`. See [Version handshake](#version-handshake-165) |
 | `in` | C→S | unreliable-ordered, ch 1, every tick | `dir`, `spr`, `seq`, `block` (Grab), `low` (Low, #517; built by `P.input_packet`) | sender has an athlete; `P.sanitize_input`; `seq` must exceed the last queued or consumed sequence |
-| `act` | C→S | reliable, ch 0 | `act` (action dict) | sender has an athlete; `P.is_action(act)` (Dictionary with a String `a`, else dropped); queued as `[peer, aid, act]`, fields validated when applied |
-| `lact` | C→S | reliable, ch 0 | `act` = `{"a":"ready"}` / `{"a":"name","n":…}` / `{"a":"seat","s":…}` (queue matches, #59) / `{"a":"id","i":…}` (install id, 16–32 hex chars, #102) | sender is in `lobby.players`; `act` is a Dictionary |
+| `act` | C→S | reliable, ch 0 | `act` (action dict) | sender has an athlete; `P.is_action(act)` (Dictionary with a String `a`, else dropped); queued as `[peer, aid, act]`, fields validated when applied; ≤ 30/s per peer with `lact` (#55) |
+| `lact` | C→S | reliable, ch 0 | `act` = `{"a":"ready"}` / `{"a":"name","n":…}` / `{"a":"seat","s":…}` (queue matches, #59) / `{"a":"id","i":…}` (install id, 16–32 hex chars, #102) | sender is in `lobby.players` and the lobby is open; `act` is a Dictionary; ≤ 30/s per peer with `act` (#55) |
 | `refused` | S→C | reliable, ch 0 | `why` (reason text), `v` (server protocol version, only on a version mismatch) | from peer 1; cut to 120 chars. Client stores `refused_reason` (and `version_refused` when `v` is present), emits `refused`, closes its peer and ignores later packets |
 | `welcome` | S→C | reliable, ch 0 | `aid`, `size`, `mode`, `v` (host's protocol version, #224) | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host (see [Version handshake](#version-handshake-165)); `aid` must index an athlete, `size` is 3, 5 or 7 (default 7), and `mode` is classic (default) or chaosball. Invalid fields leave the current assignment intact |
 | `snap` | S→each seated peer | unreliable-ordered, ch 1, 30 Hz | see Snapshots | from peer 1; tick `t` > last seen |
@@ -145,7 +145,29 @@ never show up there.
 - `Roster.claim` rejects occupied slots before releasing the requester's current slot. Unit tests check
   both the protocol rejection and the roster rule. The network flow checks that the legacy requests
   leave the connected client's assignment intact.
-- Not validated: message rate. `actions` and `lobby_actions` are unbounded queues drained once per tick.
+- Message rate: capped per peer, see "Rate limits (#55)" below.
+
+## Rate limits (#55)
+
+The host's `actions` and `lobby_actions` queues are drained once per tick, so before #55 a client could
+grow them without bound. Now:
+
+- **`act` + `lact`: `NetSession.ACTION_RATE_MAX` = 30 per peer per second**, counted together by
+  `src/net/rate_limit.gd` (one-second windows, the clock is `NetSession._now()`). Only a message that
+  passed the other checks counts, so junk never uses up the budget. Over the cap the message is dropped,
+  the first drop per peer per window prints `NET action cap: peer N over 30 messages/s`, and the peer stays
+  connected. `in` (movement, every tick) is not counted: its queue is already bounded by `INPUT_BUFFER_LIMIT`.
+- **`lact` only while the lobby is open** (`lobby.phase == LOBBY`). `main._step_lobby` drains the queue
+  only then, so a lobby action sent after the start used to sit in `lobby_actions` for the rest of the match.
+- Why 30: a real client sends one `act` per key press (echoes are ignored) or play-call click, and
+  `lact` four at once on joining (`name`, `id`, `seat`, `ready`) and then one per Enter press. Even a
+  button masher stays under about 15 a second; 30 leaves room for that and still bounds a flooder to
+  30 queued actions per second per peer.
+- The matchmaker has its own cap (20 packets per peer per second) and only relays a well-formed invite
+  code: [matchmaking.md](matchmaking.md) "Rate limit" and "The rule".
+- Tests: `tests/test_net_rate_limits.gd` floods `CAP + 50` actions and lobby actions in one instant and
+  asserts `CAP` are queued, another peer is unaffected, the next second has a fresh budget, and no `lact`
+  is queued once the match started.
 
 ## Version handshake (#165)
 
@@ -330,7 +352,7 @@ messages are reliable on channel 0.
 | `refused` | MM→C | `why`, `v`: the client's version doesn't match (#165); the client hangs up and shows `why` on the menu |
 | `queued` | MM→C | `ok`, `n` (queue length) |
 | `match` | MM→C | `role:"host"` + `mode`, `size`, `expected`, `seats` (seat token → team), `teams` (name → team, legacy), `game`; `role:"join"` + `code`; or `role:"cancel"` to an elected host whose order expired (#308) |
-| `hosting` | C→MM | `code` from the elected host → MM sends `match/join` to the others when the code arrives before the order deadline; an empty `code` means the host failed |
+| `hosting` | C→MM | `code` from the elected host → MM sends `match/join` to the others when the code arrives before the order deadline; an empty or malformed `code` (not exactly `InviteCode.encode`'s `XXXXX-XXXXX`, #55) means the host failed |
 | `list` / `lobbies` | C↔MM | server browser: `registry.listing()` + `queued` count |
 | `register` / `registered`, `unregister` | C↔MM | public lobby advertising |
 
