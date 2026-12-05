@@ -4,24 +4,26 @@ extends RefCounted
 
 const TTL := 20.0          # seconds without a refresh before a lobby disappears
 const MAX_LISTED := 50
+const Wire := preload("res://src/net/wire_check.gd")
 
 var lobbies := {}          # host key (peer id) -> entry
 
-## info: {code, name, size, mode, players, max, in_game}. Returns false if malformed.
+## info: {code, name, size, mode, players, max, in_game}, straight off the wire: every field is
+## read typed (#696). Returns false if malformed; a mistyped optional field gets its default.
 func register(key, info: Dictionary, now: float) -> bool:
-	var code := str(info.get("code", ""))
-	var size = info.get("size", 0)
-	if code.length() < 7 or code.length() > 32 or not (size is int) or not ([3, 5, 7].has(size)):
+	var code := Wire.get_str(info, "code")
+	var size := Wire.get_int(info, "size")
+	if code.length() < 7 or code.length() > 32 or not [3, 5, 7].has(size):
 		return false
-	var mode := str(info.get("mode", "classic"))
+	var mode := Wire.get_str(info, "mode", "classic")
 	lobbies[key] = {
 		"code": code,
-		"name": str(info.get("name", "Match")).strip_edges().left(24),
+		"name": Wire.get_str(info, "name", "Match").strip_edges().left(24),
 		"size": size,
 		"mode": mode if mode in ["classic", "chaosball"] else "classic",
-		"players": clampi(int(info.get("players", 1)), 0, 14),
+		"players": clampi(Wire.get_int(info, "players", 1), 0, 14),
 		"max": size * 2,
-		"in_game": info.get("in_game", false) == true,
+		"in_game": Wire.get_flag(info, "in_game"),
 		"seen": now,
 	}
 	return true
