@@ -270,6 +270,7 @@ func _ready() -> void:
 	add_component(StickAim.new())
 	add_component(DuelResult.new())   # 1v1 Catching's result screen (#23)
 	rematch = add_component(Rematch.new())
+	add_component(preload("res://src/game/components/body_spacing.gd").new())   # drawn bodies a body apart (#458)
 	for v in views:
 		v.sync()
 	camera = Camera3D.new()
@@ -1365,7 +1366,6 @@ func taunt(id: String) -> bool:
 	if id == "" or in_lobby() or replay_active:
 		return false
 	return do_action({"a": "emote", "e": id})
-
 
 func _on_world_event(n: String, d: Dictionary) -> void:
 	if pres:
