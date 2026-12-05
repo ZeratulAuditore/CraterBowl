@@ -68,7 +68,7 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
 | `welcome` | S→C | reliable, ch 0 | `aid`, `size`, `mode`, `v` (host's protocol version, #224) | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host (see [Version handshake](#version-handshake-165)); `aid` must index an athlete, `size` is 3, 5 or 7 (default 7), and `mode` is classic (default) or chaosball. Invalid fields leave the current assignment intact |
 | `snap` | S→each seated peer (if connected: `_send` skips an id SceneMultiplayer doesn't know, #280) | unreliable-ordered, ch 1, 30 Hz | see Snapshots | from peer 1; tick `t` > last seen |
 | `ev` | S→each admitted peer | reliable, ch 0 | `n` (event name), `d` | from peer 1; `d` forced to Dictionary |
-| `lobby` | S→each admitted peer | reliable, ch 0 | `s` = `lobby.to_dict()`, with host settings including boolean `pass_marker` (#108); `v` (host's protocol version, #317) | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host as on `welcome`; `s` is a Dictionary |
+| `lobby` | S→each admitted peer | reliable, ch 0 | `s` = `lobby.to_dict()`, with host settings including booleans `pass_marker` (#108) and `opponent_names` (#505); `v` (host's protocol version, #317) | from peer 1; `P.host_version_refusal(v)` must be `""`, else the client refuses the host as on `welcome`; `s` is a Dictionary |
 | `hb` | S→each admitted peer | reliable, ch 0, every `LOBBY_BEAT` (1 s) while the lobby is in `Phase.LOBBY` | none | from peer 1; arms the client's host-silence watchdog in the lobby (#175). Added in protocol 27 |
 
 `snap` and `ev` are only broadcast once at least one peer holds an athlete.
@@ -79,7 +79,7 @@ entry (`NetSession.broadcast_snapshot`, #645).
 The host re-broadcasts every world event from `main.gd:_on_world_event`, plus match-level `looks`,
 `ranked`, `awards`, `summary`, and the rematch vote's `rematch_vote` / `rematch` (below).
 
-**Rematch (#26, protocol 29).** At `final` (not ranked) the host opens a vote to its own player and every
+**Rematch (#26, protocol 30).** At `final` (not ranked) the host opens a vote to its own player and every
 seated peer (`components/rematch.gd`, tally `src/net/rematch_vote.gd`) and sends `rematch_vote`
 `{yes, of}` on every change (open, vote, leave); a client opens its panel on the first one and checks both
 are ints. A client votes with the action `{"a": "rematch"}`, which, like `look`, `_step_authoritative`

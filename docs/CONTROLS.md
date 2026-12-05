@@ -16,6 +16,7 @@
 | **Hold X** | Taunt wheel: drag toward a taunt, release to perform | Taunt wheel |
 | Mouse wheel | **Camera zoom**: up = closer, down = further (clamped, saved). Middle click resets. Does nothing in QB POV aim | Camera zoom (same) |
 | **T** | Team timeout (outside live play) | |
+| **K** | Kicking team: cycle the kick call (punt, field goal, none). Rebindable since #207 | |
 | G | | Handoff |
 | Hold Tab | Scoreboard | Scoreboard |
 | Enter / V | Next play (after the whistle) / instant replay | |
@@ -42,7 +43,8 @@ Taunts are cosmetic. There are 8, rate-limited to one per second, and everyone i
   Online, only the chosen taunt id is sent (`emote` action), as before.
 - The 1 s taunt cooldown also runs while you're stance-locked before the snap, so you can taunt more than
   once in a pre-snap (#240: since #142 it only ran for athletes who could move).
-- Gamepad: no pad button opens the wheel yet (#207). Right-stick slice selection is left for #33.
+- Gamepad: hold **RB + D-pad down** (#207) to open the wheel; releasing D-pad down performs, and a tap repeats
+  your last taunt. Right-stick slice selection is left for #33.
 
 ### Why this layout (#138)
 The defaults match Gridiron's: WASD, Q/E spin, F dive, R dash, T timeout, C taunt. Next play used to be R;
@@ -116,9 +118,22 @@ that moment. Keyboard rebinds don't move pad buttons, and the pad itself isn't r
 | D-pad right | 2 | Try, before the snap: two-point try. Coin toss winner: kick |
 | Back | V | Instant replay outside a live play. At FINAL: highlight reel. Again: exit |
 | Start | Esc | Pause / match menu |
+| RB + D-pad up | T | Team timeout, outside live play (#207) |
+| RB + D-pad right | K | Kick call: cycle punt / field goal / none on a scrimmage down (#207) |
+| RB + D-pad down (hold) | X | Taunt wheel; release to taunt, tap repeats the last one (#207) |
+| RB + D-pad left (hold) | Tab | Scoreboard (#207) |
 
-Not on the pad yet (#207): team timeout (T), the taunt wheel (X), the scoreboard (Tab) and the kick call (K).
-The live-play pitch (H) has no pad input either; R3 pitches on a pitch call.
+**RB chords (#207).** Every pad input already had a job, so the four actions the pad lacked ride on RB held
+with the d-pad (`Controls.PAD_CHORDS`). RB is the Lob modifier, which only matters while a pass is released,
+so holding it does nothing else. `Launch` decides when the d-pad button goes down: with RB held it presses the
+chord's key instead of the button's own, and the d-pad release lets go of that same key even if RB came up
+first. Plain d-pad is unchanged. Rejected: overloading plain buttons by game phase (like #662's Y→H) because a
+stray D-pad press calling a timeout is worse than a two-button chord, and the Guide / Share buttons, which not
+every pad has and the OS or Steam often takes. Known overlap: a QB holding RB for a lob who presses D-pad down
+gets the taunt wheel, not a dash.
+
+Still not on the pad: spike and kneel (#91, follow-up #697). The live-play pitch (H) has no pad input either;
+R3 pitches on a pitch or option call.
 
 On-screen hints follow the device you last pressed (#309): after a pad press they name the pad input
 (`A ×2 TO ROAM`, `PRESS A FOR A FAIR CATCH`, `PRESS RT TO KICK`, `Y picks a receiver`, post-game
