@@ -39,7 +39,7 @@ const F_JUMP_MAX := 63
 const DOWN_FRAMES := 3 * FPS      # how far back sample() looks for the start of a dive or a fall
 const LANDED_FRAMES := 6         # how far back sample() looks for a landing (0.2 s: longer than the landing pose)
 const END_EVENTS := ["tackle", "out_of_bounds", "touchdown", "incomplete", "explode"]
-## How a kick that nobody runs back ends its play (world.gd _kick_dead), and what the summary says (#565).
+## How a kick that nobody runs back ends its play (kicking.gd dead), and what the summary says (#565).
 const KICK_ENDS := {"field_goal": "", "touchback": "touchback", "kick_out_of_bounds": "out of bounds",
 	"kick_downed": "downed", "fair_catch": "fair catch"}
 const BIG_PLAY_YARDS := 20.0     # gains (or losses) this long are highlights

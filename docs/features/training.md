@@ -62,7 +62,7 @@ Gridiron's C17 mode: you and a bot rival race to 15 catches (`CatchDuel.WIN`) of
 - **The rival** mirrors you across the middle before the throw, then runs to where the ball comes down 0.3 s
   (`RIVAL_REACT`) after the release. Like any bot defender he jumps for a ball that would clear a standing catch.
 - **Catches:** the nearest hands in reach take the ball, either player, with no breakups between you (the open-catch
-  rule Chaosball uses, `World._try_catch_chaos`, switched on with the `anyone_throws` rule). A jump (Space) catches it
+  rule Chaosball uses, `ball_flight.gd` `_try_catch_chaos`, switched on with the `anyone_throws` rule). A jump (Space) catches it
   higher, so you can take a ball before it reaches him; a dive can't catch. A catch whistles the rep dead; the next
   starts `REP_PAUSE` (1.2 s) later. A ball nobody reaches scores nothing.
 - **HUD:** the scorebug reads `YOU 9 – 7 BOT  FIRST TO 15  0:52.3` (the race clock), the status line counts down the

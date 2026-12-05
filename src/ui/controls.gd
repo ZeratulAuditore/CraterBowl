@@ -23,6 +23,7 @@ const ACTIONS := [
 	["next", "Next play", KEY_ENTER], ["replay", "Instant replay", KEY_V],
 	["try1", "Extra point / toss: receive", KEY_1], ["try2", "Two-point try / toss: kick", KEY_2],
 	["kick_call", "Kick call (kicking team pre-snap: punt / field goal)", KEY_K],   # #207: was a fixed K
+	["motion", "Motion (QB pre-snap: send a receiver in motion; H picks him)", KEY_Z],   # #348
 ]
 ## Pause -> Controls page (#134): a few short sections per tab, each row [label, keys, tooltip].
 ## A key is an action id (shown as the player's bound key, or its pad input on the Gamepad tab),
@@ -62,6 +63,7 @@ const PAGE_MORE := [
 		["Play picker", ["spin_left"], "Open / close the play picker"],
 		["Cycle route", ["tackle"], "Pick your next route"],
 		["Hot route", ["pitch", "tackle"], "QB: pick a receiver, then change their route"],
+		["Motion", ["motion"], "QB: send one receiver in motion (the one hot route picked, else the left WR). Snap any time"],
 		["Look around", ["@Middle drag"], "Orbit the camera before the snap"],
 		["Break stance", ["snap", "+x2"], "Defense: double-tap to leave your stance early"],
 	]],
@@ -97,7 +99,8 @@ const PAGE_GAMEPAD := [
 		["Scoreboard", ["scoreboard"], "Hold to show"], ["Replay", ["replay"], ""], ["Next play", ["next"], ""],
 		["Menu", ["@Start"], ""],
 	]],
-	["Clock and kicks", [   # one column with #697's clock plays: a sixth would overflow 1280 px
+	["Before the snap", [   # #697's clock plays, kicks and #348's motion share a column: a sixth would overflow 1280 px
+		["Motion", ["motion"], "QB: send a receiver in motion (the one Y picked, else the left WR)"],
 		["Spike", ["spike"], "QB, before the snap: stops the clock, uses a down"],
 		["Kneel", ["kneel"], "QB, before the snap: 1 yd back, the clock keeps running"],
 		["Kick call", ["kick_call"], "Kicking team: cycle the kick play"],
@@ -126,13 +129,14 @@ const PAD_BUTTONS := {
 ## left, so the actions it lacked ride on a shoulder held with the d-pad. Launch reads the chord
 ## when the d-pad button goes down, and its release lets go of the same action.
 ## RB is Lob, which does nothing until a pass is released. LB is Low (#697, the QB's clock plays):
-## only D-Left / D-Right, the tries, which never act in live play, so a rusher's LB + D-Down dashes.
+## only D-Left / D-Right (the tries) and D-Up (next play, #348's motion), which never act in live play,
+## so a rusher's LB + D-Down dashes.
 const PAD_CHORDS := {
 	JOY_BUTTON_RIGHT_SHOULDER: {
 		JOY_BUTTON_DPAD_UP: "timeout", JOY_BUTTON_DPAD_RIGHT: "kick_call",
 		JOY_BUTTON_DPAD_DOWN: "taunt", JOY_BUTTON_DPAD_LEFT: "scoreboard",
 	},
-	JOY_BUTTON_LEFT_SHOULDER: {JOY_BUTTON_DPAD_LEFT: "spike", JOY_BUTTON_DPAD_RIGHT: "kneel"},
+	JOY_BUTTON_LEFT_SHOULDER: {JOY_BUTTON_DPAD_LEFT: "spike", JOY_BUTTON_DPAD_RIGHT: "kneel", JOY_BUTTON_DPAD_UP: "motion"},
 }
 ## Gamepad trigger axis -> action (held while past TRIGGER_ON). LT was a second sprint (#404)
 ## until Grab took it (#517); sprint stays on L3.
@@ -161,15 +165,16 @@ const RESERVED_KEYS := {
 ## needs a migration. Version 1 = before #138 (C dash, U timeout, T taunt, R next).
 ## Version 2 = before #517 (C taunt, no Low). Version 3 = before #91 (no spike / kneel).
 ## Version 4 = before #207 (K a fixed key, no kick_call action: a pre-#649 save could still hold
-## an action on K). Each step is [old defaults, new defaults] of the actions it changed;
+## an action on K). Version 5 = before #348 (no motion). Each step is [old defaults, new defaults] of the actions it changed;
 ## KEY_NONE = the action didn't exist yet.
-const BINDINGS_VERSION := 5
+const BINDINGS_VERSION := 6
 const V1_DEFAULTS := {"dash": KEY_C, "timeout": KEY_U, "taunt": KEY_T, "next": KEY_R}
 const MIGRATIONS := [
 	[V1_DEFAULTS, {"dash": KEY_R, "timeout": KEY_T, "taunt": KEY_C, "next": KEY_ENTER}],
 	[{"taunt": KEY_C, "low": KEY_NONE}, {"taunt": KEY_X, "low": KEY_C}],
 	[{"spike": KEY_NONE, "kneel": KEY_NONE}, {"spike": KEY_L, "kneel": KEY_N}],
 	[{"kick_call": KEY_NONE}, {"kick_call": KEY_K}],
+	[{"motion": KEY_NONE}, {"motion": KEY_Z}],
 ]
 
 static func default_key(action: String) -> int:
