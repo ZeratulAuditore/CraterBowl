@@ -97,7 +97,9 @@ const PAGE_GAMEPAD := [
 		["Scoreboard", ["scoreboard"], "Hold to show"], ["Replay", ["replay"], ""], ["Next play", ["next"], ""],
 		["Menu", ["@Start"], ""],
 	]],
-	["Kicks and tries", [
+	["Clock and kicks", [   # one column with #697's clock plays: a sixth would overflow 1280 px
+		["Spike", ["spike"], "QB, before the snap: stops the clock, uses a down"],
+		["Kneel", ["kneel"], "QB, before the snap: 1 yd back, the clock keeps running"],
 		["Kick call", ["kick_call"], "Kicking team: cycle the kick play"],
 		["Extra point", ["try1"], "Coin toss: receive"], ["Two-point try", ["try2"], "Coin toss: kick"],
 	]],
@@ -120,13 +122,17 @@ const PAD_BUTTONS := {
 	JOY_BUTTON_LEFT_STICK: "sprint", JOY_BUTTON_RIGHT_STICK: "handoff", JOY_BUTTON_BACK: "replay", JOY_BUTTON_DPAD_UP: "next",
 	JOY_BUTTON_DPAD_LEFT: "try1", JOY_BUTTON_DPAD_RIGHT: "try2", JOY_BUTTON_DPAD_DOWN: "dash",
 }
-## RB + a d-pad button (#207): the pad has no free buttons left, so the actions it lacked ride on
-## RB (Lob, which does nothing until a pass is released) held with the d-pad. Launch reads the
-## chord when the d-pad button goes down, and its release lets go of the same action.
-const PAD_CHORD_MOD := JOY_BUTTON_RIGHT_SHOULDER
+## Shoulder + d-pad chords, modifier -> {d-pad button: action} (#207): the pad has no free buttons
+## left, so the actions it lacked ride on a shoulder held with the d-pad. Launch reads the chord
+## when the d-pad button goes down, and its release lets go of the same action.
+## RB is Lob, which does nothing until a pass is released. LB is Low (#697, the QB's clock plays):
+## only D-Left / D-Right, the tries, which never act in live play, so a rusher's LB + D-Down dashes.
 const PAD_CHORDS := {
-	JOY_BUTTON_DPAD_UP: "timeout", JOY_BUTTON_DPAD_RIGHT: "kick_call",
-	JOY_BUTTON_DPAD_DOWN: "taunt", JOY_BUTTON_DPAD_LEFT: "scoreboard",
+	JOY_BUTTON_RIGHT_SHOULDER: {
+		JOY_BUTTON_DPAD_UP: "timeout", JOY_BUTTON_DPAD_RIGHT: "kick_call",
+		JOY_BUTTON_DPAD_DOWN: "taunt", JOY_BUTTON_DPAD_LEFT: "scoreboard",
+	},
+	JOY_BUTTON_LEFT_SHOULDER: {JOY_BUTTON_DPAD_LEFT: "spike", JOY_BUTTON_DPAD_RIGHT: "kneel"},
 }
 ## Gamepad trigger axis -> action (held while past TRIGGER_ON). LT was a second sprint (#404)
 ## until Grab took it (#517); sprint stays on L3.
@@ -286,7 +292,7 @@ static func _launch() -> Node:
 
 ## The key a hint names for an action (#215): the player's bound key, never a literal default.
 ## Every in-match hint goes through here. On a pad (#309) it names the pad input instead (A, RT,
-## L-Stick Down, RB+D-Right for a chord, #207); an action with no pad input keeps its key name.
+## L-Stick Down, RB+D-Right / LB+D-Left for a chord, #207 #697); an action with no pad input keeps its key name.
 ## Fixed keys that aren't actions (RESERVED_KEYS: Backspace, replay , . [ ] arrows) stay literal.
 static func hint(action: String, bindings: Dictionary = bound(), pad: bool = using_pad()) -> String:
 	if pad:
@@ -312,9 +318,10 @@ static func pad_inputs(action: String) -> Array:
 	for button in PAD_BUTTONS:
 		if PAD_BUTTONS[button] == action:
 			out.append(PAD_NAMES[button])
-	for button in PAD_CHORDS:
-		if PAD_CHORDS[button] == action:
-			out.append("%s+%s" % [PAD_NAMES[PAD_CHORD_MOD], PAD_NAMES[button]])
+	for mod in PAD_CHORDS:
+		for button in PAD_CHORDS[mod]:
+			if PAD_CHORDS[mod][button] == action:
+				out.append("%s+%s" % [PAD_NAMES[mod], PAD_NAMES[button]])
 	if PAD_EXTRA.has(action):
 		out.append(PAD_EXTRA[action])
 	return out
