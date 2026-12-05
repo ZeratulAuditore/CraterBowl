@@ -246,6 +246,9 @@ page and check that every image displays.
   produced. A failed branch run exits nonzero even if it saved PNGs. Its raw captures stay in
   `OUT/after` for inspection. A screen that exists on only one side shows as `_(new screen)_` /
   `_(removed)_` in the table. `bash tests/before_after_test.sh` exercises both exit paths (#324).
+  A new case that preloads a new shared fixture (a driver in `tests/flow/`, say) names it with
+  `--carry=<path>` (repeatable, files under `tests/` only, so the base's game files stay at the base
+  ref): `./scripts/before_after.sh --carry=tests/flow/x_driver.gd visual x` (#619).
 - **Read `changed=` as a hint.** A pair reports `0.0%` and `UNCHANGED` when no sampled pixel
   differs beyond the comparison tolerance. A positive difference that rounds to zero displays
   as `<0.1%` (#357). Menu animation can move a few percent of pixels. Look at the paired images
