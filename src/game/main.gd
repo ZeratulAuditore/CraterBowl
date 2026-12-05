@@ -1505,11 +1505,11 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			do_action({"a": "kick_call", "k": World.KICK_CALLS[ki]})
 		KEY_E:
 			do_action({"a": "spin", "s": 1})
-		KEY_G:
-			do_action({"a": "handoff"})
+		KEY_G: do_action({"a": "handoff"})
 		KEY_H:   # pre-snap QB on a pass play: pick the hot-route receiver (#347); live: pitch (#556)
 			if not hot_route.cycle_target():
 				do_action({"a": "pitch"})
+		KEY_Z: do_action({"a": "motion", "t": hot_route.target_id})   # #348: the QB's motion (the man H picked, else the left WR)
 		KEY_X:
 			open_taunt_wheel()   # C is Low (#517), read as a held key in _physics_process
 		KEY_T:
@@ -1621,6 +1621,7 @@ func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 	ai.snaps_on_clock = drill == null
 	if drill == null and AI.offense_is_bot(world, humans):
 		series.huddle(AI.huddle_seconds(world, snap_delay))
+	if drill == null: AI.Moves.timeout(series, humans)   # #208: a trailing bot team stops a running clock late
 	ai.presnap_tick(world, humans, delta, series.downs.down, series.downs.distance(), snap_delay)
 	var inputs := ai.think(world, humans)
 	if drill != null:
