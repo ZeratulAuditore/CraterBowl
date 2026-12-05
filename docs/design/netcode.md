@@ -79,7 +79,7 @@ entry (`NetSession.broadcast_snapshot`, #645).
 The host re-broadcasts every world event from `main.gd:_on_world_event`, plus match-level `looks`,
 `ranked`, `awards`, `summary`, and the rematch vote's `rematch_vote` / `rematch` (below).
 
-**1v1 Catching (#698, protocol 33).** Lobby mode `duel` (2 seats): the host and every client build
+**1v1 Catching (#698, protocol 34).** Lobby mode `duel` (2 seats): the host and every client build
 `src/sim/catch_duel.gd` (`configure()` turns mode `duel` into the duel drill, so both get its open-catch
 rule), and the host seats the joiner on the rival. The race runs on the host only; a client's world runs
 no drill. `components/duel_result.gd` sends the host's `CatchDuel.state()` as the event `duel`
