@@ -173,8 +173,8 @@ Each case gets `VISUAL_CASE_TIMEOUT` seconds (default 180); a case that runs out
 `VISUAL FAIL: <case> timed out after Ns` and stops the run (#281).
 A case also fails when it produces no PNG or logs an engine `ERROR:` line, even if every `check()`
 passed; the error is printed again, with its `at:` line, above `VISUAL FAIL` (#280). The
-exceptions are the `known_errors` in `visual_test.sh`, exit-time leaks with open issues (#657,
-#658), and the bind failure `host_port_in_use_test` provokes. Fix one, drop its entry; never add one
+exceptions are the `known_errors` in `visual_test.sh`, an exit-time leak with an open issue
+(#657), and the bind failure `host_port_in_use_test` provokes. Fix one, drop its entry; never add one
 without an issue.
 Each test gets its own output subdirectory and its own fresh, empty Godot user data
 (`XDG_DATA_HOME` and `XDG_CONFIG_HOME`; only the `XDG_CACHE_HOME` shader cache is shared), so a case
