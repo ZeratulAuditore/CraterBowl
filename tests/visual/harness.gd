@@ -27,5 +27,8 @@ func capture(name: String) -> void:
 	var image := root.get_texture().get_image()
 	check(image != null and not image.is_empty() and image.save_png(path) == OK, "capture " + path)
 
+## Menu music or a match sound still playing at quit leaks its playback and stream ("N resources
+## still in use at exit", #657), so let the audio server drop them first.
 func finish() -> void:
+	await load("res://tests/audio_drain.gd").quiet(self)
 	quit(0 if failures == 0 else 1)

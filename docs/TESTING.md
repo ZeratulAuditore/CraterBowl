@@ -149,10 +149,10 @@ your change**, and stage only your own paths (`AGENTS.md` "Shipping").
    (`scripts/engine_errors.sh`, #280). net_test.sh, mm_test.sh and mm_coop_test.sh use the same
    matcher on every log they write, hosts and clients (#622, #659). A sound still playing
    when a run quits leaks its playback in Godot 4.3's audio teardown (`resources still in use at
-   exit`, #650). So the menu music stays silent under `--headless`, and game_flow ends through
+   exit`, #650). So the menu music stays silent under `--headless`, and game_flow, every visual
+   case (`harness.finish()`, #657) and `tests/net_client.gd` (#659) end through
    `tests/audio_drain.gd`, which stops every player and waits until the audio server has dropped
-   each playback; so does `tests/net_client.gd` (#659). A new runner that quits mid-match should do
-   the same.
+   each playback. A new runner that quits mid-match should do the same.
 2. **Xvfb + Mesa software GL** (`scripts/shot.sh`). Real Compatibility (OpenGL 3) renderer on
    `llvmpipe` (CPU) inside a private virtual X display. You get real lighting, shadows, materials
    and HUD, and nothing appears on screen. It is slower (~6–7 fps), so capture a few frames rather
@@ -178,9 +178,8 @@ Each case gets `VISUAL_CASE_TIMEOUT` seconds (default 180); a case that runs out
 `VISUAL FAIL: <case> timed out after Ns` and stops the run (#281).
 A case also fails when it produces no PNG or logs an engine `ERROR:` line, even if every `check()`
 passed; the error is printed again, with its `at:` line, above `VISUAL FAIL` (#280). The
-exceptions are the `known_errors` in `visual_test.sh`, an exit-time leak with an open issue
-(#657), and the bind failure `host_port_in_use_test` provokes. Fix one, drop its entry; never add one
-without an issue.
+only exception is the bind failure `host_port_in_use_test` provokes. The exit-time leaks once
+allowlisted are fixed (#657, #658); never allow an error without an open issue.
 Each test gets its own output subdirectory and its own fresh, empty Godot user data
 (`XDG_DATA_HOME` and `XDG_CONFIG_HOME`; only the `XDG_CACHE_HOME` shader cache is shared), so a case
 that saves settings, a profile or replays to the default `user://` paths can't leak them into a later
