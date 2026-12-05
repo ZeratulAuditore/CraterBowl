@@ -75,9 +75,18 @@ the last segment's direction; comeback routes (CURL) settle instead of backpedal
 - Once a pass is in flight, eligible receivers and defenders see a ground marker at the predicted landing point
   (#108). The thrower sees the pre-throw preview. A private-lobby host can toggle the in-flight pass marker.
 - **Other carriers** (an RB behind the line after a handoff) use the orbit camera: mouse X orbits, mouse Y sets the aim
-  distance (2 to 65 yd). Left click / **J** throws on press at a fixed `PLAYER_PASS_POWER` (0.68, about 24 yd/s); the
+  distance (2 to 65 yd). Kicks aim the same way. Left click / **J** throws on press at a fixed `PLAYER_PASS_POWER` (0.68, about 24 yd/s); the
   solver picks the flattest angle that crosses the aim point at `CATCH_HEIGHT` (1.1 yd). Hold **Ctrl** (gamepad RB) for
   a lob: a fixed `LOB_ANGLE` (65°) arc with the speed solved to land on the target.
+- **Right-stick aim (#33):** the gamepad's right stick moves the same aim as the mouse, so a pad-only player
+  aims, kicks and passes with no mouse. Passer POV: X turns the throw, Y lofts it (900 mouse-pixels/s at full
+  tilt). Everyone else: X orbits the camera (2.4 rad/s), Y sets the aim distance (about 31 yd/s). It also turns
+  the camera when you're not aiming. The tilt has a 0.2 radial deadzone and eases in and out (`1 - exp(-15 dt)`),
+  and does nothing while the stick rests. Stick and mouse feed one aim, so whichever moved last wins. It's off
+  while the Esc menu, a replay, the lobby or the play-call menu has the input. `src/game/components/stick_aim.gd`
+  (math unit-tested in `tests/test_stick_aim.gd`); Launch tracks the stick from any pad (`Controls.right_stick`).
+  The pad-only pass is `tests/flow/segments/right_stick_aim.gd`; `tests/visual/stick_aim_test.gd` captures
+  `stick-aim-kickoff` and `stick-aim-pov`.
 - In Classic, you can throw while you hold the ball in live play, at or behind the line of scrimmage, before the ball
   has been carried across the line or a forward pass has been thrown. Diving, being grounded, jumping, or a dash or
   spin in progress also prevents the throw. An RB can throw after a handoff while those conditions hold.

@@ -34,6 +34,7 @@ var _pad_held := {}          # synthesized key -> mask of held gamepad sources
 var _pad_chord := {}         # d-pad button -> the RB chord action its press took (#207)
 var _chord_mod := false      # RB (Controls.PAD_CHORD_MOD) is down
 var _stick := Vector2.ZERO
+var right_stick := Vector2.ZERO   # raw; main.gd aims with it via Controls.right_stick (#33)
 var pad_last := false        # the player's last press came from a gamepad: hints name pad buttons (#309)
 
 func _ready() -> void:
@@ -160,6 +161,8 @@ func _input(e: InputEvent) -> void:
 	if e.device == Controls.SYNTH_DEVICE:
 		return
 	_track_device(e)
+	if e is InputEventJoypadMotion and (e.axis == JOY_AXIS_RIGHT_X or e.axis == JOY_AXIS_RIGHT_Y):
+		right_stick[e.axis - JOY_AXIS_RIGHT_X] = e.axis_value   # also out of a match: a release in a menu counts
 	if not in_game():
 		return
 	var esc: bool = (e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_ESCAPE) \

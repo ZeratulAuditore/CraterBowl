@@ -85,7 +85,7 @@ const PAGE_GAMEPAD := [
 		["Dash", ["dash"], ""], ["Dive / tackle", ["tackle"], ""], ["Jump", ["snap"], "Live play"],
 	]],
 	["Ball", [
-		["Aim", ["@R-Stick"], "Passer aim"], ["Snap", ["snap"], ""], ["Throw", ["throw"], ""],
+		["Aim", ["@R-Stick"], "Passer aim; otherwise camera and aim range (kicks, other carriers)"], ["Snap", ["snap"], ""], ["Throw", ["throw"], ""],
 		["Lob", ["lob"], ""], ["Handoff", ["handoff"], "On a pitch call it pitches"],
 		["Hot route", ["pitch", "tackle"], "QB before the snap: pick a receiver, then change their route"],
 	]],
@@ -279,6 +279,12 @@ static func bound() -> Dictionary:
 static func using_pad() -> bool:
 	var launch := _launch()
 	return launch != null and launch.pad_last
+
+## The right stick, raw (#33): Launch tracks it from any pad like the left stick. main.gd aims
+## with it (src/game/stick_aim.gd). ZERO without Launch.
+static func right_stick() -> Vector2:
+	var launch := _launch()
+	return launch.right_stick if launch != null else Vector2.ZERO
 
 static func _launch() -> Node:
 	var tree := Engine.get_main_loop() as SceneTree

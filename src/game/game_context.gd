@@ -34,6 +34,17 @@ func in_lobby() -> bool:
 func pov_active() -> bool:
 	return _main.pov_active()
 
+## Mouse-equivalent aim motion in pixels (components/stick_aim.gd, #33): POV look, or the follow
+## camera's orbit + aim range, exactly as a mouse move would do it.
+func look(rel: Vector2) -> void:
+	_main.look(rel)
+
+func orbit_aim(rel: Vector2) -> void:
+	_main.orbit_aim(rel)
+
+var taunt_wheel:   # the #139 wheel (components/stick_aim.gd picks slices with the stick)
+	get: return _main.taunt_wheel
+
 func in_drill() -> bool:
 	return _main.drill != null
 
