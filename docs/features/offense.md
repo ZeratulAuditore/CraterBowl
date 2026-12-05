@@ -36,7 +36,7 @@ defenders. Line play is in [line-play.md](line-play.md); scoring, tries and turn
   The team's route art draws the hot route in red and wider. There is one hot route per play: hot-routing
   another receiver puts the first back on their previous route. While hot-routed, a receiver can't override
   their own route. Flip play moves the hot tag with its route, a formation change keeps it, and calling or
-  recalling a play clears it, as does the next down. It locks at the snap. Not on runs, kicks, Chaosball or custom playbook plays (their routes are drawn by hand).
+  recalling a play clears it, as does the next down (and the H pick itself, #743). It locks at the snap. Not on runs, kicks, Chaosball or custom playbook plays (their routes are drawn by hand).
   A bot QB hot-routes a WR to a SLANT when a linebacker or DB walks up into the box (#482, [bots.md](bots.md)).
 - **Pre-snap motion (#348).** The QB presses **Z** (rebindable; pad **LB+D-Up**) to send one receiver in motion: the
   one **H** picked for a hot route, else the left WR (the RB can go too). He steps straight back to 2.5 yd off the ball
