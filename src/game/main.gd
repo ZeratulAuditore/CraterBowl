@@ -23,6 +23,7 @@ const Controls := preload("res://src/ui/controls.gd")
 const MatchConfig := preload("res://src/sim/match_config.gd")
 const Lobby := preload("res://src/net/lobby.gd")
 const Drills := preload("res://src/sim/drills.gd")
+const CatchDuel := preload("res://src/sim/catch_duel.gd")   # 1v1 Catching (#23), practice kind "duel"
 const Stats := preload("res://src/sim/stats.gd")
 const Leaderboard := preload("res://src/sim/leaderboard.gd")
 const Ranked := preload("res://src/sim/ranked.gd")
@@ -168,6 +169,7 @@ const HotRoute := preload("res://src/game/components/hot_route.gd")
 const PlaybookCaller := preload("res://src/game/components/playbook_caller.gd")
 const Sfx := preload("res://src/game/components/sfx.gd")
 const PlayPractice := preload("res://src/game/components/play_practice.gd")
+const DuelResult := preload("res://src/game/components/duel_result.gd")
 var ctx = GameContext.new(self)
 var components: Array = []
 var route_art: RouteArt
@@ -262,6 +264,7 @@ func _ready() -> void:
 	playbooks = add_component(PlaybookCaller.new())
 	sfx = add_component(Sfx.new())
 	play_practice = add_component(PlayPractice.new())
+	add_component(DuelResult.new())   # 1v1 Catching's result screen (#23)
 	for v in views:
 		v.sync()
 	camera = Camera3D.new()
@@ -304,7 +307,7 @@ func configure(size: int, practice: String = "", mode: String = "classic") -> vo
 	match_size = 3 if match_mode == "chaosball" else MatchConfig.normalize(size)
 	drill = null
 	if practice != "":
-		drill = Drills.new()
+		drill = (CatchDuel if practice == "duel" else Drills).new()
 		drill.load_bests(training_path)
 		match_size = match_size if practice == "plays" else 7   # #544: the playbook's size
 	for r in [field_root, athlete_root]:
