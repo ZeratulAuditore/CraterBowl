@@ -21,7 +21,7 @@ func test_default_keys_match_gridiron() -> void:
 		"dash": KEY_R, "handoff": KEY_G, "pitch": KEY_H, "timeout": KEY_T, "spike": KEY_L, "kneel": KEY_N,
 		"low": KEY_C, "taunt": KEY_X,
 		"scoreboard": KEY_TAB, "next": KEY_ENTER, "replay": KEY_V, "try1": KEY_1, "try2": KEY_2,
-		"kick_call": KEY_K,
+		"kick_call": KEY_K, "motion": KEY_Z,
 	}
 	for action in want:
 		assert_eq(Controls.default_key(action), want[action], "%s default" % action)
@@ -51,9 +51,9 @@ func test_gamepad_follows_new_defaults() -> void:
 
 ## #517: Low is a rebindable action; a rebound key reaches the match as C, which main.gd reads.
 func test_low_is_rebindable() -> void:
-	var b := Controls.rebind({}, "low", KEY_Z)
-	assert_eq(Controls.key_for("low", b), KEY_Z, "Low on Z")
-	assert_eq(Controls.translation(b).get(KEY_Z), KEY_C, "Z acts as C")
+	var b := Controls.rebind({}, "low", KEY_U)   # (Z is #348's motion)
+	assert_eq(Controls.key_for("low", b), KEY_U, "Low on U")
+	assert_eq(Controls.translation(b).get(KEY_U), KEY_C, "U acts as C")
 	assert_eq(Controls.translation(b).get(KEY_C), KEY_NONE, "C no longer goes Low")
 
 func test_hint_copy_names_new_keys() -> void:
@@ -93,7 +93,7 @@ static func _headings(sections: Array) -> Array:
 
 func test_controls_page_sections_short_and_small() -> void:
 	assert_eq(_headings(Controls.page("keyboard", {})), ["Move", "Ball", "Line", "Game"], "keyboard sections")
-	assert_eq(_headings(Controls.page("gamepad", {})), ["Move", "Ball", "Line", "Game", "Clock and kicks"], "gamepad sections")
+	assert_eq(_headings(Controls.page("gamepad", {})), ["Move", "Ball", "Line", "Game", "Before the snap"], "gamepad sections")
 	for which in ["keyboard", "more", "gamepad"]:
 		for s in Controls.page(which, {}):
 			assert_true(s[1].size() <= 6, "%s/%s: at most 6 rows (fits 1280x720)" % [which, s[0]])
@@ -274,12 +274,13 @@ func test_migration_v4_adds_kick_call() -> void:
 	assert_eq([Controls.key_for("snap", clash), Controls.key_for("kick_call", clash)], [KEY_K, KEY_NONE], "K taken: kick call unbound")
 
 ## #207: the pad had no free buttons for timeout, kick call, taunt and scoreboard, so they are
-## RB (Lob) + d-pad chords; #697: spike / kneel are LB (Low) + D-Left / D-Right. Hints and the
+## RB (Lob) + d-pad chords; #697: spike / kneel are LB (Low) + D-Left / D-Right; #348: motion is
+## LB + D-Up. Hints and the
 ## Gamepad tab name the chord; no chord reuses a pad action's own input, and every keyboard
 ## action has a pad input.
 func test_pad_chords_cover_the_missing_actions() -> void:
 	var want := {"timeout": "RB+D-Up", "kick_call": "RB+D-Right", "taunt": "RB+D-Down", "scoreboard": "RB+D-Left",
-		"spike": "LB+D-Left", "kneel": "LB+D-Right"}
+		"spike": "LB+D-Left", "kneel": "LB+D-Right", "motion": "LB+D-Up"}
 	for action in want:
 		assert_eq(Controls.pad_inputs(action), [want[action]], "%s on the pad" % action)
 		assert_eq(Controls.hint(action, {}, true), want[action], "%s hint names the chord" % action)
@@ -293,7 +294,8 @@ func test_pad_chords_cover_the_missing_actions() -> void:
 			assert_true(Controls.PAD_BUTTONS.has(button), "a chord rides a mapped d-pad button")
 			assert_true(not Controls.PAD_BUTTONS.values().has(action), "%s has no plain button too" % action)
 	for button in Controls.PAD_CHORDS[JOY_BUTTON_LEFT_SHOULDER]:
-		assert_true(Controls.PAD_BUTTONS[button] in ["try1", "try2"], "LB chords ride the tries, never live, so LB + D-Down still dashes")
+		assert_true(Controls.PAD_BUTTONS[button] in ["try1", "try2", "next"], "LB chords ride the tries and next play, never live")
+	assert_true(not Controls.PAD_CHORDS[JOY_BUTTON_LEFT_SHOULDER].has(JOY_BUTTON_DPAD_DOWN), "so a rusher's LB + D-Down still dashes")
 	for a in Controls.ACTIONS:
 		assert_true(not Controls.pad_inputs(a[0]).is_empty(), "%s has a pad input (#207: a pad plays the whole match)" % a[0])
 	var pad := Controls.page("gamepad", {})

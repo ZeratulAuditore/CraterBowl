@@ -280,8 +280,8 @@ pipeline (#388).
   automatic for everyone.
 
 ## Code and tests
-- `src/sim/world.gd` — `_can_block`, `_can_be_blocked`, `_step_blocks`, `_release_block`, `block_mode` (#520), `_resolve_collisions`,
-  `protection_target`, `run_block_assignments`, `evade`.
+- `src/sim/world.gd` — `_can_block`, `_can_be_blocked`, `_step_blocks`, `_release_block`, `block_mode` (#520),
+  `protection_target`, `run_block_assignments`, `evade`. `src/sim/tackling.gd` — `resolve_collisions` (body contact).
 - `src/sim/player_motion.gd` — Grab speed and frozen facing. `src/sim/athlete.gd` — `blocking`, engagement fields.
 - `src/sim/line_play.gd` — contact read (`height`, `side`, `read`, `read_pair`, `apply`; #518) and leverage bar (`stick_side`, `struggle`, `finish`, `pancake_down`, `quantize_leverage`; #519), block modes (`mode_for`, `hold`, `drive`, `bar_bias`, `slide`; #520). Constants in `src/sim/tuning.gd`.
 - `src/sim/ai.gd` — `_respect_blocking_zone` (#253). `src/sim/ai_steer.gd` — `protect`, `approach_block`, `pursue`, `qb_pocket`.

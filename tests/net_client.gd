@@ -66,6 +66,13 @@ var custom_seen := false   # a drawn custom play went to the host and came back 
 const NET_BOOK := {"id": "pb1", "name": "Net Book", "side": "offense", "size": 5, "plays": [
 	{"name": "Net Drawn", "kind": "pass", "formation": 1, "routes": {1: [Vector2(0, 6), Vector2(5, 9)], 2: "GO"}}]}
 var snapped_run := false
+var motion_sent_at := -1    # #348: frame the remote QB pressed Z on Inside Zone
+var motion_from := Vector2.ZERO
+var saw_motion := false     # host snapshots carry the motion flag and the left WR jogging
+var motion_snapped := false # ...then the snap
+var motion_reset := false   # and the next down's snapshots clear the flag
+var motion_reset_checked := false
+var motion_los := 0.0
 var sent_handoff := false
 var handoff_to := -1
 var remote_handoff_confirmed := false
@@ -331,6 +338,8 @@ func _physics_process(_dt: float) -> bool:
 		check(requested_slants and called_run, "remote QB audibles from Slants to Inside Zone in the play picker")
 		check(saw_hot and hot_cleared, "remote QB's H/F hot route returns in host snapshots and the audible clears it (#347)")
 		check(custom_seen, "remote QB calls a drawn play from a custom playbook; the host's custom_call event and \"*\" snapshots bring it back")
+		check(saw_motion and motion_snapped and motion_reset,
+			"remote QB's Z sends the left WR in motion (host flag + his jog), Space snaps, the next down clears it (#348) [sent %d saw %s snapped %s reset %s]" % [motion_sent_at, saw_motion, motion_snapped, motion_reset])
 		check(remote_handoff_confirmed, "client QB hands off through G and sees the host's RB possession")
 		check(remote_handoff_confirmed and main.controlled_id == aid, "online QB keeps the same athlete after the handoff")
 		check(sent_grounding_throw and got_grounding_flag, "online J throw receives the host's grounding flag")
@@ -398,6 +407,12 @@ func _test_remote_handoff() -> void:
 	var me = w.get_athlete(aid)
 	if me == null or me.team != 1:
 		return
+	if saw_motion and not motion_snapped and w.phase == w.Phase.LIVE:
+		motion_snapped = true
+		motion_los = w.los_y
+	if motion_snapped and not motion_reset_checked and w.los_y != motion_los:   # the next down (its presnap is brief here)
+		motion_reset_checked = true
+		motion_reset = w.motion_t < 0.0
 	if w.offense_team != 1 or me.role != main.Athlete.Role.QB:
 		return
 	if not sent_timeout and w.phase == w.Phase.PRESNAP:
@@ -431,7 +446,15 @@ func _test_remote_handoff() -> void:
 			called_run = _press_play_card("Inside Zone")
 	if called_run and w.play_name == "Inside Zone" and w.hot_route_id == -1:
 		hot_cleared = true
-	if not snapped_run and w.phase == w.Phase.PRESNAP and w.play_name == "Inside Zone":
+	if called_run and not snapped_run and w.phase == w.Phase.PRESNAP and w.play_name == "Inside Zone":   # #348: Z first
+		var wr = w.receivers_in_order()[0]
+		if motion_sent_at < 0:
+			motion_from = wr.position
+			_key(KEY_Z)
+			motion_sent_at = f
+		elif not saw_motion:
+			saw_motion = w.motion_t >= 0.0 and wr.position.distance_to(motion_from) > 0.3
+	if not snapped_run and w.phase == w.Phase.PRESNAP and w.play_name == "Inside Zone" and motion_sent_at >= 0 			and (saw_motion or f > motion_sent_at + 120):
 		_key(KEY_SPACE)
 		snapped_run = true
 	if snapped_run and not sent_handoff and w.handoff_receiver(aid) != null:

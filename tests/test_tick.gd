@@ -9,7 +9,7 @@ const Replay := preload("res://src/sim/replay.gd")
 
 ## Files that convert ticks to seconds. They must read Tick, not spell the rate out.
 const DERIVED := ["res://src/net/interpolator.gd", "res://src/sim/replay.gd",
-	"res://src/sim/world.gd", "res://src/game/player.gd"]
+	"res://src/sim/world.gd", "res://src/sim/ball_flight.gd", "res://src/sim/tackling.gd", "res://src/game/player.gd"]
 
 func test_project_sets_physics_rate_explicitly() -> void:
 	var cf := ConfigFile.new()
