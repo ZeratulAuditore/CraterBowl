@@ -49,7 +49,7 @@ A kickoff or punt return touchdown counts as a special-teams score in the [postg
 - **Tests that assumed the old automatic touchback** were changed to expect live kickoffs. `game_flow` resets to a scrimmage for its legacy steps (`opening_kickoff`), and `net_test`'s host runs `--no-kickoff`.
 
 ## Code and tests
-- `src/sim/world.gd`: `call_kick`, `setup_kickoff`, `kick`, `kick_velocity`, block and rest rules, `signal_fair_catch` / `kick_in_air` and the fair-catch branch of `_field_kick`
+- `src/sim/kicking.gd`: `call_kick`, `setup_kickoff`, `kick`, `launch_velocity`, block and rest rules (`step_air`, `step_free`) and the fair-catch branch of `field_kick`; `World` keeps the entry points and `signal_fair_catch` / `kick_in_air`
 - `src/sim/match.gd`: toss, `_kickoff`, kick outcomes and spots; `huddle` applies the bots' 2-point chart (`src/sim/two_point_chart.gd`, #190)
 - `src/sim/tuning.gd`: `KICK_*`, `PUNT_*`, `FG_*`, `ONSIDE_*`, `AI_FG_MAX`
 - `src/sim/ai.gd`: the 4th-down rule; `src/sim/ai_kick.gd`: bot punt/FG protection and kick (`protect`), kick coverage and returns (`coverage`), `wants_fair_catch` (#588)
