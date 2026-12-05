@@ -4,7 +4,7 @@ extends "res://tests/test_case.gd"
 ## #298: every mapped controller input is listed in the in-game help.
 ## #517: C is Low (taunt moved to X), LT is Grab and LB is Low on the pad.
 ## #207: the kick call is a rebindable action (K), and RB + d-pad chords give the pad timeout,
-## kick call, taunt and scoreboard.
+## kick call, taunt and scoreboard. #697: LB + D-Left / D-Right give it spike / kneel.
 
 const Controls := preload("res://src/ui/controls.gd")
 const Settings := preload("res://src/ui/settings_store.gd")
@@ -93,7 +93,7 @@ static func _headings(sections: Array) -> Array:
 
 func test_controls_page_sections_short_and_small() -> void:
 	assert_eq(_headings(Controls.page("keyboard", {})), ["Move", "Ball", "Line", "Game"], "keyboard sections")
-	assert_eq(_headings(Controls.page("gamepad", {})), ["Move", "Ball", "Line", "Game", "Kicks and tries"], "gamepad sections")
+	assert_eq(_headings(Controls.page("gamepad", {})), ["Move", "Ball", "Line", "Game", "Clock and kicks"], "gamepad sections")
 	for which in ["keyboard", "more", "gamepad"]:
 		for s in Controls.page(which, {}):
 			assert_true(s[1].size() <= 6, "%s/%s: at most 6 rows (fits 1280x720)" % [which, s[0]])
@@ -274,22 +274,31 @@ func test_migration_v4_adds_kick_call() -> void:
 	assert_eq([Controls.key_for("snap", clash), Controls.key_for("kick_call", clash)], [KEY_K, KEY_NONE], "K taken: kick call unbound")
 
 ## #207: the pad had no free buttons for timeout, kick call, taunt and scoreboard, so they are
-## RB (Lob) + d-pad chords. Hints and the Gamepad tab name the chord; no chord reuses a pad
-## action's own input, and every keyboard action but #91's spike / kneel (#697) has a pad input.
+## RB (Lob) + d-pad chords; #697: spike / kneel are LB (Low) + D-Left / D-Right. Hints and the
+## Gamepad tab name the chord; no chord reuses a pad action's own input, and every keyboard
+## action has a pad input.
 func test_pad_chords_cover_the_missing_actions() -> void:
-	var want := {"timeout": "RB+D-Up", "kick_call": "RB+D-Right", "taunt": "RB+D-Down", "scoreboard": "RB+D-Left"}
+	var want := {"timeout": "RB+D-Up", "kick_call": "RB+D-Right", "taunt": "RB+D-Down", "scoreboard": "RB+D-Left",
+		"spike": "LB+D-Left", "kneel": "LB+D-Right"}
 	for action in want:
 		assert_eq(Controls.pad_inputs(action), [want[action]], "%s on the pad" % action)
 		assert_eq(Controls.hint(action, {}, true), want[action], "%s hint names the chord" % action)
 		assert_eq(Controls.hint(action, {}, false), Controls.key_name(Controls.default_key(action)), "%s keyboard hint unchanged" % action)
-	assert_eq(Controls.PAD_BUTTONS[Controls.PAD_CHORD_MOD], "lob", "the chord modifier is RB, which only matters on a pass release")
-	for button in Controls.PAD_CHORDS:
-		assert_true(Controls.PAD_BUTTONS.has(button), "a chord rides a mapped d-pad button")
-		assert_true(not Controls.PAD_BUTTONS.values().has(Controls.PAD_CHORDS[button]), "%s has no plain button too" % Controls.PAD_CHORDS[button])
+	assert_eq(Controls.PAD_CHORDS.keys(), [JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_LEFT_SHOULDER], "chord modifiers: RB, LB")
+	assert_eq(Controls.PAD_BUTTONS[JOY_BUTTON_RIGHT_SHOULDER], "lob", "RB only matters on a pass release")
+	assert_eq(Controls.PAD_BUTTONS[JOY_BUTTON_LEFT_SHOULDER], "low", "LB only matters at contact")
+	for mod in Controls.PAD_CHORDS:
+		for button in Controls.PAD_CHORDS[mod]:
+			var action: String = Controls.PAD_CHORDS[mod][button]
+			assert_true(Controls.PAD_BUTTONS.has(button), "a chord rides a mapped d-pad button")
+			assert_true(not Controls.PAD_BUTTONS.values().has(action), "%s has no plain button too" % action)
+	for button in Controls.PAD_CHORDS[JOY_BUTTON_LEFT_SHOULDER]:
+		assert_true(Controls.PAD_BUTTONS[button] in ["try1", "try2"], "LB chords ride the tries, never live, so LB + D-Down still dashes")
 	for a in Controls.ACTIONS:
-		if a[0] not in ["spike", "kneel"]:
-			assert_true(not Controls.pad_inputs(a[0]).is_empty(), "%s has a pad input (#207: a pad plays the whole match)" % a[0])
+		assert_true(not Controls.pad_inputs(a[0]).is_empty(), "%s has a pad input (#207: a pad plays the whole match)" % a[0])
 	var pad := Controls.page("gamepad", {})
 	assert_eq(_row(pad, "Timeout")["keys"], ["RB+D-Up"], "Gamepad tab: timeout chord")
 	assert_eq(_row(pad, "Kick call")["keys"], ["RB+D-Right"], "Gamepad tab: kick call chord")
+	assert_eq([_row(pad, "Spike")["keys"], _row(pad, "Kneel")["keys"]], [["LB+D-Left"], ["LB+D-Right"]], "Gamepad tab: clock plays")
 	assert_eq(Controls.fill("{kick_call}", {}, true), "RB+D-RIGHT", "sim text fills the chord")
+	assert_eq(Controls.fill("{spike} SPIKE  ·  {kneel} KNEEL", {}, true), "LB+D-LEFT SPIKE  ·  LB+D-RIGHT KNEEL", "#91's prompt on a pad")

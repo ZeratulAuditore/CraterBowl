@@ -123,6 +123,30 @@ func test_rb_dpad_chords_press_the_missing_actions() -> void:
 		assert_true(not Input.is_key_pressed(plain), "released")
 	launch.free()
 
+## #697: LB (Low) + D-Left / D-Right press the QB's spike (L) / kneel (N). LB + D-Down is still a
+## dash (a rusher dipping can dash), and with both shoulders held RB's chord wins.
+func test_lb_dpad_chords_spike_and_kneel() -> void:
+	var launch := MatchLaunch.new()
+	for pair in [[JOY_BUTTON_DPAD_LEFT, KEY_L, KEY_1], [JOY_BUTTON_DPAD_RIGHT, KEY_N, KEY_2]]:
+		_button(launch, JOY_BUTTON_LEFT_SHOULDER, true)
+		assert_true(Input.is_key_pressed(KEY_C), "LB still holds Low")
+		_button(launch, pair[0], true)
+		assert_true(Input.is_key_pressed(pair[1]) and not Input.is_key_pressed(pair[2]), "LB + %s presses %s, not the try" % [Controls.PAD_NAMES[pair[0]], Controls.key_name(pair[1])])
+		_button(launch, JOY_BUTTON_LEFT_SHOULDER, false)
+		_button(launch, pair[0], false)
+		assert_true(not Input.is_key_pressed(pair[1]), "released")
+	_button(launch, JOY_BUTTON_LEFT_SHOULDER, true)
+	_button(launch, JOY_BUTTON_DPAD_DOWN, true)
+	assert_true(Input.is_key_pressed(KEY_R), "LB + D-Down: dash, no chord")
+	_button(launch, JOY_BUTTON_DPAD_DOWN, false)
+	_button(launch, JOY_BUTTON_RIGHT_SHOULDER, true)
+	_button(launch, JOY_BUTTON_DPAD_LEFT, true)
+	assert_true(Input.is_key_pressed(KEY_TAB) and not Input.is_key_pressed(KEY_L), "both shoulders: RB's chord (scoreboard)")
+	for b in [JOY_BUTTON_DPAD_LEFT, JOY_BUTTON_RIGHT_SHOULDER, JOY_BUTTON_LEFT_SHOULDER]:
+		_button(launch, b, false)
+	assert_true(not Input.is_key_pressed(KEY_TAB) and not Input.is_key_pressed(KEY_C), "all released")
+	launch.free()
+
 func _button(launch: MatchLaunch, button: JoyButton, down: bool) -> void:
 	var e := InputEventJoypadButton.new()
 	e.button_index = button

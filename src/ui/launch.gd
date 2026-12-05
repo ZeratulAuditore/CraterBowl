@@ -31,8 +31,8 @@ var _overlay: CanvasLayer
 var _xlate := {}             # pressed key -> default key (rebinding)
 var _key_held := {}          # pressed key -> default key we synthesized a press for
 var _pad_held := {}          # synthesized key -> mask of held gamepad sources
-var _pad_chord := {}         # d-pad button -> the RB chord action its press took (#207)
-var _chord_mod := false      # RB (Controls.PAD_CHORD_MOD) is down
+var _pad_chord := {}         # d-pad button -> the chord action its press took (#207)
+var _chord_mods := {}        # chord modifier (Controls.PAD_CHORDS: RB, LB) -> it is down
 var _stick := Vector2.ZERO
 var right_stick := Vector2.ZERO   # raw; main.gd aims with it via Controls.right_stick (#33)
 var pad_last := false        # the player's last press came from a gamepad: hints name pad buttons (#309)
@@ -211,16 +211,18 @@ func _track_device(e: InputEvent) -> void:
 	elif (e is InputEventKey or e is InputEventMouseButton) and e.pressed:
 		pad_last = false
 
-## The action a pad button acts as: RB held while a d-pad button goes down makes it a chord
-## (Controls.PAD_CHORDS, #207). Its release lets go of the same action, even if RB came up first.
+## The action a pad button acts as: RB or LB held while a d-pad button goes down makes it a chord
+## (Controls.PAD_CHORDS, #207 #697). Its release lets go of the same action, even if the shoulder
+## came up first. Both shoulders held: RB's chord.
 func _pad_action(e: InputEventJoypadButton) -> String:
 	var b: int = e.button_index
-	if b == Controls.PAD_CHORD_MOD:
-		_chord_mod = e.pressed
+	if Controls.PAD_CHORDS.has(b):
+		_chord_mods[b] = e.pressed
 	if e.pressed:
 		_pad_chord.erase(b)
-		if _chord_mod and Controls.PAD_CHORDS.has(b):
-			_pad_chord[b] = Controls.PAD_CHORDS[b]
+		for mod in Controls.PAD_CHORDS:
+			if _chord_mods.get(mod, false) and Controls.PAD_CHORDS[mod].has(b) and not _pad_chord.has(b):
+				_pad_chord[b] = Controls.PAD_CHORDS[mod][b]
 		return _pad_chord.get(b, Controls.PAD_BUTTONS[b])
 	var action: String = _pad_chord.get(b, Controls.PAD_BUTTONS[b])
 	_pad_chord.erase(b)

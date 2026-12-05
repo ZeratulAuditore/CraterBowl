@@ -137,7 +137,8 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
   snap from the huddle like Space and skip a motion man's jog. The dead-ball line reads `SPIKE` / `KNEEL` (not
   `INCOMPLETE` / `SACK`), and in the last minute of a half (`Clock.half_remaining() <= 60`) the QB's status line
   shows `L SPIKE · N KNEEL` with his bound keys. Both keys are rebindable (Settings; listed under Pause → Controls →
-  More → Clock plays); no gamepad input yet (#697). Matches only, not practice.
+  More → Clock plays). On a pad they are LB + D-pad left / right, and the prompt names them (#697,
+  `docs/CONTROLS.md`). Matches only, not practice.
 - A period can end between snaps when the running clock hits 0:00. A play in progress at 0:00 finishes, and a touchdown on it still gets its try.
 - At the end of Q1 and Q3, the next period starts with the same possession, down, spot and remaining timeouts.
 - The coin toss winner chooses to receive or kick the opening kickoff. At halftime after Q2, the other team receives.

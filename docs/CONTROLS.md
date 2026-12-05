@@ -123,6 +123,8 @@ that moment. Keyboard rebinds don't move pad buttons, and the pad itself isn't r
 | RB + D-pad right | K | Kick call: cycle punt / field goal / none on a scrimmage down (#207) |
 | RB + D-pad down (hold) | X | Taunt wheel; release to taunt, tap repeats the last one (#207) |
 | RB + D-pad left (hold) | Tab | Scoreboard (#207) |
+| LB + D-pad left | L | QB before the snap: spike (#697) |
+| LB + D-pad right | N | QB before the snap: kneel (#697) |
 
 **RB chords (#207).** Every pad input already had a job, so the four actions the pad lacked ride on RB held
 with the d-pad (`Controls.PAD_CHORDS`). RB is the Lob modifier, which only matters while a pass is released,
@@ -133,8 +135,15 @@ stray D-pad press calling a timeout is worse than a two-button chord, and the Gu
 every pad has and the OS or Steam often takes. Known overlap: a QB holding RB for a lob who presses D-pad down
 gets the taunt wheel, not a dash.
 
-Still not on the pad: spike and kneel (#91, follow-up #697). The live-play pitch (H) has no pad input either;
-R3 pitches on a pitch or option call.
+**LB chords (#697).** The QB's clock plays (#91) ride on LB, which is Low: it only matters at contact, so a
+QB holding it before the snap does nothing else. Only D-pad left / right, whose own jobs (the tries, the coin
+toss) never come up in live play, so the chord can't take an input a player needs mid-play; LB + D-pad down is
+still a dash for a rusher dipping into a block. Left spikes, right kneels, in the order the prompt reads
+(`LB+D-LEFT SPIKE · LB+D-RIGHT KNEEL`). With both shoulders held, RB's chord wins. Rejected: RB + a face
+button (a scrambling QB holding Lob who spins or dives would get a spike instead), and a pre-snap overload of
+a plain button (a stray press would spend a down).
+
+The live-play pitch (H) has no pad input; R3 pitches on a pitch or option call.
 
 On-screen hints follow the device you last pressed (#309): after a pad press they name the pad input
 (`A ×2 TO ROAM`, `PRESS A FOR A FAIR CATCH`, `PRESS RT TO KICK`, `Y picks a receiver`, post-game
