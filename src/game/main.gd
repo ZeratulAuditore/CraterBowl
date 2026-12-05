@@ -1743,8 +1743,7 @@ func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 	ai.snaps_on_clock = drill == null
 	if drill == null and AI.offense_is_bot(world, humans):
 		series.huddle(AI.huddle_seconds(world, snap_delay))
-	if drill == null:
-		AI.Moves.timeout(series, humans)   # #208: a trailing bot team stops a running clock late
+	if drill == null: AI.Moves.timeout(series, humans)   # #208: a trailing bot team stops a running clock late
 	ai.presnap_tick(world, humans, delta, series.downs.down, series.downs.distance(), snap_delay)
 	var inputs := ai.think(world, humans)
 	if drill != null:
