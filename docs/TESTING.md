@@ -33,8 +33,11 @@ A checkout from before the rule keeps CRLF on disk for files git hasn't rewritte
 
 The gate checks that Godot is available before running lint. Set `GODOT=/path/to/godot` when using
 a binary outside `PATH`. The Ubuntu 24.04 PR workflow installs renderer packages from the Ubuntu
-archives and runs `bash tests/ci_setup_test.sh` to check setup and headless boot failure reporting without
-changing system APT state. Smoke reports a boot timeout, nonzero exit or logged engine error before
+archives (`scripts/install_ci_renderer.sh`). It skips apt when the runner image already has them, and
+otherwise runs each apt step under a 150 s deadline (`APT_STEP_TIMEOUT`) with apt network timeouts
+and one retry, so a stalled mirror fails in minutes, not at the 30-minute job limit (#692). It also runs
+`bash tests/ci_setup_test.sh` to check setup and headless boot failure reporting without changing
+system APT state. Smoke reports a boot timeout, nonzero exit or logged engine error before
 starting gameplay flow (#444).
 CI (`.github/workflows/pr-tests.yml`) runs three jobs side by side, each with a 30-minute limit (#430, #533):
 `visual (1/2)` and `visual (2/2)` split `scripts/visual_test.sh` with `VISUAL_SHARD=k/n` (every n-th case from the
