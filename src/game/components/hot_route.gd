@@ -1,6 +1,6 @@
 extends "res://src/game/component.gd"
 ## #347: the QB's pre-snap hot route. H (Y on a pad, #662) cycles which eligible receiver the QB points at
-## (left WR, right WR, RB, none; kept on this client only), and F sends the host a `hot`
+## (left WR, right WR, RB, none; kept on this client only, for one pre-snap), and F sends the host a `hot`
 ## action moving that receiver to their next route. A pill at the top of the screen tells
 ## the QB the target and route, and tells the hot-routed receiver the QB's call. Route art
 ## draws the hot route in its own color (route_art.gd). Rules live in World.hot_route.
@@ -80,6 +80,8 @@ func slot_name(id: int) -> String:
 
 func pill_text() -> String:
 	var w: World = ctx.world
+	if w != null and w.phase != World.Phase.PRESNAP:
+		target_id = -1   # the pick lasts one pre-snap: every down starts with nobody picked (#743)
 	if w == null or w.phase != World.Phase.PRESNAP or ctx.in_lobby() or ctx.replay_active:
 		return ""
 	if not w.route_of.has(target_id):
@@ -95,6 +97,9 @@ func pill_text() -> String:
 			return "QB HOT ROUTE: %s" % w.route_of[ctx.my_id]
 		return "QB HOT ROUTE: %s %s" % [slot_name(w.hot_route_id), w.route_of[w.hot_route_id]]
 	return ""
+
+func on_configure() -> void:
+	target_id = -1   # a new match: the old world's receiver ids mean nothing here (#743)
 
 func on_render() -> void:
 	var t := pill_text()
