@@ -54,5 +54,7 @@ func steps() -> Array:
 			check(main.hot_route.target_id == -1, "the next down starts with nobody picked (#743)")
 			check(main.hot_route.label.text.begins_with("HOT ROUTE:"), "the pill asks for a pick: %s" % main.hot_route.label.text)
 			flow._key(KEY_H)
-			check(main.hot_route.target_id == w.receivers_in_order()[0].id, "H starts the cycle at the left WR again")],
+			check(main.hot_route.target_id == w.receivers_in_order()[0].id, "H starts the cycle at the left WR again")
+			main.configure(5)   # a new match in mid pre-snap: the same ids exist, but the pick is the old match's
+			check(main.hot_route.target_id == -1, "a new match starts with nobody picked (#743)")],
 	]
