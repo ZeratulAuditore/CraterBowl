@@ -37,6 +37,7 @@ var _snap_dur := T.SNAP_TIME       # flight time of the snap, or of a pitch to t
 var _pitch_by := -1      # QB who pitched while a pitch is in the air, else -1
 var motion_t := -1.0     # pre-snap motion (#555, src/sim/motion.gd): seconds he has moved, -1 = not moving
 var motion_pts: Array = []   # his path in field points (host only)
+var motion_id := -1      # the man in motion while motion_t >= 0 (host only; #348: the QB may pick him)
 var forward_pass_thrown := false
 var last_thrower_id := -1
 var throw_origin := Vector2.ZERO
@@ -381,7 +382,7 @@ func current_formation() -> int:
 	return int(custom_play.formation) if custom_play.has("spots") else offensive_formation()
 
 func choose_formation(by: Athlete, formation: int) -> bool:
-	if not can_choose_formation(by) or not valid_formation(formation):
+	if not can_choose_formation(by) or not valid_formation(formation) or motion_t >= 0.0:   # no shift once a man moves
 		return false
 	_apply_formation(formation)
 	return true
@@ -920,8 +921,7 @@ func snap() -> bool:
 	if kick_play == "kickoff":
 		var k := kicker()
 		return k != null and kick(k.id, Vector2(field.width / 2.0, field.length), T.KICKOFF_DEFAULT_POWER)
-	if Motion.start(self):
-		return true   # a motion play: the first snap sends him in motion, the cue snaps (#555)
+	if Motion.start(self): return true   # a motion play: the first snap sends him in motion, the cue snaps (#555)
 	var c := find_role(offense_team, Athlete.Role.C)
 	var qb := find_role(offense_team, Athlete.Role.QB)
 	if qb == null:

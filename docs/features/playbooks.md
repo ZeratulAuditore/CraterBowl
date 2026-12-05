@@ -147,6 +147,8 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
   carrier comes into the handoff at full speed. Space again while he moves snaps at once. No play call, audible or
   Flip play once he moves. Kickoffs, kick plays and Chaosball have no motion. Online the host moves him; a
   snapshot bit (`MOTION_FLAG`) tells clients he's moving, for route art and the call lock.
+  A play with no drawn motion lets the QB send a man himself (Z, #348, [offense.md](offense.md)); a drawn one
+  keeps the QB's key locked out.
 - **Defense:** rush and QB spy (shadow the QB 6 yd off, attack when he runs or holds it 3.5 s) work for any
   player, DL included; zone players drop to the spot (deep from 14 yd past the line); man defenders trail the
   receiver drawn for them. A defender with no job in the call gets a default (CB: man on his side's WR; S: deep

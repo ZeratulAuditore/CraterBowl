@@ -140,6 +140,12 @@ never show up there.
   The `hot` action (#347) takes an int receiver id `t` and a route `r` in `Routes.ROUTES`. Like `formation` it
   has no separate client path: `apply_action` calls `World.hot_route`, which is the only rule (offensive QB,
   pre-snap, Classic pass play, target already in `route_of`), so the host step and a local game agree.
+  The `motion` action (#348, protocol v31) takes an int receiver id `t` (-1 = the left WR; the client sends the
+  receiver it picked with H). `apply_action` calls `Motion.send`, the only rule (offensive QB, pre-snap, Classic,
+  huddle broken, nobody moving yet, no drawn motion on the play). Nothing new goes on the wire after it: the host
+  moves him, his position travels in the ordinary snapshot arrays and `pf` bit 2 (`MOTION_FLAG`) says he's moving
+  (call locks, status pill). The host's `motion_pts` and `motion_id` stay host-only; the next down's
+  `setup_formation` clears the flag.
   The client sends it with H (pick a receiver, kept locally) then F. The result travels with the receiver's
   route (the `rt` array then, the role int's route field since #645), and bit 8 names the hot receiver. A new
   snapshot key was rejected for its bytes. While a receiver is hot-routed, the host refuses their own `route`
