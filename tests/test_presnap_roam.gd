@@ -240,7 +240,7 @@ func test_presnap_prompt_roam_hint() -> void:
 	assert_eq(Main.presnap_defense_prompt(lb, "SPACE"), "PRE-SNAP: SET  ·  SPACE ×2 TO ROAM", "set LB: hint with the key")
 	assert_eq(Main.presnap_defense_prompt(lb, "B"), "PRE-SNAP: SET  ·  B ×2 TO ROAM", "names whatever key it is given")
 	assert_eq(Main.presnap_defense_prompt(lb), "PRE-SNAP: SET", "no key (already roamed): plain SET")
-	assert_eq(Main.presnap_defense_prompt(w.find_role(1, R.DL), "SPACE"), "PRE-SNAP (hold your stance)", "DL never gets it")
+	assert_eq(Main.presnap_defense_prompt(w.find_role(1, R.DL), "SPACE"), "PRE-SNAP: HOLD YOUR STANCE", "DL never gets it")
 	w.break_stance(lb.id)
 	assert_eq(Main.presnap_defense_prompt(lb, "SPACE"), "PRE-SNAP: ROAMING", "roaming: no hint")
 	assert_eq(Main.presnap_defense_prompt(null, "SPACE"), "PRE-SNAP", "no athlete")
