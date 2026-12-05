@@ -104,11 +104,11 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
   Within normal reach (`CATCH_RADIUS` 1.2 yd) he only breaks it up; a contested ball (defender within
   `CONTEST_MARGIN` 0.35 yd of the receiver's distance) is a breakup. The play stays live for the return.
 - **Fumbles:** a dive tackle can strip the carrier. The chance is a hit-quality outcome
-  (`World.fumble_risk`, numbers in `tuning.gd`): a base `FUMBLE_HIT_RISK` (8%) times force² (closing speed along the
+  (`tackling.gd` `fumble_risk`, numbers in `tuning.gd`): a base `FUMBLE_HIT_RISK` (8%) times force² (closing speed along the
   contact normal over `DIVE_SPEED + SPRINT_SPEED`), so even a fresh carrier can lose it on a big hit; plus a rear term
   that scales from 0 at `FUMBLE_BEHIND_DOT` to `FUMBLE_REAR` (25%) for a hit squarely from behind, or
   `FUMBLE_REAR_SPRINT` (97%) if the carrier was sprinting. "From behind" means the diver faces the same way as
-  the carrier and also as a backpedaling carrier would (eyes upfield, `World._is_strip`). For a carrier moving
+  the carrier and also as a backpedaling carrier would (eyes upfield, `tackling.gd` `_is_strip`). For a carrier moving
   upfield or across the two agree; one moving back toward his own goal could be backpedaling or turned and
   running, so he gets no rear term: a QB retreating from the rusher in front of him is hit head on, not from
   behind (#119; his travel facing alone made it a rear strip; `Protocol.VERSION` 27 → 28). Fatigue below 84% stamina multiplies the whole chance, up to
@@ -244,7 +244,7 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
 - `src/sim/downs.gd` — downs, line to gain, spot clamping, down & distance label.
 - `src/sim/clock.gd` — game/play clock, quarters (Q1-Q4, then OT), one-minute warning, timeout counts.
 - `src/sim/clock_plays.gd` — spike and kneel (#91): who may call them, the snap that ends at once, the HUD prompt.
-- `src/sim/world.gd` — whistles (tackle, out of bounds, touchdown), catches/interceptions, fumbles and loose balls,
+- `src/sim/world.gd` — whistles (`_whistle`), `_end_incomplete`; `tackling.gd` — tackles, fumbles, forward progress; `ball_flight.gd` — catches/interceptions and loose balls;
   the blocking zone (`blocking_zone_active`, `_check_blocking_zone`, `throw_flag`).
 - `src/sim/penalties.gd` — flag records, `enforce` (the one enforcement path), the defense's option, ruling text.
 - `src/sim/match_config.gd`, `src/sim/roster.gd`, `src/sim/field.gd` — sizes, slots, field geometry.
