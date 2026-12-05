@@ -74,3 +74,15 @@ func shows_name(id: int) -> bool:
 	var a = w.get_athlete(id) if w != null else null
 	var me = w.get_athlete(_main.my_id) if w != null else null
 	return a == null or me == null or a.team == me.team or _main.lobby.settings["opponent_names"]
+
+func is_server() -> bool:
+	return _main.is_server()
+
+var net:   # NetSession online, null offline (components/rematch.gd)
+	get: return _main.net
+var ranked: bool:
+	get: return _main.ranked_match
+
+## #26: a new match in this session, every human on the same athlete (main.start_rematch).
+func start_rematch() -> void:
+	_main.start_rematch()
