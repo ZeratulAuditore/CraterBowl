@@ -632,9 +632,11 @@ func _status_text(main) -> String:
 				return ("PUNT" if w.kick_play == "punt" else "FIELD GOAL") + "  ·  PRESS %s TO CHANGE" % Controls.hint("kick_call").to_upper()
 			if mine:   # #91: the QB's spike / kneel keys, in the last minute of a half
 				return Controls.fill(ClockPlays.prompt(s, w.get_athlete(main.my_id)))
-			# #183: a set defender is told how to roam until they've done it once this session.
-			var roam_key: String = main.roam_hint_key()
-			return "" if roam_key == "" else main.presnap_defense_prompt(w.get_athlete(main.my_id), roam_key)
+			# #307: a defender's stance (SET / ROAMING / DL hold) once his huddle has broken; a set
+			# one is told how to roam until they've done it once this session (#183).
+			if w.def_huddle == w.Huddle.IN:
+				return ""
+			return main.presnap_defense_prompt(w.get_athlete(main.my_id), main.roam_hint_key())
 		1:
 			if main.world.is_chaos():
 				return "PASS CLOCK %.1f" % maxf(0.0, main.T.PASS_CLOCK - w.hold_t)

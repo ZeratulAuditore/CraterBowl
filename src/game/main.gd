@@ -1422,13 +1422,13 @@ func _marker(c: Color, n: String) -> MeshInstance3D:
 	field_root.add_child(mi)
 	return mi
 
-## Defense pre-snap HUD: stance state for the local athlete. `roam_key` (from
-## roam_hint_key) adds the first-time "<key> ×2 TO ROAM" hint to a set defender (#183).
+## Defense pre-snap status pill (overlay.gd, #307): stance state for the local athlete. `roam_key`
+## (from roam_hint_key) adds the first-time "<key> ×2 TO ROAM" hint to a set defender (#183).
 static func presnap_defense_prompt(a, roam_key := "") -> String:
 	if a == null:
 		return "PRE-SNAP"
 	if a.role == Athlete.Role.DL:
-		return "PRE-SNAP (hold your stance)"
+		return "PRE-SNAP: HOLD YOUR STANCE"
 	if not a.set_lock:
 		return "PRE-SNAP: ROAMING"
 	return "PRE-SNAP: SET" if roam_key == "" else "PRE-SNAP: SET  ·  %s ×2 TO ROAM" % roam_key
@@ -2008,8 +2008,6 @@ func _process(delta: float) -> void:
 	if world.offense_team != my_team and not world.defensive_call.is_empty():
 		side += " | CALL: %s" % World.DefensivePlaybook.CALLS[world.defensive_call].name
 	var phase_name: String = ["PRE-SNAP", "LIVE", "DEAD"][world.phase]
-	if world.offense_team != my_team and world.phase == World.Phase.PRESNAP:
-		phase_name = presnap_defense_prompt(world.get_athlete(my_id), roam_hint_key())
 	if world.phase == World.Phase.DEAD and last_whistle != "":
 		phase_name = "%s at %.1f" % [last_whistle, world.dead_ball_spot.y]
 	var situation: String = series.downs.label()
