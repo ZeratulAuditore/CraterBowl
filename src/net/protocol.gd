@@ -290,11 +290,9 @@ static func sanitize_input(msg) -> Dictionary:
 	return {"dir": (dir as Vector2).limit_length(1.0), "sprint": _flag(msg, "spr"), "seq": seq,
 		"block": _flag(msg, "block"), "low": _flag(msg, "low")}
 
-## True only for a real bool `true`. `v == true` raises a script error when a peer sends a
-## String/int there, so wire flags are type-checked first.
+## True only for a real bool `true` (`v == true` raises a script error on a String/int, #696).
 static func _flag(d: Dictionary, key: String) -> bool:
-	var v = d.get(key, false)
-	return v is bool and v
+	return Wire.get_flag(d, key)
 
 ## Shape gate for anything entering the host's action queue (#77): a Dictionary whose
 ## "a" is a String. Field-level checks stay in sanitize_action; this only guarantees

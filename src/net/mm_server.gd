@@ -3,6 +3,7 @@ extends Node
 ## relays the host's invite code to the others.
 
 const MM := preload("res://src/net/matchmaker.gd")
+const Wire := preload("res://src/net/wire_check.gd")   # typed reads of peer fields (#696)
 const Registry := preload("res://src/net/lobby_registry.gd")
 const P := preload("res://src/net/protocol.gd")
 const DEFAULT_PORT := 24600
@@ -77,12 +78,11 @@ func _on_packet(from: int, bytes: PackedByteArray) -> void:
 				_send(from, {"k": "refused", "why": why, "v": protocol_version})
 				print("MM refused %d: %s" % [from, why])
 				return
-			var size = msg.get("size", 7)
-			var rating = msg.get("rating", 1000.0)
-			var ok := mm.enqueue(from, str(msg.get("mode", "")), int(size) if size is int else 7,
-				float(rating) if (rating is float or rating is int) else 1000.0, _now(), str(msg.get("name", "")).left(16),
-				str(msg.get("party", "")).left(12), int(msg.get("party_size", 1)) if (msg.get("party_size", 1) is int) else 1,
-				"chaosball" if msg.get("game", "") == "chaosball" else "classic", str(msg.get("seat", "")).left(32))
+			# #696: a mistyped field falls back to its default instead of raising a script error.
+			var ok := mm.enqueue(from, Wire.get_str(msg, "mode"), Wire.get_int(msg, "size", 7),
+				Wire.get_num(msg, "rating", 1000.0), _now(), Wire.get_str(msg, "name").left(16),
+				Wire.get_str(msg, "party").left(12), Wire.get_int(msg, "party_size", 1),
+				"chaosball" if Wire.get_str(msg, "game") == "chaosball" else "classic", Wire.get_str(msg, "seat").left(32))
 			_send(from, {"k": "queued", "ok": ok, "n": mm.queue.size()})
 			print("MM enqueue %d -> %s (queue %d)" % [from, ok, mm.queue.size()])
 		"hosting":

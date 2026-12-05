@@ -337,7 +337,11 @@ and full rollback of the whole sim is overkill when the host owns every contact.
 
 A separate headless process (`--matchmaker --port=N`, default `MMServer.DEFAULT_PORT = 24600`, up to 64
 peers). It never relays game traffic: it elects a host and forwards that host's invite code. All
-messages are reliable on channel 0.
+messages are reliable on channel 0. Handlers read every peer field typed (`wire_check.gd`
+`get_str`/`get_int`/`get_num`/`get_flag`, #696), because `==` or `int()` on a mistyped value raises a
+script error that drops the packet. A mistyped optional field gets its default (`enq`: `size` 7,
+`rating` 1000, `game` classic, no party; `register`: `players` 1, `in_game` false, `name` "Match");
+a mistyped `enq.mode` or lobby `code`/`size` is refused. Test: `tests/test_mm_wire_types.gd`.
 
 | `k` | Direction | Payload / effect |
 |---|---|---|
