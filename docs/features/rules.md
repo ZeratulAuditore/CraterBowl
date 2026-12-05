@@ -127,7 +127,7 @@ Chaosball changes most of this: see [chaosball.md](chaosball.md).
   sideline stops, first downs, scores, turnovers and tries stop it.
 - **One-minute warning** once per half, in Q2 and Q4. A live play finishes first. A crossing
   between plays stops the clock at 1:00.
-- **Timeouts:** T, outside live play, by either team; the scorebug shows a lit (available) or hollow (used) bar per timeout (#133). Resets the play clock if pre-snap.
+- **Timeouts:** T, outside live play, by either team; the scorebug shows a lit (available) or hollow (used) bar per timeout (#133). Resets the play clock if pre-snap. A bot team trailing in the last minute of a half calls its own when the clock runs (#208, [bots.md](bots.md#pre-snap-and-play-calling)).
   Counts reset at halftime. Gamepad: RB + D-pad up (#207).
 - **Spike and kneel** (#91, `src/sim/clock_plays.gd`): pre-snap clock plays for the offense's QB on a scrimmage
   down (never a try, a punt / field-goal call, a kickoff or Chaosball). **L spikes**: the ball is snapped and thrown
