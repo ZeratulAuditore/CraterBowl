@@ -10,7 +10,8 @@ var lobbies := {}          # host key (peer id) -> entry
 
 ## info: {code, name, size, mode, players, max, in_game}, straight off the wire: every field is
 ## read typed (#696). Returns false if malformed; a mistyped optional field gets its default.
-func register(key, info: Dictionary, now: float) -> bool:
+## v: the host's protocol version (#222), -1 = a host that sent none.
+func register(key, info: Dictionary, now: float, v: int = -1) -> bool:
 	var code := Wire.get_str(info, "code")
 	var size := Wire.get_int(info, "size")
 	if code.length() < 7 or code.length() > 32 or not [3, 5, 7].has(size):
@@ -24,6 +25,7 @@ func register(key, info: Dictionary, now: float) -> bool:
 		"players": clampi(Wire.get_int(info, "players", 1), 0, 14),
 		"max": size * 2,
 		"in_game": Wire.get_flag(info, "in_game"),
+		"v": v,
 		"seen": now,
 	}
 	return true
@@ -36,11 +38,16 @@ func expire(now: float) -> void:
 		if now - float(lobbies[k]["seen"]) > TTL:
 			lobbies.erase(k)
 
-## Open lobbies first, then fuller ones (more fun), then newest.
-func listing(now: float) -> Array:
+## Open lobbies first, then fuller ones (more fun), then newest. #222: a client that sent its
+## version `v` doesn't see lobbies of another version; -1 on either side (a build from before #222)
+## hides nothing, as before.
+func listing(now: float, v: int = -1) -> Array:
 	expire(now)
 	var rows := []
 	for k in lobbies:
+		var lv: int = lobbies[k]["v"]
+		if v != -1 and lv != -1 and lv != v:
+			continue
 		var e: Dictionary = lobbies[k].duplicate()
 		e.erase("seen")
 		rows.append(e)
