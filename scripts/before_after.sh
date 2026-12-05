@@ -8,6 +8,7 @@
 #   ./scripts/before_after.sh shot presnap --no-kickoff --frames=60 --snap=120
 #   ./scripts/before_after.sh visual scorebug                        # tests/visual/scorebug_test.gd
 #   ./scripts/before_after.sh --base=abc123 --out=/tmp/ba menu       # other base / output dir
+#   ./scripts/before_after.sh --carry=tests/flow/x_driver.gd visual x  # + a new test-only fixture (repeatable)
 #
 # Runs accumulate in one output dir, so call it once per kind you need:
 #   OUT/before/<name>.png  OUT/after/<name>.png  OUT/compare/<name>.png  (before left, after right)
@@ -24,23 +25,29 @@ RES="${RES:-1280x720}"
 command -v xvfb-run >/dev/null || { echo "before_after.sh needs xvfb-run: sudo apt install xvfb"; exit 2; }
 
 BASE="origin/main"
+CARRY=()
 OUT="${CLAUDE_JOB_DIR:+$CLAUDE_JOB_DIR/tmp/before-after}"
 OUT="${OUT:-${TMPDIR:-/tmp}/crater-before-after}"
 while [[ $# -gt 0 && "$1" == --* ]]; do
   case "$1" in
     --base=*) BASE="${1#--base=}" ;;
     --out=*) OUT="${1#--out=}" ;;
+    --carry=*) CARRY+=("$(realpath -m --relative-to=. "${1#--carry=}")") ;;
     *) echo "unknown option $1"; exit 2 ;;
   esac
   shift
 done
 KIND="${1:-}"; shift || true
-usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+usage() { sed -n '2,18p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 case "$KIND" in
   menu|potg) ;;
   shot|visual) [[ $# -ge 1 ]] || usage; NAME="$1"; shift ;;
   *) usage ;;
 esac
+# Only test files: the base's game files stay at the base ref.
+for p in ${CARRY[@]+"${CARRY[@]}"}; do
+  [[ "$p" == tests/* && -f "$p" ]] || { echo "--carry takes a file under tests/: $p"; exit 2; }
+done
 OUT="$(realpath -m "$OUT")"
 mkdir -p "$OUT/before" "$OUT/after" "$OUT/compare"
 
@@ -102,6 +109,7 @@ case "$KIND" in
   visual) [[ -f "tests/visual/${NAME}_test.gd" ]] || { echo "no tests/visual/${NAME}_test.gd"; exit 2; }
           carry tests/visual/harness.gd; carry "tests/visual/${NAME}_test.gd" ;;
 esac
+for p in ${CARRY[@]+"${CARRY[@]}"}; do carry "$p"; done
 
 # One side at a time by default: two llvmpipe renders at once load the CPU enough that
 # time-driven motion (camera smoothing) drifts, and an untouched frame then "changes" ~40%.
