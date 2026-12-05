@@ -80,6 +80,8 @@ func slot_name(id: int) -> String:
 
 func pill_text() -> String:
 	var w: World = ctx.world
+	if w != null and w.phase != World.Phase.PRESNAP:
+		target_id = -1   # each down starts with nobody picked (#348: Z sends the pick in motion)
 	if w == null or w.phase != World.Phase.PRESNAP or ctx.in_lobby() or ctx.replay_active:
 		return ""
 	if not w.route_of.has(target_id):

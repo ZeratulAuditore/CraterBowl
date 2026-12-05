@@ -1627,11 +1627,11 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			do_action({"a": "kick_call", "k": World.KICK_CALLS[ki]})
 		KEY_E:
 			do_action({"a": "spin", "s": 1})
-		KEY_G:
-			do_action({"a": "handoff"})
+		KEY_G: do_action({"a": "handoff"})
 		KEY_H:   # pre-snap QB on a pass play: pick the hot-route receiver (#347); live: pitch (#556)
 			if not hot_route.cycle_target():
 				do_action({"a": "pitch"})
+		KEY_Z: do_action({"a": "motion", "t": hot_route.target_id})   # #348: the QB's motion (the man H picked, else the left WR)
 		KEY_X:
 			open_taunt_wheel()   # C is Low (#517), read as a held key in _physics_process
 		KEY_T:
