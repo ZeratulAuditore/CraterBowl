@@ -43,11 +43,9 @@ fresh_userdata() {
   local dir; dir="$(mktemp -d "$userdata/$1.XXXXXX")"
   export XDG_DATA_HOME="$dir/data" XDG_CONFIG_HOME="$dir/config"
 }
-# A case fails on any engine `ERROR:` line in its log (#280), except these, which cases log at exit
-# on main today. Each has an open issue; remove its entry with the fix, never add one without.
-#   #658: gles3 `Texture with GL ID of N: leaked`
+# A case fails on any engine `ERROR:` line in its log (#280). The exit-time leaks it once allowed
+# are fixed (#657, #658); never allow one without an open issue.
 source scripts/engine_errors.sh
-known_errors='Texture with GL ID of [0-9]+: leaked'
 fresh_userdata import
 timeout 180 "$GODOT" --headless --path . --import
 
@@ -72,9 +70,9 @@ for test in "${tests[@]}"; do
     exit 1
   fi
   cat "$log"
-  allow="$known_errors"
+  allow=""
   # The engine reports the bind failure this case provokes (#299).
-  [ "$name" != host_port_in_use_test ] || allow+="|Couldn't create an ENet host"
+  [ "$name" != host_port_in_use_test ] || allow="Couldn't create an ENet host"
   if engine_errors "$log" "$allow" >&2 ||
       ! find "$VISUAL_CASE_OUTPUT" -maxdepth 1 -name '*.png' -size +0c -print -quit | grep -q .; then
     echo "VISUAL FAIL: $name logged the engine error(s) above or produced no PNG." >&2

@@ -41,6 +41,13 @@ func in_drill() -> bool:
 func practice_kind() -> String:
 	return _main.drill.kind if _main.drill != null else ""
 
+var drill:   # the practice drill (src/sim/drills.gd, or catch_duel.gd for "duel"), null in a match
+	get: return _main.drill
+
+## Start an offline practice session of `kind` (rebuilds the match, like the Training menu).
+func start_practice(kind: String) -> void:
+	_main.start_practice(kind)
+
 var playbooks:   # components/playbook_caller.gd
 	get: return _main.playbooks
 
@@ -58,3 +65,12 @@ func do_action(action: Dictionary) -> bool:
 
 func is_client() -> bool:
 	return _main.is_client()
+
+## #505: whether athlete `id`'s name tag (#504) shows its name to this machine. Teammates'
+## always do; an opponent's only while the host's "Show opponent names" lobby setting is on.
+## Streamer mode (#25, not built yet) hooks in here: it hides opponents' names locally too.
+func shows_name(id: int) -> bool:
+	var w = _main.world
+	var a = w.get_athlete(id) if w != null else null
+	var me = w.get_athlete(_main.my_id) if w != null else null
+	return a == null or me == null or a.team == me.team or _main.lobby.settings["opponent_names"]

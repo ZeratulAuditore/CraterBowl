@@ -87,8 +87,9 @@ which ships no `pkill`. The old bare `pkill` failed there with "command not foun
 a plain `kill` makes the native godot call `ExitProcess` from an injected thread, so C++ statics
 tear down under a live engine and the log fills with bogus `BUG: Unreferenced static string` /
 `Pages in use exist at exit` errors (#622). A godot that quits normally logs none of them. Because
-no host runs engine teardown, `net_test.sh` fails on any `ERROR:` line in a host log: such a line
-was printed while the host was running. It also fails on Godot's `Sending N bytes unreliably which is
+no killed godot runs engine teardown, `net_test.sh`, `mm_test.sh` and `mm_coop_test.sh` fail on any
+`ERROR:` line in any of their logs, host, client and matchmaker (#659): such a line was printed while
+the process was running. It also fails on Godot's `Sending N bytes unreliably which is
 above the MTU` warning in a host log (#645): a snapshot that big is split into ENet fragments. That
 warning only fires past 1392 bytes; the real limit (1364) is asserted by
 `test_protocol.gd::test_worst_case_snapshot_fits_one_enet_packet` (see netcode.md "Snapshot size").
@@ -142,13 +143,13 @@ your change**, and stage only your own paths (`AGENTS.md` "Shipping").
    test.sh fails on any `ERROR:` line in the unit run and names the test that printed it.
    smoke.sh fails its boot and every single-process run (game_flow, menu_flow, net_capacity,
    coop_queue_flow) on any `ERROR:` line, mesh spam included, and prints it with its `at:` line
-   (`scripts/engine_errors.sh`, #280). net_test.sh uses the same matcher on its host logs (#622);
-   its client logs and the mm scripts still check only script errors (#659). A sound still playing
+   (`scripts/engine_errors.sh`, #280). net_test.sh, mm_test.sh and mm_coop_test.sh use the same
+   matcher on every log they write, hosts and clients (#622, #659). A sound still playing
    when a run quits leaks its playback in Godot 4.3's audio teardown (`resources still in use at
-   exit`, #650). So the menu music stays silent under `--headless`, and game_flow and every visual
-   case (`harness.finish()`, #657) end through `tests/audio_drain.gd`, which stops every player and
-   waits until the audio server has dropped each playback. A new runner that quits mid-match should
-   do the same.
+   exit`, #650). So the menu music stays silent under `--headless`, and game_flow, every visual
+   case (`harness.finish()`, #657) and `tests/net_client.gd` (#659) end through
+   `tests/audio_drain.gd`, which stops every player and waits until the audio server has dropped
+   each playback. A new runner that quits mid-match should do the same.
 2. **Xvfb + Mesa software GL** (`scripts/shot.sh`). Real Compatibility (OpenGL 3) renderer on
    `llvmpipe` (CPU) inside a private virtual X display. You get real lighting, shadows, materials
    and HUD, and nothing appears on screen. It is slower (~6–7 fps), so capture a few frames rather
@@ -174,9 +175,8 @@ Each case gets `VISUAL_CASE_TIMEOUT` seconds (default 180); a case that runs out
 `VISUAL FAIL: <case> timed out after Ns` and stops the run (#281).
 A case also fails when it produces no PNG or logs an engine `ERROR:` line, even if every `check()`
 passed; the error is printed again, with its `at:` line, above `VISUAL FAIL` (#280). The
-exceptions are the `known_errors` in `visual_test.sh`, exit-time leaks with open issues (#658),
-and the bind failure `host_port_in_use_test` provokes. Fix one, drop its entry; never add one
-without an issue.
+only exception is the bind failure `host_port_in_use_test` provokes. The exit-time leaks once
+allowlisted are fixed (#657, #658); never allow an error without an open issue.
 Each test gets its own output subdirectory and its own fresh, empty Godot user data
 (`XDG_DATA_HOME` and `XDG_CONFIG_HOME`; only the `XDG_CACHE_HOME` shader cache is shared), so a case
 that saves settings, a profile or replays to the default `user://` paths can't leak them into a later
