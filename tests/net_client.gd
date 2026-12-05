@@ -43,6 +43,7 @@ var lobby_size := 0
 var quarter_lobby_seen := false
 var quarter_clock_seen := false
 var pass_marker_off_in_lobby := false
+var opponent_names_off_in_lobby := false   # #505
 var lobby_code := ""
 var lead_samples := 0
 var was_locked := false     # C08d: joiner (defense) started in stance per host snapshot
@@ -94,6 +95,7 @@ var own_hitch := 0.0        # #279: s of our own frame gaps past SILENCE_STEP_MA
 var lost_hitch := -1.0      # own_hitch when host_lost fired
 var lost_silence := -1.0    # the watchdog's own clock (host_silence) when host_lost fired
 var _frame_us := -1         # wall clock of the previous process frame
+var _quitting := false
 const NetSession := preload("res://src/net/net_session.gd")
 const HOST_LOSS_SLACK := 0.75   # s over DROP_AFTER: frame granularity + the kill landing mid-gap
 const QUIET_LOBBY := NetSession.DROP_AFTER + 1.0   # s nothing changes in the lobby before the kill (#175)
@@ -102,6 +104,12 @@ func check(cond: bool, msg: String) -> void:
 	print(("  NET OK   " if cond else "  NET FAIL ") + msg)
 	if not cond:
 		ok = false
+
+## A cue still playing at exit leaks in Godot 4.3's audio teardown; net_test.sh fails on that (#659).
+func _quit_quietly(code: int) -> void:
+	_quitting = true
+	await load("res://tests/audio_drain.gd").quiet(self)
+	quit(code)
 
 func _on_snap(s: Dictionary) -> void:
 	snaps += 1
@@ -124,6 +132,11 @@ func _on_snap(s: Dictionary) -> void:
 		elif saw_live and next_play_clock < 0.0:
 			next_play_clock = s["c"][2]
 
+## How many athletes on (`opponents`) the other team / my team would show a name tag's name.
+func _names_shown(opponents: bool) -> int:
+	var me = main.world.get_athlete(main.my_id)
+	return main.world.athletes.filter(func(a): return me != null and (a.team != me.team) == opponents and main.ctx.shows_name(a.id)).size()
+
 func _on_lobby(st: Dictionary) -> void:
 	if not saw_lobby and st.get("phase", 1) == 0:
 		saw_lobby = true
@@ -131,6 +144,7 @@ func _on_lobby(st: Dictionary) -> void:
 		lobby_size = int(settings.get("size", 0))
 		quarter_lobby_seen = settings.get("quarters") == true and settings.get("quarter_minutes") == 3
 		pass_marker_off_in_lobby = st.get("settings", {}).get("pass_marker") == false
+		opponent_names_off_in_lobby = st.get("settings", {}).get("opponent_names") == false
 		lobby_code = str(st.get("code", ""))
 		main.lobby_key(KEY_ENTER)   # ready up through the real lobby key path
 
@@ -186,6 +200,8 @@ func _initialize() -> void:
 		current_scene = main   # like a real launch, so Launch.go_to_menu swaps it out
 
 func _physics_process(_dt: float) -> bool:
+	if _quitting:
+		return false
 	f += 1
 	if host_loss:
 		return _host_loss_step()
@@ -272,6 +288,8 @@ func _physics_process(_dt: float) -> bool:
 		check(saw_lobby and lobby_size == 5 and lobby_code.length() == 11, "joined by code into the private lobby (5v5, code %s)" % lobby_code)
 		check(quarter_lobby_seen and quarter_clock_seen, "host lobby Q and H select three-minute quarters on both machines")
 		check(pass_marker_off_in_lobby and not main.lobby.settings["pass_marker"], "host I disables the pass marker on the client through match start")
+		check(opponent_names_off_in_lobby and _names_shown(true) == 0 and _names_shown(false) > 0,
+			"host O hides opponents' names on the client; teammates' still show (#505)")
 		check(aid >= 0, "readied up -> match started -> welcomed with athlete %d" % aid)
 		check(first_team == 1, "joiner initially placed on the opponent team")
 		check(main.match_size == 5 and main.world.athletes.size() == 10, "client adopted host's 5v5 (%d athletes)" % main.world.athletes.size())
@@ -322,7 +340,7 @@ func _physics_process(_dt: float) -> bool:
 		check(mine.filter(func(l): return str(l).contains(" car ")) == ["QB: 0/1 0yd 0TD 0INT | 1 car 7yd 0TD"],
 			"QB's Your game shows only the local player's fumbled keeper (%s)" % str(mine))
 		print("NET FLOW " + ("PASS" if ok else "FAIL"))
-		quit(0 if ok else 1)
+		_quit_quietly(0 if ok else 1)
 	return false
 
 func _check_retreated_keeper() -> void:
@@ -439,7 +457,7 @@ func _host_loss_step() -> bool:
 		check(lost_after > 0.0 and detect <= bound, "host loss detected within %.2fs of the last packet, own hitches excluded (%.2fs)" % [bound, detect])
 		check(stall_banner_seen, "'Connection to host lost…' showed before the drop")
 		print("NET HOSTLOSS " + ("PASS" if ok else "FAIL"))
-		quit(0 if ok else 1)
+		_quit_quietly(0 if ok else 1)
 	return false
 
 ## Any packet from the host resets the watchdog (NetSession._heard_host), so it's the reference.

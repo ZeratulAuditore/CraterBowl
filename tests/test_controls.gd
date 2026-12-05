@@ -3,6 +3,8 @@ extends "res://tests/test_case.gd"
 ## migration of bindings saved under the old layout (C dash, U timeout, T taunt, R next).
 ## #298: every mapped controller input is listed in the in-game help.
 ## #517: C is Low (taunt moved to X), LT is Grab and LB is Low on the pad.
+## #207: the kick call is a rebindable action (K), and RB + d-pad chords give the pad timeout,
+## kick call, taunt and scoreboard.
 
 const Controls := preload("res://src/ui/controls.gd")
 const Settings := preload("res://src/ui/settings_store.gd")
@@ -19,6 +21,7 @@ func test_default_keys_match_gridiron() -> void:
 		"dash": KEY_R, "handoff": KEY_G, "pitch": KEY_H, "timeout": KEY_T, "spike": KEY_L, "kneel": KEY_N,
 		"low": KEY_C, "taunt": KEY_X,
 		"scoreboard": KEY_TAB, "next": KEY_ENTER, "replay": KEY_V, "try1": KEY_1, "try2": KEY_2,
+		"kick_call": KEY_K,
 	}
 	for action in want:
 		assert_eq(Controls.default_key(action), want[action], "%s default" % action)
@@ -90,7 +93,7 @@ static func _headings(sections: Array) -> Array:
 
 func test_controls_page_sections_short_and_small() -> void:
 	assert_eq(_headings(Controls.page("keyboard", {})), ["Move", "Ball", "Line", "Game"], "keyboard sections")
-	assert_eq(_headings(Controls.page("gamepad", {})), ["Move", "Ball", "Line", "Game"], "gamepad sections")
+	assert_eq(_headings(Controls.page("gamepad", {})), ["Move", "Ball", "Line", "Game", "Kicks and tries"], "gamepad sections")
 	for which in ["keyboard", "more", "gamepad"]:
 		for s in Controls.page(which, {}):
 			assert_true(s[1].size() <= 6, "%s/%s: at most 6 rows (fits 1280x720)" % [which, s[0]])
@@ -136,8 +139,8 @@ func test_controls_page_gamepad_matches_pad_map() -> void:
 
 func test_migration_untouched_player_gets_new_defaults() -> void:
 	assert_eq(Controls.migrate_bindings({}, 1), {}, "never rebound: empty overrides = new defaults")
-	var b := Controls.migrate_bindings({"snap": KEY_K}, 1)
-	assert_eq(b, {"snap": KEY_K}, "unrelated rebind kept")
+	var b := Controls.migrate_bindings({"snap": KEY_P}, 1)
+	assert_eq(b, {"snap": KEY_P}, "unrelated rebind kept")
 	assert_eq([Controls.key_for("dash", b), Controls.key_for("timeout", b), Controls.key_for("taunt", b), Controls.key_for("next", b)],
 		[KEY_R, KEY_T, KEY_X, KEY_ENTER], "untouched actions take the new keys")
 	assert_eq(Controls.key_for("low", b), KEY_C, "and Low gets C")
@@ -214,13 +217,13 @@ func test_settings_file_migrates_once() -> void:
 	assert_eq(u.bindings, {}, "never rebound: new defaults")
 	DirAccess.remove_absolute(TMP)
 
-## #649: a key the match reads literally (K kick call, replay , . [ ] ...) can't take an action:
+## #649: a key the match reads literally (M lobby mode, replay , . [ ] ...) can't take an action:
 ## Launch would translate it before main.gd saw it, and the key's own function would go dead.
 func test_reserved_match_keys_are_refused() -> void:
-	assert_eq(Controls.rebind({}, "snap", KEY_K), {}, "Snap onto K (kick call) is refused")
+	assert_eq(Controls.rebind({}, "snap", KEY_M), {}, "Snap onto M (lobby mode) is refused")
 	var b := {"throw": KEY_Y}
 	assert_eq(Controls.rebind(b, "throw", KEY_BACKSPACE), b, "a refusal keeps the old binding")
-	assert_true(Controls.refusal(KEY_K).contains("kick call"), "the refusal says why: " + Controls.refusal(KEY_K))
+	assert_true(Controls.refusal(KEY_M).contains("lobby mode"), "the refusal says why: " + Controls.refusal(KEY_M))
 	assert_eq(Controls.refusal(KEY_Y), "", "a free key is fine")
 	assert_eq(Controls.rebind({}, "snap", KEY_Y), {"snap": KEY_Y}, "a free key still binds")
 	for a in Controls.ACTIONS:
@@ -250,3 +253,43 @@ func _gd_files(dir: String) -> Array:
 	for d in DirAccess.get_directories_at(dir):
 		out.append_array(_gd_files(dir.path_join(d)))
 	return out
+
+## #207: K was a fixed key (#649 refused it). Now the kick call is an action: rebinding moves it,
+## and binding another action onto K swaps the two like any other pair.
+func test_kick_call_is_rebindable() -> void:
+	assert_eq(Controls.refusal(KEY_K), "", "K isn't reserved any more")
+	var b := Controls.rebind({}, "kick_call", KEY_P)
+	assert_eq(Controls.key_for("kick_call", b), KEY_P, "kick call on P")
+	assert_eq(Controls.translation(b).get(KEY_P), KEY_K, "P reaches the match as K, which main.gd reads")
+	assert_eq(Controls.translation(b).get(KEY_K), KEY_NONE, "K no longer calls the kick")
+	var swap := Controls.rebind({}, "snap", KEY_K)
+	assert_eq([Controls.key_for("snap", swap), Controls.key_for("kick_call", swap)], [KEY_K, KEY_SPACE], "Snap onto K swaps with the kick call")
+	assert_eq(_row(Controls.page("more", b), "Kick call")["keys"], ["P"], "the More tab shows the bound kick key")
+
+## #207 (v4 -> v5): a save from before #649 could hold an action on K. That action keeps K and the
+## new kick call starts unbound (bind it in Settings) rather than sharing the key.
+func test_migration_v4_adds_kick_call() -> void:
+	assert_eq(Controls.migrate_bindings({}, 4), {}, "untouched: kick call on K")
+	var clash := Controls.migrate_bindings({"snap": KEY_K}, 4)
+	assert_eq([Controls.key_for("snap", clash), Controls.key_for("kick_call", clash)], [KEY_K, KEY_NONE], "K taken: kick call unbound")
+
+## #207: the pad had no free buttons for timeout, kick call, taunt and scoreboard, so they are
+## RB (Lob) + d-pad chords. Hints and the Gamepad tab name the chord; no chord reuses a pad
+## action's own input, and every keyboard action but #91's spike / kneel (#697) has a pad input.
+func test_pad_chords_cover_the_missing_actions() -> void:
+	var want := {"timeout": "RB+D-Up", "kick_call": "RB+D-Right", "taunt": "RB+D-Down", "scoreboard": "RB+D-Left"}
+	for action in want:
+		assert_eq(Controls.pad_inputs(action), [want[action]], "%s on the pad" % action)
+		assert_eq(Controls.hint(action, {}, true), want[action], "%s hint names the chord" % action)
+		assert_eq(Controls.hint(action, {}, false), Controls.key_name(Controls.default_key(action)), "%s keyboard hint unchanged" % action)
+	assert_eq(Controls.PAD_BUTTONS[Controls.PAD_CHORD_MOD], "lob", "the chord modifier is RB, which only matters on a pass release")
+	for button in Controls.PAD_CHORDS:
+		assert_true(Controls.PAD_BUTTONS.has(button), "a chord rides a mapped d-pad button")
+		assert_true(not Controls.PAD_BUTTONS.values().has(Controls.PAD_CHORDS[button]), "%s has no plain button too" % Controls.PAD_CHORDS[button])
+	for a in Controls.ACTIONS:
+		if a[0] not in ["spike", "kneel"]:
+			assert_true(not Controls.pad_inputs(a[0]).is_empty(), "%s has a pad input (#207: a pad plays the whole match)" % a[0])
+	var pad := Controls.page("gamepad", {})
+	assert_eq(_row(pad, "Timeout")["keys"], ["RB+D-Up"], "Gamepad tab: timeout chord")
+	assert_eq(_row(pad, "Kick call")["keys"], ["RB+D-Right"], "Gamepad tab: kick call chord")
+	assert_eq(Controls.fill("{kick_call}", {}, true), "RB+D-RIGHT", "sim text fills the chord")

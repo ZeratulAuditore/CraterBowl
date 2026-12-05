@@ -23,6 +23,7 @@ const Controls := preload("res://src/ui/controls.gd")
 const MatchConfig := preload("res://src/sim/match_config.gd")
 const Lobby := preload("res://src/net/lobby.gd")
 const Drills := preload("res://src/sim/drills.gd")
+const CatchDuel := preload("res://src/sim/catch_duel.gd")   # 1v1 Catching (#23), practice kind "duel"
 const Stats := preload("res://src/sim/stats.gd")
 const Leaderboard := preload("res://src/sim/leaderboard.gd")
 const Ranked := preload("res://src/sim/ranked.gd")
@@ -169,6 +170,7 @@ const PlaybookCaller := preload("res://src/game/components/playbook_caller.gd")
 const Sfx := preload("res://src/game/components/sfx.gd")
 const PlayPractice := preload("res://src/game/components/play_practice.gd")
 const StickAim := preload("res://src/game/components/stick_aim.gd")
+const DuelResult := preload("res://src/game/components/duel_result.gd")
 var ctx = GameContext.new(self)
 var components: Array = []
 var route_art: RouteArt
@@ -264,6 +266,7 @@ func _ready() -> void:
 	sfx = add_component(Sfx.new())
 	play_practice = add_component(PlayPractice.new())
 	add_component(StickAim.new())
+	add_component(DuelResult.new())   # 1v1 Catching's result screen (#23)
 	for v in views:
 		v.sync()
 	camera = Camera3D.new()
@@ -306,7 +309,7 @@ func configure(size: int, practice: String = "", mode: String = "classic") -> vo
 	match_size = 3 if match_mode == "chaosball" else MatchConfig.normalize(size)
 	drill = null
 	if practice != "":
-		drill = Drills.new()
+		drill = (CatchDuel if practice == "duel" else Drills).new()
 		drill.load_bests(training_path)
 		match_size = match_size if practice == "plays" else 7   # #544: the playbook's size
 	for r in [field_root, athlete_root]:
@@ -1148,6 +1151,7 @@ func lobby_key(keycode: int) -> void:
 			changed = lobby.set_setting(LOCAL_PLAYER, "mode", "chaosball" if lobby.settings.get("mode", "classic") == "classic" else "classic")
 		KEY_I:
 			changed = lobby.set_setting(LOCAL_PLAYER, "pass_marker", not lobby.settings["pass_marker"])
+		KEY_O: changed = lobby.set_setting(LOCAL_PLAYER, "opponent_names", not lobby.settings["opponent_names"])   # #505
 		KEY_H:
 			var choices := Lobby.QUARTER_MINUTES
 			var i := (choices.find(lobby.settings["quarter_minutes"]) + 1) % choices.size()
@@ -1990,7 +1994,7 @@ func _process(delta: float) -> void:
 	elif series.state == Match.State.TOSS:
 		situation = "COIN TOSS: %s wins" % ("HOME" if series.toss_winner == 0 else "AWAY")   # no key hints (#129)
 	if world.offense_team == my_team and series.state == Match.State.SCRIMMAGE and not world.is_chaos():
-		side += " | KICK: %s [K]" % {"": "none", "punt": "PUNT", "fg": "FIELD GOAL"}.get(world.kick_play, world.kick_play)
+		side += " | KICK: %s [%s]" % [{"": "none", "punt": "PUNT", "fg": "FIELD GOAL"}.get(world.kick_play, world.kick_play), Controls.hint("kick_call")]
 	banner_t = maxf(0.0, banner_t - delta)
 	if banner_t > 0.0:
 		phase_name = banner + "  " + phase_name
@@ -2008,7 +2012,7 @@ func _process(delta: float) -> void:
 		if is_client() and net.refused_reason != "":
 			hud.text = "COULDN'T JOIN THE MATCH\n%s%s" % [net.refused_reason, "" if net.version_refused else "\n\nAsk the host for a bigger match, or try again later."]
 			return
-		var host_keys := ("\nHost: [3/5/7] size   [M] mode   [%s] quarter length   [I] pass marker" % Controls.hint("pitch")) if is_server() else ""
+		var host_keys := ("\nHost: [3/5/7] size   [M] mode   [%s] quarter length   [I] pass marker   [O] opponent names" % Controls.hint("pitch")) if is_server() else ""
 		var lobby_text := "PRIVATE MATCH LOBBY   Invite code: %s\n%s\n[%s] ready. Starts when everyone is ready.%s" % [lobby.code, lobby.summary(), Controls.hint("next"), host_keys]
 		if is_server() and lobby.notice != "":
 			lobby_text += "\n" + lobby.notice
