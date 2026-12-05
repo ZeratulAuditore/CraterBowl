@@ -39,7 +39,7 @@ var _rep_at := 0.0               # client: session_t when the host started this 
 func build(world, _k: String) -> int:
 	kind = "duel"
 	MatchConfig.apply_field(world.field, 3)   # the scaled field
-	# ponytail: the open-catch rule (World._try_catch_chaos: nearest hands in reach, either team,
+	# ponytail: the open-catch rule (ball_flight.gd _try_catch_chaos: nearest hands in reach, either team,
 	# no offense/defense contest) is behind this flag. It also lets a catcher throw, but a catch
 	# whistles the rep dead on the next tick. Online every client builds the duel too, so it has the flag (#698).
 	world.rules["anyone_throws"] = true
