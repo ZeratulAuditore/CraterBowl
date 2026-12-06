@@ -373,6 +373,9 @@ func _qb_decide(world, qb) -> void:
 	# Vary the read slightly per play (deterministic) so drives aren't carbon copies.
 	var pf: Dictionary = profiles[qb.team]
 	var read_time: float = T.AI_QB_THROW_TIME + fmod(world.los_y * 0.37 + world.athletes.size(), 1.0) - 0.4 + pf["read_delay"]
+	if world.athletes.size() == 10 and not world.is_chaos() and world.play_name == "Slants" \
+			and world.defensive_call == "cover_2" and world.custom_defense.is_empty() and pf["level"] != "easy":
+		read_time -= T.AI_QB_SLANTS_COVER_2_ADVANCE
 	if world.play_time < read_time and pressure > T.AI_QB_PRESSURE:
 		return
 	var best = null

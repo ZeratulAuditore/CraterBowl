@@ -56,6 +56,8 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   Picks the receiver past the line with the best separation + depth (`AI_QB_DEPTH_WEIGHT`), waits for
   `AI_QB_MIN_SEPARATION` (1.5 yd) unless pressured or past `AI_QB_MAX_HOLD` (3.2 s), and leads him along his route
   at `AI_QB_PASS_POWER` (0.65), never toward the sideline.
+  In 5v5 Classic, Normal and Hard QBs start their Slants read 0.75 s sooner against the built-in
+  Cover 2. The earlier throw reaches the crossing route before the underneath zone closes.
 - **QB (run call):** hands off to the RB within `AI_HANDOFF_WINDOW` (1.5 s); linemen block toward the called lane.
 - **Receivers:** run their route paths, steer around a defender in the lane, settle at the end of comeback routes.
 - **Linemen:** pass-protect against the nearest free rusher within `PROTECTION_RANGE` (8 yd).
@@ -122,13 +124,19 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   has less than `AI_PASS_CLOCK_MARGIN` (1.2 s) left. See [chaosball.md](chaosball.md).
 
 ## Design decisions
+
+- **5v5 Slants timing (#754).** Start the existing read earlier against Cover 2, keeping the
+  separation threshold, pressure response, and max hold. Across 20 distinct spots, Normal
+  completions rose from 0 to 12 and Hard completions from 5 to 20. Interceptions fell from 12
+  and 4 to zero. Advancing by a full second helped Normal but sent Hard's faster ball into
+  coverage on six throws. Easy keeps its previous release window and accuracy.
 - Bots obey the same skill rules as humans (no-sprint ball security), so they model good habits.
 - The QB leads receivers along their route; a linear lead threw curls and outs to empty grass.
 - Bot simulations found rule bugs: rushers batted every throw at release (fixed with `MIN_PASS_TRAVEL`), interceptions
   were too easy (now `INT_RADIUS` at closest approach), and man defenders walked through unreleased receivers.
 - Play choice is deterministic (rotating `variant`), so bot games are reproducible.
-- Difficulty (#264) changes how bots read and react, never their speed or the rules, and Normal stays exactly the old bots,
-  so balance and every existing bot test are untouched. Per-team profiles (not one global setting) let a test play Hard v Easy.
+- Difficulty (#264) changes how bots read and react, leaving athlete speed and rules alone. Normal started
+  with the previous defaults. Per-team profiles let a test play Hard vs. Easy.
 - Difficulty: what didn't work. A faster QB read alone barely helped the offense and −0.4 s hurt it in the
   per-snap probe: it throws before routes open, so Hard pairs a modest −0.3 s with more pass velocity. The man-coverage knobs do
   nothing against bot offenses on their own, because `DefensivePlaybook.suggest` only calls zones (they still matter on
@@ -166,4 +174,5 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   timeout), `tests/visual/bot_moves_test.gd` (`bot-carrier-spin`, `bot-late-timeout`).
 
 ## Open issues
+- #767 5v5 Slants against Cover 3
 - #14 C32 Co-op vs bots playlist + bot difficulty

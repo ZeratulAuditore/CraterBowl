@@ -162,6 +162,7 @@ const AI_BLOCK_ZONE_MARGIN := 1.0        # bot linemen stop this far inside the 
 
 # AI QB
 const AI_QB_THROW_TIME := 2.0
+const AI_QB_SLANTS_COVER_2_ADVANCE := 0.75  # s: 5v5 quick game before the underneath zone closes
 const AI_QB_PASS_POWER := 0.65
 const AI_QB_DEPTH_WEIGHT := 0.2
 const AI_QB_PRESSURE := 3.0
