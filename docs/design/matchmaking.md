@@ -3,6 +3,8 @@
 The matchmaker protocol, queue rules and host election are in `docs/design/netcode.md` ("Matchmaker").
 This doc owns two rules that sit on top of them: what happens between electing a host and relaying its
 invite code (#303), and the per-peer packet cap (#55).
+Which protocol versions it queues, each only with itself during a rollout (`--accept-versions`, #222),
+is in netcode.md "Version handshake".
 
 ## The rule
 

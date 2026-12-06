@@ -52,7 +52,7 @@ Feature-level doc: how this works **today** on `main`. The in-match game is in t
   - Needs Godot 4.3 export templates in `~/.local/share/godot/export_templates/4.3.stable/`, from the official `Godot_v4.3-stable_export_templates.tpz` release asset.
 - Version: bump `VERSION` (semver). The menu shows it, and the game prints `Crater Bowl vX (OS)` at startup for bug reports.
 - `deploy/README-player.txt` ships inside each zip (how to host/join, ports, controls, data location).
-- **Matchmaker hosting:** `deploy/Dockerfile.matchmaker` (Docker) or `deploy/crater-bowl-mm.service` (systemd). Either runs the exported Linux binary with `--headless -- --matchmaker --port=24600` on UDP 24600.
+- **Matchmaker hosting:** `deploy/Dockerfile.matchmaker` (Docker) or `deploy/crater-bowl-mm.service` (systemd). Either runs the exported Linux binary with `--headless -- --matchmaker --port=24600` on UDP 24600. During a rollout append `--accept-versions=<old>` so players who haven't updated still queue, each version only with itself (#222).
 - **itch.io:** `ITCH_TARGET=<user>/crater-bowl ./scripts/publish_itch.sh` pushes all three zips with butler (channels windows/linux/macos). It never runs implicitly.
 
 ### Store copy (draft)
