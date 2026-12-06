@@ -110,6 +110,9 @@ your change**, and stage only your own paths (`AGENTS.md` "Shipping").
 **Writing tests that catch real bugs:**
 - Step scripted simulations with `Tick.DT`. Unit cases inherit `Tick` from `tests/test_case.gd`.
   A SceneTree fixture can preload `src/sim/tick.gd`. The unit guard scans merged fixtures for literal tick rates.
+  When an arithmetic literal represents a physical quantity, prefer a named value such as the field length
+  in `MatchConfig`. A fixture that needs the literal can add `# tick-rate: non-time <unit or reason>` on that
+  line (#764). The guard still checks literal `--fixed-fps` values on every line.
 - Test through the real entry point the player uses (`_key()` / `--press`), not internals.
 - Assert the property, not the implementation. Example: "views show replay frames" asserts the view's
   *target* equals the replay sample exactly, plus that the drawn position is within one interpolation step.

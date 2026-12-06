@@ -6,6 +6,10 @@ extends "res://tests/test_case.gd"
 const Interp := preload("res://src/net/interpolator.gd")
 const Replay := preload("res://src/sim/replay.gd")
 
+const NON_TIME_COMMENT := "tick-rate: non-time "
+var _harness_arithmetic := RegEx.create_from_string("\\b1\\.0 ?/ ?60\\b|[*/] ?60\\.0\\b")
+var _harness_fixed_fps := RegEx.create_from_string("fixed-fps\\\"?,? \\\"?60\\b")
+
 ## Files that convert ticks to seconds. They must read Tick, not spell the rate out.
 const DERIVED := ["res://src/net/interpolator.gd", "res://src/sim/replay.gd",
 	"res://src/sim/world.gd", "res://src/sim/ball_flight.gd", "res://src/sim/tackling.gd", "res://src/game/player.gd"]
@@ -47,13 +51,33 @@ func test_no_hardcoded_rate_in_derived_sites() -> void:
 ## #301: test harnesses, tools and scripts read the rate too (Tick in GDScript, scripts/tick_rate.sh
 ## in shell), so a rate change can't leave them stepping or forcing 60 Hz. Comments may say 60.
 func test_harnesses_read_the_rate() -> void:
-	var re := RegEx.create_from_string("\\b1\\.0 ?/ ?60\\b|[*/] ?60\\.0\\b|fixed-fps\"?,? \"?60\\b")
 	for path in _files("res://tests") + _files("res://tools") + _files("res://scripts"):
 		var n := 0
 		for line in FileAccess.get_file_as_string(path).split("\n"):
 			n += 1
-			if re.search(line.split("#")[0]):
+			if _spells_harness_rate(line):
 				errors.append("%s:%d spells the tick rate out (%s); use Tick.DT/HZ/RATE or $TICK_RATE" % [path, n, line.strip_edges()])
+
+func test_harness_arithmetic_requires_a_non_time_reason() -> void:
+	var field_fraction := "Vector2(20.0, 26.0) / %s" % "60.0"
+	assert_true(_spells_harness_rate(field_fraction), "ambiguous division is still checked")
+	assert_true(_spells_harness_rate(field_fraction + " # " + NON_TIME_COMMENT), "a bare annotation is rejected")
+	assert_true(not _spells_harness_rate(field_fraction + " # " + NON_TIME_COMMENT + "field length in yards"),
+		"the annotation identifies field geometry")
+	assert_true(_spells_harness_rate("var seconds := ticks / %s" % "60.0"), "time division is rejected")
+	assert_true(_spells_harness_rate("var ticks := seconds * %s" % "60.0"), "time multiplication is rejected")
+
+func test_harness_fixed_fps_checks_annotated_lines() -> void:
+	var literal_command := "godot --fixed-fps %d" % 60
+	assert_true(_spells_harness_rate(literal_command), "literal engine rate is rejected")
+	assert_true(_spells_harness_rate(literal_command + " # " + NON_TIME_COMMENT + "example reason"),
+		"the annotation applies only to arithmetic")
+
+func _spells_harness_rate(line: String) -> bool:
+	var parts := line.split("#", true, 1)
+	var code := parts[0]
+	var non_time := parts.size() == 2 and parts[1].strip_edges().begins_with(NON_TIME_COMMENT)
+	return _harness_fixed_fps.search(code) != null or (not non_time and _harness_arithmetic.search(code) != null)
 
 func _files(dir: String) -> Array[String]:
 	var out: Array[String] = []
