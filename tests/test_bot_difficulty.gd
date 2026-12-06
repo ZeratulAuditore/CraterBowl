@@ -9,7 +9,7 @@ const Roster := preload("res://src/sim/roster.gd")
 const AI := preload("res://src/sim/ai.gd")
 const BotDifficulty := preload("res://src/sim/bot_difficulty.gd")
 const T := preload("res://src/sim/tuning.gd")
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 ## Same conditions for every matchup: a 7v7 drive from each of these spots (midfield to the
 ## opponent's 20, where drives end in points often enough to separate the levels) for each side.
 ## Every 2 yd (#208): with 8 spots every 4 yd one changed drive flipped a margin. 16 spots hold every
