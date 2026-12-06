@@ -18,6 +18,9 @@ static func decide(world, qb, profile: Dictionary, lead: Callable) -> void:
 	var read_time: float = T.AI_QB_THROW_TIME + fmod(world.los_y * 0.37 + world.athletes.size(), 1.0) - 0.4 + profile["read_delay"]
 	if read_lane:
 		read_time -= T.AI_QB_DEEP_READ_ADVANCE
+	if world.athletes.size() == 14 and not world.is_chaos() and world.play_name == "Deep Shot" \
+			and world.defensive_call == "cover_1" and world.custom_defense.is_empty() and profile["level"] == "normal":
+		read_time -= T.AI_QB_DEEP_COVER_1_ADVANCE
 	if world.play_time < read_time and pressure > T.AI_QB_PRESSURE:
 		return
 	var from := Vector3(qb.position.x, qb.position.y, T.RELEASE_HEIGHT)
