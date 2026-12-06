@@ -378,6 +378,10 @@ func _qb_decide(world, qb) -> void:
 	if world.athletes.size() == 6 and not world.is_chaos() and world.play_name in CROSSING_PLAYS \
 			and world.defensive_call == "cover_2" and world.custom_defense.is_empty() and pf["read_delay"] <= 0.0:
 		read_time -= T.AI_QB_COVER_2_CROSSING_ADVANCE
+	var small_cover_one: bool = world.athletes.size() == 6 and not world.is_chaos() \
+		and world.defensive_call == "cover_1" and world.custom_defense.is_empty() and pf["level"] == "normal"
+	if small_cover_one and world.play_name == "Slants":
+		read_time += T.AI_QB_SLANTS_COVER_1_DELAY
 	if world.play_time < read_time and pressure > T.AI_QB_PRESSURE:
 		return
 	var best = null
@@ -403,9 +407,10 @@ func _qb_decide(world, qb) -> void:
 	if best_sep < T.AI_QB_MIN_SEPARATION and pressure > T.AI_QB_PRESSURE and world.play_time < T.AI_QB_MAX_HOLD + pf["read_delay"]:
 		return
 	var from := Vector3(qb.position.x, qb.position.y, T.RELEASE_HEIGHT)
-	var tgt := _route_lead(world, from, best, pf["pass_power"]) + BotDifficulty.miss(pf, world.los_y, world.play_time)
+	var power: float = T.AI_QB_MESH_COVER_1_POWER if small_cover_one and world.play_name == "Mesh" else pf["pass_power"]
+	var tgt := _route_lead(world, from, best, power) + BotDifficulty.miss(pf, world.los_y, world.play_time)
 	tgt.x = clampf(tgt.x, 1.5, world.field.width - 1.5)   # never lead a receiver out of bounds
-	world.throw(qb.id, tgt, pf["pass_power"], false, false)
+	world.throw(qb.id, tgt, power, false, false)
 
 ## Where receiver r will be after t seconds if he keeps running his route at run speed.
 func predict_on_route(world, r, t: float) -> Vector2:

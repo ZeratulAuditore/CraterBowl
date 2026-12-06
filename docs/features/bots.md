@@ -58,6 +58,8 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   Picks the receiver past the line with the best separation + depth (`AI_QB_DEPTH_WEIGHT`), waits for
   `AI_QB_MIN_SEPARATION` (1.5 yd) unless pressured or past `AI_QB_MAX_HOLD` (3.2 s), and leads him along his route
   at `AI_QB_PASS_POWER` (0.65), never toward the sideline.
+  Against built-in Cover 1 in 3v3 Classic, Normal QBs throw Mesh at 0.95 power. On Slants they wait up
+  to one more second to start the read, with the existing early release under pressure (#761).
 - **QB (run call):** hands off to the RB within `AI_HANDOFF_WINDOW` (1.5 s); linemen block toward the called lane.
 - **Receivers:** run their route paths, steer around a defender in the lane, settle at the end of comeback routes.
 - **Linemen:** pass-protect against the nearest free rusher within `PROTECTION_RANGE` (8 yd).
@@ -124,6 +126,11 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   has less than `AI_PASS_CLOCK_MARGIN` (1.2 s) left. See [chaosball.md](chaosball.md).
 
 ## Design decisions
+- **3v3 crossings against Cover 1 (#761).** Mesh needs a faster pass while the shallow receiver
+  has room. Higher power raised Normal Mesh from 0 to 9 completions and cut picks from 20 to 0.
+  Slants needs longer to clear the man defender. The later read raised Normal Slants from 0 to 11
+  completions, with picks down from 14 to 0. Each sample used 20 distinct starting spots. Advancing
+  Slants by 0.35 s instead made all 20 throws interceptions.
 - Bots obey the same skill rules as humans (no-sprint ball security), so they model good habits.
 - The QB leads receivers along their route; a linear lead threw curls and outs to empty grass.
 - **3v3 crossing timing (#614).** An early-flight lane check left Mesh and Slants outcomes unchanged.

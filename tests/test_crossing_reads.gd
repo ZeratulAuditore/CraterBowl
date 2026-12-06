@@ -1,5 +1,5 @@
 extends "res://tests/test_case.gd"
-## #614: 3v3 Mesh and Slants get their passes off before Cover 2 closes the crossing window.
+## #614, #761: 3v3 Mesh and Slants find throwing windows against zone and man.
 
 const AI := preload("res://src/sim/ai.gd")
 const Match := preload("res://src/sim/match.gd")
@@ -20,7 +20,16 @@ func test_3v3_easy_slants_keeps_its_completions() -> void:
 	assert_eq(totals.throw, 20, "Easy Slants keeps all 20 attempts")
 	assert_true(totals.catch >= 15, "Easy keeps its existing delayed read: %s" % totals)
 
-func _probe(down: int, expected_play: String, difficulty: String) -> Dictionary:
+func test_3v3_cover_1_crossing_reads_find_completions() -> void:
+	for down in [1, 2]:
+		var play := "Mesh" if down == 1 else "Slants"
+		var totals := _probe(down, play, "normal", "cover_1")
+		assert_eq(totals.throw, 20, "%s keeps all 20 attempts" % play)
+		assert_true(totals.catch >= 8, "%s finds man-coverage completions: %s" % [play, totals])
+		assert_true(totals.interception <= 4, "%s avoids forced passes: %s" % [play, totals])
+		print("    3v3 Cover 1 %s: %s" % [play, totals])
+
+func _probe(down: int, expected_play: String, difficulty: String, coverage := "cover_2") -> Dictionary:
 	var totals := {"throw": 0, "catch": 0, "interception": 0}
 	for i in range(down - 1, 60, 3):
 		var w := World.new()
@@ -28,7 +37,7 @@ func _probe(down: int, expected_play: String, difficulty: String) -> Dictionary:
 		var match_game := Match.new(w)
 		match_game.start(0, 12.0 + i * 36.0 / 59.0)
 		match_game.downs.down = down
-		w.call_defense("cover_2")
+		w.call_defense(coverage)
 		var ai := AI.new()
 		ai.set_difficulty(difficulty)
 		w.event.connect(func(kind, _data):
