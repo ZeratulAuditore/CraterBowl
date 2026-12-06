@@ -1,7 +1,7 @@
 extends "res://tests/visual/harness.gd"
 ## #613: capture the first possession after the bot reads 5v5 Deep Shot.
 
-const Fixture := preload("res://tests/flow/large_deep_shot_fixture.gd")
+const Fixture := preload("res://tests/flow/bot_pass_fixture.gd")
 
 func _initialize() -> void:
 	_run.call_deferred()
@@ -13,7 +13,7 @@ func _run() -> void:
 	game.auto_replay = false
 	root.add_child(game)
 	current_scene = game
-	Fixture.lineup(game)
+	Fixture.deep_shot_lineup(game)
 	game.set_physics_process(false)
 	game._render()
 	await capture("5v5-deep-shot-lineup")

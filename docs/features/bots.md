@@ -58,6 +58,8 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   at `AI_QB_PASS_POWER` (0.65), never toward the sideline.
   On 5v5 and 7v7 Classic Deep Shot against a built-in zone, he starts looking 0.2 s earlier and ranks
   receivers with a clear early lane first (#613). The read projects the led pass and the defenders' current velocity.
+  In 7v7 Classic against built-in Cover 3, Normal and Hard QBs use that lane read on Slants, start it
+  0.75 s earlier and throw at 0.95 power (#755).
 - **QB (run call):** hands off to the RB within `AI_HANDOFF_WINDOW` (1.5 s); linemen block toward the called lane.
 - **Receivers:** run their route paths, steer around a defender in the lane, settle at the end of comeback routes.
 - **Linemen:** pass-protect against the nearest free rusher within `PROTECTION_RANGE` (8 yd).
@@ -124,6 +126,11 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   has less than `AI_PASS_CLOCK_MARGIN` (1.2 s) left. See [chaosball.md](chaosball.md).
 
 ## Design decisions
+- **7v7 Slants against Cover 3 (#755).** A timing-only advance cut picks but still missed most crossing
+  receivers. A faster throw reaches the other side of the wide formation sooner. At the same 0.75 s
+  advance and 0.95 power, ranking clear lanes raised Normal completions from 8 to 11 and cut picks
+  from 3 to 0. The original 20-spot sample had zero Normal completions and 16 picks. Hard went from
+  0 completions and 8 picks to 9 completions and 1 pick. Cover 2 and Easy keep their existing read.
 - **Deep Shot timing and underneath coverage (#613).** Receiver separation by itself misses defenders
   in the lane. The first two thirds of the predicted flight can rule out a covered target while
   preserving the ordinary depth and separation ranking among clear targets. Extending the read to
