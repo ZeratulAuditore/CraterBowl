@@ -1,7 +1,8 @@
 extends RefCounted
 ## Controls: action table, rebinding and gamepad support as a translation layer.
 ## The match code reads fixed default keys (main.gd); the Launch autoload turns the
-## player's bound key / gamepad input into those default key events. Pure + testable.
+## player's bound key / gamepad input into those default key events. Pure + testable,
+## except bound(), which reads the player's bindings off Launch for on-screen hints.
 
 ## [action id, label, default key]. Gridiron layout (#138): WASD, Q/E spin, F dive,
 ## R dash, T timeout; next play moved off R to Enter. Line Play 2.0 (#517): C is Low
@@ -15,15 +16,18 @@ const ACTIONS := [
 	["spin_left", "Spin left (pre-snap: play picker)", KEY_Q], ["spin_right", "Spin right", KEY_E],
 	["dash", "Dash (when charged)", KEY_R], ["handoff", "Handoff", KEY_G], ["pitch", "Pitch (QB pre-snap: pick hot-route receiver)", KEY_H],
 	["timeout", "Team timeout", KEY_T],
+	["spike", "Spike (QB pre-snap: stop the clock, use a down)", KEY_L], ["kneel", "Kneel (QB pre-snap: keep the clock running)", KEY_N],
 	["low", "Low: chop (blocker) / dip (rusher) at contact, hold", KEY_C],
 	["taunt", "Taunt wheel (hold, drag, release)", KEY_X],
 	["scoreboard", "Show scoreboard (hold)", KEY_TAB],
 	["next", "Next play", KEY_ENTER], ["replay", "Instant replay", KEY_V],
 	["try1", "Extra point / toss: receive", KEY_1], ["try2", "Two-point try / toss: kick", KEY_2],
+	["kick_call", "Kick call (kicking team pre-snap: punt / field goal)", KEY_K],   # #207: was a fixed K
+	["motion", "Motion (QB pre-snap: send a receiver in motion; H picks him)", KEY_Z],   # #348
 ]
 ## Pause -> Controls page (#134): a few short sections per tab, each row [label, keys, tooltip].
 ## A key is an action id (shown as the player's bound key, or its pad input on the Gamepad tab),
-## "@Text" (a fixed input: mouse buttons, sticks, the K kick call) or "+text" (plain text after
+## "@Text" (a fixed input: mouse buttons, sticks) or "+text" (plain text after
 ## the chips). Context that used to sit in parentheses lives in the tooltip.
 const PAGE_KEYBOARD := [
 	["Move", [
@@ -59,12 +63,17 @@ const PAGE_MORE := [
 		["Play picker", ["spin_left"], "Open / close the play picker"],
 		["Cycle route", ["tackle"], "Pick your next route"],
 		["Hot route", ["pitch", "tackle"], "QB: pick a receiver, then change their route"],
+		["Motion", ["motion"], "QB: send one receiver in motion (the one hot route picked, else the left WR). Snap any time"],
 		["Look around", ["@Middle drag"], "Orbit the camera before the snap"],
 		["Break stance", ["snap", "+x2"], "Defense: double-tap to leave your stance early"],
 	]],
+	["Clock plays", [
+		["Spike", ["spike"], "QB, before the snap: throw it into the turf. Stops the clock, uses a down"],
+		["Kneel", ["kneel"], "QB, before the snap: take a knee 1 yd back. The clock keeps running"],
+	]],
 	["Kicks and tries", [
 		["Fair catch", ["snap"], "Returner: signal before the ball lands"],
-		["Kick call", ["@K"], "Kicking team: cycle the kick play"],
+		["Kick call", ["kick_call"], "Kicking team: cycle the kick play"],
 		["Extra point", ["try1"], "After a touchdown. Coin toss: receive"],
 		["Two-point try", ["try2"], "After a touchdown. Coin toss: kick"],
 	]],
@@ -78,16 +87,24 @@ const PAGE_GAMEPAD := [
 		["Dash", ["dash"], ""], ["Dive / tackle", ["tackle"], ""], ["Jump", ["snap"], "Live play"],
 	]],
 	["Ball", [
-		["Aim", ["@R-Stick"], "Passer aim"], ["Snap", ["snap"], ""], ["Throw", ["throw"], ""],
+		["Aim", ["@R-Stick"], "Passer aim; otherwise camera and aim range (kicks, other carriers)"], ["Snap", ["snap"], ""], ["Throw", ["throw"], ""],
 		["Lob", ["lob"], ""], ["Handoff", ["handoff"], "On a pitch call it pitches"],
+		["Hot route", ["pitch", "tackle"], "QB before the snap: pick a receiver, then change their route"],
 	]],
 	["Line", [
 		["Grab", ["grab"], "Hold to grab"], ["Low", ["low"], "Hold at contact: chop / dip"],
 	]],
 	["Game", [
-		["Replay", ["replay"], ""], ["Next play", ["next"], ""],
-		["Extra point", ["try1"], "Coin toss: receive"], ["Two-point try", ["try2"], "Coin toss: kick"],
+		["Timeout", ["timeout"], "Outside live play"], ["Taunt", ["taunt"], "Hold; tap repeats your last one"],
+		["Scoreboard", ["scoreboard"], "Hold to show"], ["Replay", ["replay"], ""], ["Next play", ["next"], ""],
 		["Menu", ["@Start"], ""],
+	]],
+	["Before the snap", [   # #697's clock plays, kicks and #348's motion share a column: a sixth would overflow 1280 px
+		["Motion", ["motion"], "QB: send a receiver in motion (the one Y picked, else the left WR)"],
+		["Spike", ["spike"], "QB, before the snap: stops the clock, uses a down"],
+		["Kneel", ["kneel"], "QB, before the snap: 1 yd back, the clock keeps running"],
+		["Kick call", ["kick_call"], "Kicking team: cycle the kick play"],
+		["Extra point", ["try1"], "Coin toss: receive"], ["Two-point try", ["try2"], "Coin toss: kick"],
 	]],
 ]
 ## Short pad names for the Gamepad tab (SDL/Xbox layout).
@@ -108,23 +125,56 @@ const PAD_BUTTONS := {
 	JOY_BUTTON_LEFT_STICK: "sprint", JOY_BUTTON_RIGHT_STICK: "handoff", JOY_BUTTON_BACK: "replay", JOY_BUTTON_DPAD_UP: "next",
 	JOY_BUTTON_DPAD_LEFT: "try1", JOY_BUTTON_DPAD_RIGHT: "try2", JOY_BUTTON_DPAD_DOWN: "dash",
 }
+## Shoulder + d-pad chords, modifier -> {d-pad button: action} (#207): the pad has no free buttons
+## left, so the actions it lacked ride on a shoulder held with the d-pad. Launch reads the chord
+## when the d-pad button goes down, and its release lets go of the same action.
+## RB is Lob, which does nothing until a pass is released. LB is Low (#697, the QB's clock plays):
+## only D-Left / D-Right (the tries) and D-Up (next play, #348's motion), which never act in live play,
+## so a rusher's LB + D-Down dashes.
+const PAD_CHORDS := {
+	JOY_BUTTON_RIGHT_SHOULDER: {
+		JOY_BUTTON_DPAD_UP: "timeout", JOY_BUTTON_DPAD_RIGHT: "kick_call",
+		JOY_BUTTON_DPAD_DOWN: "taunt", JOY_BUTTON_DPAD_LEFT: "scoreboard",
+	},
+	JOY_BUTTON_LEFT_SHOULDER: {JOY_BUTTON_DPAD_LEFT: "spike", JOY_BUTTON_DPAD_RIGHT: "kneel", JOY_BUTTON_DPAD_UP: "motion"},
+}
 ## Gamepad trigger axis -> action (held while past TRIGGER_ON). LT was a second sprint (#404)
 ## until Grab took it (#517); sprint stays on L3.
 const PAD_TRIGGERS := {JOY_AXIS_TRIGGER_RIGHT: "throw", JOY_AXIS_TRIGGER_LEFT: "grab"}
 ## Pad-only actions: no keyboard action of their own, so the pad synthesizes this key and the
 ## match reads it next to the mouse button (Grab is right mouse on keyboard, main.gd).
 const PAD_ONLY_KEYS := {"grab": KEY_F13}
+## Pad names for inputs PAD_BUTTONS can't list (#662): the left stick's moves, and Y for pitch.
+## The pad has no pitch button. Outside live play main.gd reads its Y (spin right, which only
+## acts live) as H, so a pad picks the hot-route receiver, replay highlights and quarter length.
+const PAD_EXTRA := {"move_up": "L-Stick Up", "move_down": "L-Stick Down", "move_left": "L-Stick Left",
+	"move_right": "L-Stick Right", "pitch": "Y"}
 const PAD_PAUSE := JOY_BUTTON_START
+## Keys the match reads literally, outside ACTIONS (#649): key -> what it does. Launch would
+## translate a key bound to an action before main.gd saw it, so rebind() refuses these.
+## test_controls keeps this in sync with the KEY_ literals under src/game.
+const RESERVED_KEYS := {
+	KEY_BACKSPACE: "back to the training ground", KEY_ESCAPE: "pause menu",
+	KEY_3: "lobby size", KEY_5: "lobby size", KEY_7: "lobby size", KEY_M: "lobby mode", KEY_I: "lobby pass marker",
+	KEY_O: "lobby opponent names",
+	KEY_LEFT: "replay", KEY_RIGHT: "replay", KEY_HOME: "replay", KEY_COMMA: "replay", KEY_PERIOD: "replay",
+	KEY_BRACKETLEFT: "replay", KEY_BRACKETRIGHT: "replay", KEY_KP_ENTER: "next play",
+}
 
 ## Saved bindings are stored as overrides of the default keys, so a default change
 ## needs a migration. Version 1 = before #138 (C dash, U timeout, T taunt, R next).
-## Version 2 = before #517 (C taunt, no Low). Each step is [old defaults, new defaults] of
-## the actions it changed; KEY_NONE = the action didn't exist yet.
-const BINDINGS_VERSION := 3
+## Version 2 = before #517 (C taunt, no Low). Version 3 = before #91 (no spike / kneel).
+## Version 4 = before #207 (K a fixed key, no kick_call action: a pre-#649 save could still hold
+## an action on K). Version 5 = before #348 (no motion). Each step is [old defaults, new defaults] of the actions it changed;
+## KEY_NONE = the action didn't exist yet.
+const BINDINGS_VERSION := 6
 const V1_DEFAULTS := {"dash": KEY_C, "timeout": KEY_U, "taunt": KEY_T, "next": KEY_R}
 const MIGRATIONS := [
 	[V1_DEFAULTS, {"dash": KEY_R, "timeout": KEY_T, "taunt": KEY_C, "next": KEY_ENTER}],
 	[{"taunt": KEY_C, "low": KEY_NONE}, {"taunt": KEY_X, "low": KEY_C}],
+	[{"spike": KEY_NONE, "kneel": KEY_NONE}, {"spike": KEY_L, "kneel": KEY_N}],
+	[{"kick_call": KEY_NONE}, {"kick_call": KEY_K}],
+	[{"motion": KEY_NONE}, {"motion": KEY_Z}],
 ]
 
 static func default_key(action: String) -> int:
@@ -164,9 +214,12 @@ static func action_for_key(key: int, bindings: Dictionary) -> String:
 			return a[0]
 	return ""
 
-## Rebind; if another action already uses the key, the two swap keys.
+## Rebind; if another action already uses the key, the two swap keys. A reserved key is
+## refused: the bindings come back unchanged (refusal() says why).
 static func rebind(bindings: Dictionary, action: String, key: int) -> Dictionary:
 	var b := bindings.duplicate()
+	if RESERVED_KEYS.has(key):
+		return b
 	var other := action_for_key(key, b)
 	if other != "" and other != action:
 		var mine := key_for(action, b)
@@ -179,6 +232,10 @@ static func rebind(bindings: Dictionary, action: String, key: int) -> Dictionary
 	else:
 		b[action] = key
 	return b
+
+## Why a key can't take an action ("" = it can), for the Settings status line.
+static func refusal(key: int) -> String:
+	return "%s is fixed in matches (%s). Pick another key." % [key_name(key), RESERVED_KEYS[key]] if RESERVED_KEYS.has(key) else ""
 
 ## Bring bindings saved under an older default layout up to BINDINGS_VERSION.
 ## Actions the player never rebound take the new defaults; rebound actions keep their key.
@@ -224,6 +281,45 @@ static func stick_keys(v: Vector2) -> Dictionary:
 static func key_name(k: int) -> String:
 	return "None" if k == KEY_NONE else OS.get_keycode_string(k)
 
+## The local player's bindings: the Launch autoload's settings ({} = the defaults without it).
+static func bound() -> Dictionary:
+	var launch := _launch()
+	return launch.settings.bindings if launch != null else {}
+
+## True while the local player's last press came from a gamepad (Launch tracks it, #309).
+static func using_pad() -> bool:
+	var launch := _launch()
+	return launch != null and launch.pad_last
+
+## The right stick, raw (#33): Launch tracks it from any pad like the left stick. main.gd aims
+## with it (src/game/stick_aim.gd). ZERO without Launch.
+static func right_stick() -> Vector2:
+	var launch := _launch()
+	return launch.right_stick if launch != null else Vector2.ZERO
+
+static func _launch() -> Node:
+	var tree := Engine.get_main_loop() as SceneTree
+	return tree.root.get_node_or_null("Launch") if tree != null else null
+
+## The key a hint names for an action (#215): the player's bound key, never a literal default.
+## Every in-match hint goes through here. On a pad (#309) it names the pad input instead (A, RT,
+## L-Stick Down, RB+D-Right / LB+D-Left for a chord, #207 #697); an action with no pad input keeps its key name.
+## Fixed keys that aren't actions (RESERVED_KEYS: Backspace, replay , . [ ] arrows) stay literal.
+static func hint(action: String, bindings: Dictionary = bound(), pad: bool = using_pad()) -> String:
+	if pad:
+		var inputs := pad_inputs(action)
+		if not inputs.is_empty():
+			return inputs[0]
+	return key_name(key_for(action, bindings))
+
+## Sim text can't see bindings (src/sim is pure), so it writes "{snap}" and the HUD fills in
+## the bound key (or pad input), upper case like the HUD.
+static func fill(text: String, bindings: Dictionary = bound(), pad: bool = using_pad()) -> String:
+	if text.contains("{"):
+		for a in ACTIONS:
+			text = text.replace("{%s}" % a[0], hint(a[0], bindings, pad).to_upper())
+	return text
+
 ## Gamepad inputs that act as an action (triggers first: RT throw reads better than nothing).
 static func pad_inputs(action: String) -> Array:
 	var out := []
@@ -233,6 +329,12 @@ static func pad_inputs(action: String) -> Array:
 	for button in PAD_BUTTONS:
 		if PAD_BUTTONS[button] == action:
 			out.append(PAD_NAMES[button])
+	for mod in PAD_CHORDS:
+		for button in PAD_CHORDS[mod]:
+			if PAD_CHORDS[mod][button] == action:
+				out.append("%s+%s" % [PAD_NAMES[mod], PAD_NAMES[button]])
+	if PAD_EXTRA.has(action):
+		out.append(PAD_EXTRA[action])
 	return out
 
 ## A Controls page resolved for display: [[heading, [{label, keys, note, tip}, ...]], ...].

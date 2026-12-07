@@ -9,13 +9,14 @@ const FPS := Tick.HZ / FRAME_EVERY
 const HEADER := 4                # phase + ball bits, ball x, y, z
 ## The header's first float. Bits 0-1: the phase. Since v5 (#557), bits 2-4: the ball's state + 1
 ## (0 = an older file, not recorded), bits 5-10: its holder's id + 1 (0 = nobody), and bit 11: the
-## holder is a passer holding it in both hands.
+## holder is a passer holding it in both hands. Bit 12 marks a kickoff (v8, #559).
 const PHASE_MASK := 3
 const BALL_STATE_SHIFT := 2
 const BALL_STATE_MASK := 7
 const HOLDER_SHIFT := 5
 const HOLDER_MASK := 63
 const TWO_HAND := 1 << 11
+const KICKOFF := 1 << 12
 const PER_ATHLETE := 3           # x, y, flags
 ## Per-athlete flag bits. 1 and 2 since v1; 4, 8 and 16 since v3; 32+ since v4 (older files: off).
 const F_DIVING := 1
@@ -39,7 +40,7 @@ const F_JUMP_MAX := 63
 const DOWN_FRAMES := 3 * FPS      # how far back sample() looks for the start of a dive or a fall
 const LANDED_FRAMES := 6         # how far back sample() looks for a landing (0.2 s: longer than the landing pose)
 const END_EVENTS := ["tackle", "out_of_bounds", "touchdown", "incomplete", "explode"]
-## How a kick that nobody runs back ends its play (world.gd _kick_dead), and what the summary says (#565).
+## How a kick that nobody runs back ends its play (kicking.gd dead), and what the summary says (#565).
 const KICK_ENDS := {"field_goal": "", "touchback": "touchback", "kick_out_of_bounds": "out of bounds",
 	"kick_downed": "downed", "fair_catch": "fair catch"}
 const BIG_PLAY_YARDS := 20.0     # gains (or losses) this long are highlights
@@ -49,7 +50,7 @@ const MAX_SPEED := 30.0           # yd/s: faster than this is a move to a new sp
 const MOVE_WINDOW := 1.0         # s of recorded time a move stays in sample(): longer than any the views play
 ## File format version save() stamps. Bump it when the file layout or a field's meaning changes:
 ## load_file refuses a file stamped higher, which a newer build wrote and this one may misread (#382).
-const VERSION := 7
+const VERSION := 8
 
 var frames: Array = []           # Array[PackedFloat32Array]
 ## [{start, end, label, summary, highlight, yards, los, off, kind, tags, context}]. Files from
@@ -88,20 +89,37 @@ func record_event(n: String, d: Dictionary) -> void:
 			_record_move(n, d)
 		"kick":
 			p["kick"] = d.get("kind", "")
+			if p["kick"] == "kickoff" and _world != null:
+				var kicker = _world.get_athlete(int(d.get("by", -1)))
+				if kicker != null:
+					p["kickoff_spot"] = kicker.position
 		"kick_catch":   # fielded: the other team having it is the return, not a turnover (#564)
-			p["kind"] = "%s return" % ("kick" if p.get("kick", "") in ["", "fg"] else p["kick"])
-			if d.get("at") is Vector2:   # a catch can be a bit past the goal line
-				p["return_from"] = clampf(d["at"].y, _world.field.goal_line_a(), _world.field.goal_line_b()) if _world else d["at"].y
+			_start_return(p, d, "kick" if p.get("kick", "") in ["", "fg"] else p["kick"])
+		"kick_blocked":   # a loose ball the kicking team still owns (#578)
+			var kick := "punt" if p.get("kick", "") == "punt" else "kick"
+			p["kind"] = kick
+			p["blocked"] = true
+			tags.append("BLOCKED " + kick.to_upper())
 		"interception":
 			if not tags.has("INTERCEPTION"):
 				tags.append("INTERCEPTION")
 		"recovery":
-			if d.get("turnover", false) and not tags.has("FUMBLE LOST"):
+			# The first pickup of a blocked kick: the return team's is a return, not a fumble (#578).
+			if p.erase("blocked"):
+				if d.get("turnover", false):
+					_start_return(p, d, p["kind"])
+			elif d.get("turnover", false) and not tags.has("FUMBLE LOST"):
 				tags.append("FUMBLE LOST")
 	if END_EVENTS.has(n) or KICK_ENDS.has(n):
 		p["end"] = frames.size()
 		_finish(_open, n, d)
 		_open = -1
+
+## The return team has the kick: its yards count from `d.at`, where they got it (at most the goal line).
+func _start_return(p: Dictionary, d: Dictionary, kick: String) -> void:
+	p["kind"] = "%s return" % kick
+	if d.get("at") is Vector2:   # a catch can be a bit past the goal line
+		p["return_from"] = clampf(d["at"].y, _world.field.goal_line_a(), _world.field.goal_line_b()) if _world else d["at"].y
 
 ## The ball has left the passer's hands by the next recorded frame, so the move starts on it.
 func _record_move(n: String, d: Dictionary) -> void:
@@ -131,7 +149,7 @@ func _finish(i: int, n: String, d: Dictionary) -> void:
 		yards = float(p.get("return_from", y)) - y if returned else y - float(p["los"])
 	if n == "touchdown":
 		tags.append("TOUCHDOWN")
-	if n == "tackle" and p["kind"] == "run" and not p.has("kick") and int(d.get("carrier", -2)) == int(p["qb"]) and yards < 0.0:
+	if n == "tackle" and p["kind"] == "run" and not p.has("kick") and int(d.get("carrier", -2)) == int(p["qb"]) and yards < 0.0 and not d.has("clock_play"):   # a kneel (#91) is no sack
 		tags.append("SACK")
 	var what: String
 	if n == "incomplete":
@@ -181,7 +199,7 @@ func capture(world, view_bits := PackedInt32Array()) -> void:
 static func _header_bits(world) -> int:
 	var b = world.ball
 	return int(world.phase) | (int(b.state) + 1) << BALL_STATE_SHIFT | (b.holder_id + 1) << HOLDER_SHIFT \
-		| (TWO_HAND if Passing.two_hand_hold(world) else 0)
+		| (TWO_HAND if Passing.two_hand_hold(world) else 0) | (KICKOFF if world.kick_play == "kickoff" else 0)
 
 ## Replay flag bits for a stumble of `tier` with `t` s left (0 when not stumbling).
 static func stumble_bits(tier: int, t: float) -> int:
@@ -319,6 +337,9 @@ func _limit() -> float:
 func ended() -> bool:
 	return frames.is_empty() or time >= _limit()
 
+func phase() -> int:   # the recorded World.Phase at the current time (-1: nothing recorded)
+	return int(frames[clampi(int(floor(time)), 0, frames.size() - 1)][0]) & PHASE_MASK if not frames.is_empty() else -1
+
 func athlete_count() -> int:
 	return 0 if frames.is_empty() else (frames[0].size() - HEADER) / PER_ATHLETE
 
@@ -340,9 +361,7 @@ func sample() -> Dictionary:
 	var landed := []
 	var down := []
 	var vel := []
-	var to := mini(i + 1, frames.size() - 1)   # the last frame keeps the speed he arrived with
-	var now: PackedFloat32Array = frames[to]
-	var before: PackedFloat32Array = frames[maxi(to - 1, 0)]
+	var before: PackedFloat32Array = frames[maxi(j - 1, 0)]   # the last frame keeps the speed he arrived with
 	for n in athlete_count():
 		var o := HEADER + n * PER_ATHLETE
 		pos.append(Vector2(lerpf(a[o], b[o], k), lerpf(a[o + 1], b[o + 1], k)))
@@ -352,7 +371,7 @@ func sample() -> Dictionary:
 		jump.append(lerpf(left, next, k) if left > 0.0 and next > 0.0 else left)   # smooth in the air
 		landed.append(_landed(n, i))
 		down.append(_down_since(n, i))
-		var v := Vector2(now[o] - before[o], now[o + 1] - before[o + 1]) * FPS
+		var v := Vector2(b[o] - before[o], b[o + 1] - before[o + 1]) * FPS
 		vel.append(v if v.length() < MAX_SPEED else Vector2.ZERO)
 	return {"ball": Vector3(lerpf(a[1], b[1], k), lerpf(a[2], b[2], k), lerpf(a[3], b[3], k)), "pos": pos, "flags": flags, "phase": int(a[0]) & PHASE_MASK,
 		"jump": jump, "landed": landed, "down": down, "vel": vel, "moves": active_moves()}
@@ -400,15 +419,23 @@ func active_moves() -> Dictionary:
 ## velocity: yd/s between frames of the same state, so a flight ending doesn't bend it.
 func ball_state() -> Dictionary:
 	if frames.is_empty():
-		return {"state": -1, "holder_id": -1, "two_hand": false, "velocity": Vector3.ZERO}
+		return {"state": -1, "holder_id": -1, "two_hand": false, "velocity": Vector3.ZERO,
+			"on_tee": false, "kickoff_spot": Vector2.INF}
 	var i := clampi(int(floor(time)), 0, frames.size() - 1)
 	var bits := int(frames[i][0])
 	var st := _ball_state_at(i)
+	var kickoff := bits & KICKOFF != 0
+	var on_tee := kickoff and bits & PHASE_MASK == 0 and st == Ball.State.HELD
+	var spot = Vector2.INF
+	if kickoff and not on_tee and not plays.is_empty():
+		var play: Dictionary = plays[current_play()]
+		if play["start"] <= i:
+			spot = play.get("kickoff_spot", Vector2.INF)
 	var to := i + 1 if i + 1 < frames.size() and _ball_state_at(i + 1) == st else i
 	var a: PackedFloat32Array = frames[maxi(to - 1, 0)]
 	var b: PackedFloat32Array = frames[to]
 	return {"state": st, "holder_id": (bits >> HOLDER_SHIFT & HOLDER_MASK) - 1, "two_hand": bits & TWO_HAND != 0,
-		"velocity": Vector3(b[1] - a[1], b[2] - a[2], b[3] - a[3]) * FPS}
+		"velocity": Vector3(b[1] - a[1], b[2] - a[2], b[3] - a[3]) * FPS, "on_tee": on_tee, "kickoff_spot": spot}
 
 func _ball_state_at(frame: int) -> int:
 	return (int(frames[frame][0]) >> BALL_STATE_SHIFT & BALL_STATE_MASK) - 1

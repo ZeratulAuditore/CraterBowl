@@ -11,8 +11,8 @@ match. Practice never runs the game clock and personal bests are saved locally.
 ## How it plays
 
 ### Entry points
-- **Main menu → Training** lists Training ground, the three stations, then "Classic drills". CLI: `-- --practice=KIND`
-  (`hub`, `blocking`, `field`, `catching`, `passing`, `tackling`, `scrimmage`).
+- **Main menu → Training** lists Training ground, the three stations, 1v1 Catching, then "Classic drills". CLI: `-- --practice=KIND`
+  (`hub`, `blocking`, `field`, `catching`, `duel`, `passing`, `tackling`, `scrimmage`).
 - **Main menu → Playbooks → PRACTICE:** playbook practice (`--practice=plays`), your offense plays from a yard line you
   pick, reset after every rep, editable in place. Lives in [playbooks](playbooks.md#practice-544).
 - **Queue waiting lobby:** see below.
@@ -23,7 +23,7 @@ Three portals stand across midfield:
 
 | Portal | Station | What you do |
 |---|---|---|
-| orange | **Blocking** | You play center. The ball auto-snaps to a bot QB. Keep him clean for the pocket clock (`POCKET_TIME` 3.0 / 3.4 / 3.8 s by level). A sack fails the rep. The rusher on you drills Line Play 2.0 reads and mirrors (below). |
+| orange | **Blocking** | You play center. The ball auto-snaps to a bot QB. Keep him clean for the pocket clock (3.0 s at level 1 and 2.5 s at levels 2 and 3). A sack fails the rep. The rusher on you drills Line Play 2.0 reads and mirrors (below). |
 | green | **Practice field** | Throw at rings worth 1 / 2 / 3 points (+1 inside the `BULLSEYE` 1.2 yd), and run the timed 40-yard dash lane on the right side of the field. |
 | cyan | **Catching** | Jugs drill. A bot QB throws a new route each rep (slant, curl, out, in, post, corner, go), and a live corner covers you. Race to 15 catches (`CATCH_RACE`). |
 
@@ -31,6 +31,11 @@ Three portals stand across midfield:
 - Leave a station with **Backspace** (offline only) or by walking into the small purple portal near the left sideline. Both return to the hub.
 
 ### Blocking station: reads and mirrors (#523)
+Levels 2 and 3 use a 2.5 s pocket clock (`Tuning.BLOCKING_POCKET_TIME`, #534). The extra rushers
+and faster jukes supply the added difficulty. The shorter clock gives a player who mirrors the
+coached rusher time to win the rep before a supporting bot lineman commonly loses his block.
+Testing separate lanes for the supporting pairs still left level 3 difficult to win.
+
 The rusher lined up on you is scripted by the drill (`src/sim/blocking_coach.gd` `BlockingCoach.steer`, over the bot AI's input):
 - **At contact** (within `RUSH_READ_RANGE`, 2 yd) he commits to this rep's move from his level's list
   (`RUSH_MOVES`): level 1 **bull** (his natural rush); level 2 adds **rip left / rip right** (a hard cut to one side
@@ -51,6 +56,31 @@ The rusher lined up on you is scripted by the drill (`src/sim/blocking_coach.gd`
 - Scripted numbers per level are in [line-play.md](line-play.md) "Playtest numbers"; levels 2-3 are too hard for a
   Grab blocker today (#534).
 
+### 1v1 Catching (#23)
+Gridiron's C17 mode: you and a bot rival race to 15 catches (`CatchDuel.WIN`) off a bot QB's contested throws.
+- **Field:** the 3v3 field (30 × 60 yd). You start 3 yd left of the middle on the own 20, the rival 3 yd right
+  (in the opponent's uniform), the QB 6 yd behind you both.
+- **A rep** starts live with the ball in the QB's hands. 1.0 s in (`THROW_AT`) he throws a 38° arc (`THROW_ANGLE`,
+  1.5-1.8 s of hang) to the next of 8 spots (`SPOTS`), measured from the midpoint of the two catchers, so a throw
+  follows wherever you both drifted. Two spots go down the middle; the other six are mirrored pairs, so neither side
+  gets the short end over a race.
+- **The rival** mirrors you across the middle before the throw, then runs to where the ball comes down 0.3 s
+  (`RIVAL_REACT`) after the release. Like any bot defender he jumps for a ball that would clear a standing catch.
+- **Catches:** the nearest hands in reach take the ball, either player, with no breakups between you (the open-catch
+  rule Chaosball uses, `ball_flight.gd` `_try_catch_chaos`, switched on with the `anyone_throws` rule). A jump (Space) catches it
+  higher, so you can take a ball before it reaches him; a dive can't catch. A catch whistles the rep dead; the next
+  starts `REP_PAUSE` (1.2 s) later. A ball nobody reaches scores nothing.
+- **HUD:** the scorebug reads `YOU 9 – 7 BOT  FIRST TO 15  0:52.3` (the race clock), the status line counts down the
+  throw (`THROW IN 0.6`) and then `BEAT HIM TO IT · SPACE JUMPS`; each catch banners `YOU CAUGHT IT` or `BOT CAUGHT IT`
+  with the score.
+- **Result screen:** at 15 a card in the middle of the screen names the winner (`YOU WIN` / `BOT WINS`) over the final
+  score and race time, with REMATCH (focused: Enter, Space or pad A) and TRAINING GROUND. Backspace also leaves.
+- **Tuning (2026-12-04, headless bot-vs-bot sim):** a catcher who reacts 0.15 s after the throw and jumps wins about
+  15-14; at the bot's own 0.3 s he loses 11-15. Steeper arcs (45°) let both catchers arrive early, so the one who
+  reached the ball second, from the QB's side, took nearly every contested ball; flatter ones (32°) left a deep spot
+  out of reach every cycle.
+- Offline only: two humans (local or in a private lobby) is #698.
+
 ### Classic drills
 | Drill | Setup | Success |
 |---|---|---|
@@ -68,6 +98,9 @@ Reps pause `REP_PAUSE` (1.2 s) after the result, then reset at the drill line (`
   streaks, the 15-catch race time, the 40-yard dash and practice-field points.
 - **Overlay:** the coaching card shows the objective, your current route and your bests (blocking: your read and mirror record). The status line shows the snap
   countdown, the pocket clock (blocking: plus the last read's coaching line) and the live dash timer. Banners call out clean pocket, sacks, level-ups, target hits and new bests.
+- **No match scoreboard (#147):** the jumbotron shows the drill title (`TRAINING GROUND`, `BLOCKING`, `PRACTICE FIELD`…)
+  and the scorebug drops the team score cells and game clock, so its row is the drill's own line (`FREE ROAM`, streak, race).
+  Holding Tab shows the same two lines (title over the drill line), with no team names, score, possession or logos (#630).
 
 ### Queue waiting lobby
 `--queue=...` (Quick match / Ranked / party / Chaosball) spawns you on the training ground instead of a frozen
@@ -84,14 +117,16 @@ pairs you, `main._end_warmup()` rebuilds the queued match's world and the normal
 ## Code and tests
 - `src/sim/drills.gd` — all drill rules (pure), station geometry, levels, bests persistence, HUD/card text.
 - `src/sim/blocking_coach.gd` — the blocking station's scripted rusher, read and mirror counts, coaching text (#523).
+- `src/sim/catch_duel.gd` — 1v1 Catching (#23): a Drills subclass with the duel's setup, throws, rival steering, score and win.
+  `src/game/components/duel_result.gd` — its result screen.
 - `src/game/art/training_art.gd` — portal, target, lane and pocket visuals (view only).
 - `src/game/main.gd` — `start_practice`, portal switching, Backspace, `override_inputs` hook (benched bots stand still,
   the blocking QB doesn't scramble), queue warm-up (`_end_warmup`).
 - `src/game/overlay.gd` — training title, card, status, hints and banners. `src/ui/main_menu.gd` — Training screen.
-- Tests: `tests/test_training.gd` (incl. the #523 rush moves, reads, mirrors, pancake and shed) and `tests/test_drills.gd` (unit); `tests/game_flow.gd` steps 4700–5300 (classic drills)
-  and 8600–9200 (training ground, real keys); `scripts/mm_test.sh` asserts both queued clients warm up and leave the training ground when matched.
+- Tests: `tests/test_catch_duel.gd` (1v1 Catching: setup, mirrored spots, scoring for both, first to 15, the open-catch contest, a full race),
+  `tests/flow/segments/catch_duel.gd` (menu → 1v1 Catching, a catch through the real keys, the result screen and an Enter rematch),
+  `tests/visual/catch_duel_test.gd` (`catch-duel`, `catch-duel-result`); `tests/test_training.gd` (incl. the #523 rush moves, reads, mirrors, pancake and shed) and `tests/test_drills.gd` (unit); `tests/game_flow.gd` steps 4700–5300 (classic drills)
+  and 8600–9200 (training ground, real keys); `tests/visual/training_scoreboard_test.gd` (jumbotron and scorebug in drills, widest line per drill fits the bug, #147/#631); `scripts/mm_test.sh` asserts both queued clients warm up and leave the training ground when matched.
 
 ## Open issues
-- #534 blocking station levels 2-3 near-unwinnable for a Grab blocker
-- #23 C17 1v1 Catching mode
 - #24 C18 Guided tutorial

@@ -9,7 +9,7 @@ const PlayerNode := preload("res://src/game/player.gd")
 const FieldMarkers := preload("res://src/game/components/field_markers.gd")
 const Ball := preload("res://src/sim/ball.gd")
 const T := preload("res://src/sim/tuning.gd")
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 
 func _rec() -> Array:
 	var w := World.new()
@@ -215,6 +215,47 @@ func test_v4_file_loads_without_a_ball_holder() -> void:
 	assert_eq(r.sample()["phase"], World.Phase.DEAD)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
+func test_kickoff_tee_round_trips_and_follows_the_replay() -> void:
+	var s := _rec()
+	var w: World = s[0]
+	var r: Replay = s[2]
+	w.setup_kickoff(20.0)
+	var spot := w.kicker().position
+	for i in 2: r.capture(w)
+	assert_true(w.snap(), "the kickoff launches")
+	for i in 2: r.capture(w)
+	w.setup_formation(40.0)
+	for i in 2: r.capture(w)
+
+	var path := "user://test_replay_tee.replay"
+	assert_true(r.save(path), "save the kickoff before, during, and after the kick")
+	var replay := Replay.new()
+	assert_true(replay.load_file(path), "load the saved kickoff")
+	assert_true(replay.clip_play(0), "open the kickoff as an instant clip")
+	var flight := replay.ball_state()
+	assert_eq(flight["state"], Ball.State.IN_FLIGHT, "the instant clip starts during flight")
+	assert_eq(flight.get("kickoff_spot", Vector2.INF), spot, "the empty tee stays at the kick's origin")
+	assert_true(not flight.get("on_tee", false), "the ball has left the tee")
+	replay.time = 2.0
+	assert_eq(replay.ball_state().get("kickoff_spot", Vector2.INF), Vector2.INF, "scrimmage has no tee")
+	replay.time = 0.0
+	assert_true(replay.ball_state().get("on_tee", false), "seeking back returns the ball to the tee")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+func test_older_replay_kickoff_has_no_tee_metadata() -> void:
+	var path := "user://test_replay_v7_tee.replay"
+	var f := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
+	var bits := (Ball.State.HELD + 1) << Replay.BALL_STATE_SHIFT | 1 << Replay.HOLDER_SHIFT
+	f.store_var({"version": 7, "plays": [{"start": 1, "kick": "kickoff"}],
+		"frames": [PackedFloat32Array([bits, 1, 2, 3, 5, 6, 0])]})
+	f.close()
+	var r := Replay.new()
+	assert_true(r.load_file(path), "v7 still loads")
+	assert_eq(r.ball_state()["holder_id"], 0, "the old hold still plays back")
+	assert_true(not r.ball_state().get("on_tee", false), "an old recording has no tee bit")
+	assert_eq(r.ball_state().get("kickoff_spot", Vector2.INF), Vector2.INF, "and no recorded tee spot")
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
 ## #558: a throw is recorded with its thrower and direction, on the first frame without the ball
 ## in his hands. It follows the playback time and survives saving. Older files have none.
 func test_throws_are_recorded_and_follow_the_replay_clock() -> void:
@@ -271,7 +312,7 @@ func test_capture_records_the_jump() -> void:
 		w.step({}, DT)
 		r.capture(w)
 	var flags := _flags(r, wr.id)
-	assert_near(Replay.jump_left_of(flags), wr.jump_t, 0.5 / 60.0 + 0.001, "time left at the peak")
+	assert_near(Replay.jump_left_of(flags), wr.jump_t, 0.5 / Tick.HZ + 0.001, "time left at the peak")
 	assert_eq(flags & ((1 << Replay.F_JUMP_SHIFT) - 1), 0, "the jump bits leave the others alone")
 	assert_eq(Replay.jump_left_of(_flags(r, w.find_role(1, 5).id)), 0.0, "a standing athlete records no jump")
 	var at: int = r.frames.size() - 3
@@ -302,7 +343,7 @@ func test_capture_records_the_jump() -> void:
 	r.time = down + 1.0
 	r.speed = 0.25
 	assert_near(r.sample()["landed"][wr.id].y, 6.0 + wr.speed(), 0.5, "the recorded speed, whatever the playback speed")
-	assert_true(roundi(T.JUMP_TIME * 60.0) <= Replay.F_JUMP_MAX, "a whole jump fits its bits")
+	assert_true(roundi(T.JUMP_TIME * Tick.HZ) <= Replay.F_JUMP_MAX, "a whole jump fits its bits")
 	var all := Replay.stumble_bits(3, 1.0) | Replay.F_JUMP_MAX << Replay.F_JUMP_SHIFT | 15 << 13 | 31
 	assert_eq(int(PackedFloat32Array([float(all)])[0]), all, "every flag bit survives the frame's float32")
 
@@ -315,7 +356,7 @@ func test_sample_reads_speed_and_time_down_from_the_frames() -> void:
 	var a = w.athletes[2]
 	var b = w.athletes[3]
 	for t in 60:
-		a.position = Vector2(10.0, 20.0 + 9.0 * t / 60.0)
+		a.position = Vector2(10.0, 20.0 + 9.0 * t / Tick.HZ)
 		if t >= 58:
 			b.position += Vector2(20.0, 0.0)   # moved to a new spot
 		a.dive_t = 0.1 if t >= 20 and t < 30 else 0.0
@@ -593,7 +634,22 @@ func test_kick_play_yards_and_no_sack() -> void:
 	w.event.emit("kick", {"by": 1, "kind": "punt"})
 	w.event.emit("kick_blocked", {"by": 9, "team": 1 - w.offense_team, "at": Vector2(20, w.los_y)})
 	w.event.emit("tackle", {"carrier": 1, "team": w.offense_team, "spot": Vector2(20, w.los_y - 7.0)})
-	assert_eq(r.plays[-1]["tags"], [], "the punter falls on his blocked punt: no SACK")
+	assert_eq(r.plays[-1]["tags"], ["BLOCKED PUNT"], "the punter falls on his blocked punt: no SACK")
+
+## #578: picking up a blocked kick isn't a fumble, but a real fumble after it still is.
+func test_fumble_after_a_blocked_kick_is_lost() -> void:
+	var s := _rec()
+	var w: World = s[0]
+	var r: Replay = s[2]
+	var dfn := 1 - w.offense_team
+	w.event.emit("snap", {"qb": 1}); _play(w, r, 10)
+	w.event.emit("kick", {"by": 1, "kind": "fg"})
+	w.event.emit("kick_blocked", {"by": 9, "team": dfn, "at": Vector2(20, 60)})
+	w.event.emit("recovery", {"by": 9, "team": dfn, "turnover": true, "at": Vector2(20, 58)})
+	w.event.emit("fumble", {"carrier": 9, "by": 1})
+	w.event.emit("recovery", {"by": 1, "team": w.offense_team, "turnover": true})
+	w.event.emit("tackle", {"carrier": 1, "team": w.offense_team, "spot": Vector2(20, 50)})
+	assert_eq(r.plays[0]["summary"], "BLOCKED KICK + FUMBLE LOST: change of possession")
 
 func test_highlight_clip_slowmo_and_reel() -> void:
 	var r := _synthetic()

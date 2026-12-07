@@ -9,7 +9,7 @@ GODOT="${GODOT:-godot}"
 MMPORT="${MMPORT:-$((24900 + RANDOM % 200))}"
 . scripts/wait_lib.sh
 LOGS=".mmc-server.log .mmc-a.log .mmc-b.log"
-fail() { kill ${A:-} ${B:-} $MM 2>/dev/null; wait ${A:-} ${B:-} $MM 2>/dev/null; echo "MM COOP TEST FAIL: $1"; show_logs $LOGS; exit 1; }
+fail() { kill_tree ${A:-} ${B:-} $MM; wait ${A:-} ${B:-} $MM 2>/dev/null; echo "MM COOP TEST FAIL: $1"; show_logs $LOGS; exit 1; }
 rm -f $LOGS
 "$GODOT" --headless --path . --import >/dev/null 2>&1 || true
 timeout $((60 + WAIT_SECS)) "$GODOT" --headless --path . -- --matchmaker --port="$MMPORT" > .mmc-server.log 2>&1 &
@@ -27,11 +27,13 @@ client Ben 2000 .mmc-b.log; B=$!
 started() { log_has "NET match started" .mmc-a.log .mmc-b.log && log_has "NET assigned athlete" .mmc-a.log .mmc-b.log; }
 ok=0
 wait_for "$WAIT_SECS" "$MM $A $B" started && ok=1
-kill $A $B $MM 2>/dev/null; wait $A $B $MM 2>/dev/null
+kill_tree $A $B $MM; wait $A $B $MM 2>/dev/null
 grep -hE "^MM |^QUEUE|NET match started|NET seats|NET assigned" .mmc-server.log .mmc-a.log .mmc-b.log
-if grep -hE "SCRIPT ERROR|Parse Error" $LOGS | grep -q .; then
-  grep -hE "SCRIPT ERROR|Parse Error|at: " $LOGS | head; echo "MM COOP TEST FAIL (script errors)"; exit 1
-fi
+# Every process ends by kill_tree (no engine teardown), so any engine ERROR: is real (#659).
+source scripts/engine_errors.sh   # the one ERROR: matcher (#280), script errors included
+for log in $LOGS; do
+  engine_errors "$log" && { echo "MM COOP TEST FAIL: engine errors in $log"; exit 1; }
+done
 [ $ok -eq 1 ] || fail "no coop match started with a seated joiner after ${WAITED}s"
 grep -qE "^MM formed coop 3v3: \[[0-9]+, [0-9]+\]" .mmc-server.log || fail "the matchmaker didn't form one coop 3v3 with both players"
 grep -qE "NET match started: 3v3.*(Ann ✓, Ben ✓|Ben ✓, Ann ✓)" .mmc-a.log .mmc-b.log || fail "the started match isn't the queued 3v3 with both players"
