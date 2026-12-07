@@ -120,6 +120,7 @@ func start(run: Vector3, impulse: Vector3, point: Vector3, fumble := false) -> v
 	_point = point
 	_pending = true
 	view.pose.secure = 1.0
+	view.pose.secure_turf = true
 	if view.anim:
 		view.anim.speed_scale = 0.0   # hit-stop: hold the contact frame
 
@@ -135,6 +136,7 @@ func stop() -> void:
 		_hold.queue_free()
 		_hold = null
 	view.pose.secure = 0.0
+	view.pose.secure_turf = false
 	if view.anim:
 		view.anim.speed_scale = 1.0
 
