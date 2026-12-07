@@ -9,18 +9,18 @@ extends RefCounted
 ##               on you drills Line Play 2.0 reads and mirrors (blocking_coach.gd, #523).
 ##   catching  - jugs-style: a bot QB throws your route; race to 15 catches.
 ##   field     - practice field: throwing targets + a timed 40-yard dash lane.
-## Classic drills: passing, tackling, scrimmage.
+## Classic drills: passing, tackling, scrimmage. 1v1 Catching ("duel") lives in catch_duel.gd.
 
 const Athlete := preload("res://src/sim/athlete.gd")
 const Routes := preload("res://src/sim/routes.gd")
 const T := preload("res://src/sim/tuning.gd")
 const BlockingCoach := preload("res://src/sim/blocking_coach.gd")
 const R := Athlete.Role
-const KINDS := ["passing", "catching", "tackling", "blocking", "field", "hub", "scrimmage", "plays"]
+const KINDS := ["passing", "catching", "tackling", "blocking", "field", "hub", "scrimmage", "plays", "duel"]
 ## The three stations reachable from the training ground (portal order, left to right).
 const STATIONS := ["blocking", "field", "catching"]
 const TITLES := {"hub": "TRAINING GROUND", "blocking": "BLOCKING", "catching": "CATCHING",
-	"field": "PRACTICE FIELD", "passing": "PASSING", "tackling": "TACKLING", "scrimmage": "SCRIMMAGE", "plays": "PLAY PRACTICE"}
+	"field": "PRACTICE FIELD", "passing": "PASSING", "tackling": "TACKLING", "scrimmage": "SCRIMMAGE", "plays": "PLAY PRACTICE", "duel": "1V1 CATCHING"}
 const REP_PAUSE := 1.2
 const TACKLE_TIMEOUT := 6.0
 const LOS := 30.0
@@ -92,7 +92,7 @@ static func valid(k: String) -> bool:
 	return KINDS.has(k)
 
 static func is_training(k: String) -> bool:
-	return k == "hub" or STATIONS.has(k)
+	return k == "hub" or k == "duel" or STATIONS.has(k)
 
 ## Portal centres (hub), in STATIONS order.
 static func portal_positions(field) -> Array:
@@ -488,7 +488,7 @@ func status(world) -> String:
 	match kind:
 		"blocking", "catching":
 			if world.phase == world.Phase.PRESNAP:
-				return "SNAP IN %.1f  ·  SPACE TO SNAP NOW" % maxf(0.0, SNAP_DELAY - _presnap)
+				return "SNAP IN %.1f  ·  {snap} TO SNAP NOW" % maxf(0.0, SNAP_DELAY - _presnap)   # {snap}: the HUD names the bound key (Controls.fill, #215)
 			if kind == "blocking" and world.phase == world.Phase.LIVE and not rep_over:
 				return "POCKET  %.1f%s" % [maxf(0.0, POCKET_TIME[level - 1] - world.play_time), ("  ·  " + coach.tip) if coach.tip != "" else ""]
 			return last_result
@@ -496,16 +496,4 @@ func status(world) -> String:
 			if dash_t >= 0.0:
 				return "40 YD  %.2f" % dash_t
 			return last_result
-	return ""
-
-func hints() -> String:
-	match kind:
-		"hub":
-			return "WASD MOVE · SHIFT SPRINT · HOLD J / LMB TO THROW"
-		"blocking":
-			return "WASD MOVE · RMB GRAB · C LOW · SPACE SNAP / JUMP · BACKSPACE TRAINING GROUND"
-		"catching":
-			return "WASD RUN YOUR ROUTE · SHIFT SPRINT · SPACE SNAP · BACKSPACE TRAINING GROUND"
-		"field":
-			return "HOLD J / LMB AIM + CHARGE · CTRL LOB · SHIFT SPRINT · BACKSPACE TRAINING GROUND"
 	return ""

@@ -12,7 +12,7 @@ Progress is stored in JSON files on each player's own machine. Ratings use a ran
 | Place | What |
 |---|---|
 | Final whistle (text HUD) | match summary lines, `YOUR RANKS: QB #1, …`, `RATING 1024 Silver (1-0) (+24)`, `XP +182 (Level 1 - LEVEL UP!)`, `ACHIEVEMENTS: …` |
-| Menu after a match ("overview") | result, players of the game, team box score, your line, XP/rating/ranks, Watch replay |
+| Menu after a match ("overview") | result, score with both team logos (#235), players of the game, team box score, your line, XP/rating/ranks, Watch replay |
 | Top bar profile chip + home level ring | `LV n · <rating label>`, XP progress to next level |
 | Locker room tab | level, XP, equip cosmetics and jersey number |
 | Leaderboard tab | your ranked label, per-position career table (top 20 shown, 100 kept) |
@@ -21,10 +21,12 @@ Progress is stored in JSON files on each player's own machine. Ratings use a ran
 ### Stats (`src/sim/stats.gd`)
 - Career lines are keyed `name|POSITION`. When a player fills multiple positions, each position gets its own career line. Bots are recorded as `Bot` and excluded from leaderboards and XP.
 - Fields: passing att/comp/yds/TD/INT thrown, receptions/yds/TD, carries/rush yds/TD, tackles, sacks, INTs, PBUs, forced and recovered fumbles, INT return yards, fumble return yards, points, block engagements, defensive TDs, best Chaosball TD value, kick/punt return TDs, and kicking (#67): field goals made/attempted and long, PATs made/attempted (XP), punts and gross punt yards, kick returns and yards, punt returns and yards.
-- A sack is a QB tackled behind the LOS before he throws. Kickoff and punt return touchdowns go in the return TD field (`ret_td`) and appear as **RET TD** on Players of the Game cards. Scrimmage takeaway touchdowns go in `def_td`.
+- A sack is a QB tackled behind the LOS before he throws, on a play without a kick (#664). Kickoff and punt return touchdowns go in the return TD field (`ret_td`) and appear as **RET TD** on Players of the Game cards. Scrimmage takeaway touchdowns go in `def_td`.
 - Scrimmage yards are measured from the snap LOS. Takeaway return yards (#100) run from the takeaway spot (the interception's catch point, or where the recovering player stood) to the dead-ball spot, measured toward the returner's scoring end zone, so a returner driven back gets negative yards. A return touchdown is credited to the goal line, not to where he stopped in the end zone. A return ends at a fumble or a throw (Chaosball swings), and a re-recovery by the other team starts its own return. Own-team recoveries aren't takeaways and get no return yards. Kick and punt returns (#67) use the same return rules from the spot the returner fields the ball (`kr`/`kr_yds` on kickoffs, `pr`/`pr_yds` on punts); a ball fielded in the end zone is a touchback, not a return.
 - A receiver's fumble records passing and receiving yards from the snap line to the fumble spot (#355). The thrower and catcher keep those yards through either team's recovery, and a later whistle cannot add them again.
 - Kicking (#67): every field-goal kick counts an attempt when it leaves the foot, so a blocked kick is a miss. A make adds `fg_made` and, if longer, sets `fg_long` (kick spot to the posts, rounded, the NFL convention). A kick on a 1-point try is a PAT (`xp_made`/`xp_att`), not a field goal; Stats tells them apart from the Match it is attached with. Punt yards are gross: LOS to where the punt is fielded, rolls dead or goes out, to the goal line on a touchback, and 0 for a blocked punt. The kicker is whoever kicked, usually the QB (`world.kicker()`), so kicking stats live on that position line.
+- Picking up a blocked kick and recovering an onside kick aren't fumble recoveries (#603): neither adds `fr` or `fr_ret_yds`, and neither has a stat of its own. The sim marks them on the `recovery` event (`blocked_kick` on the first pickup after a block, `onside`). A real fumble later in the same play is a fumble recovery as usual. A blocked kick returned for a touchdown still counts its points and TD (`ret_td` on a punt, `def_td` on a field goal). Open: the player who blocks the kick gets no stat (#629).
+- The kicking team with the ball after its own kick isn't rushing (#628): an onside recoverer, a punter or kicker on his own blocked kick, or a coverage man who falls on the returner's fumble gets no `car` or `rush_yds` (no `sack` either, #664), and a touchdown on that play is a `ret_td` with its points. The returner's fumble still counts as a fumble recovery (`fr`, `fr_ret_yds`).
 - `fg_long` and `max_td_pts` are best-of fields (`Stats.MAX_FIELDS`): match lines, achievement contexts and career leaderboard lines keep the max instead of summing (#171).
 - Return yards show in the post-game stat lines: the FINAL screen and the overview's "Your game" (`34yd int ret`, `12yd fum ret`) and the players-of-the-game cards (`34 INT RET YDS`, `12 FUM RET YDS`). A zero-yard return shows nothing.
 - "Your game" lists only your own lines (#200). They're keyed by your player id, not your display name, so two players both named Ann never see each other's lines, and two Anns at one position each keep a separate line. The FINAL screen's summary and the career table stay keyed by name.
@@ -60,7 +62,7 @@ Progress is stored in JSON files on each player's own machine. Ratings use a ran
 |---|---|
 | Trim | Chalk 0, Ink 0, Ember 1, Tide 2, Volt 4, Aurora 8 |
 | Helmet | Plain 0, Gold Stripe 2, Crimson Stripe 3, Chrome 6 |
-| Celebration (plays on your TD; Moon Hop bounces three times with a fist pump and lands as it ends, #455, #468; a scorer who is down gets up before celebrating, #426) | None 0, Spin 1, Moon Hop 3, Flip 5 |
+| Celebration (plays on your TD; Moon Hop bounces three times with a fist pump and lands as it ends, #455, #468; Flip tucks in the air and blends to standing on landing, #471; a scorer who is down gets up before celebrating, #426) | None 0, Spin 1, Moon Hop 3, Flip 5 |
 | Number | 0–99 |
 | Badge | season rewards from ranked |
 - Locked items are listed as `Name (level N)`, disabled. The host sanitizes each look and echoes it to everyone. Looks never enter the sim.
@@ -104,6 +106,8 @@ User data dir `crater-bowl` (see [out-of-game.md](out-of-game.md)). Tests pass t
 - **Kick return touchdowns have their own category (#172).** A return TD counts once in the team's touchdown total and carries the same player-card weight as a defensive TD. It can earn **SPECIAL TEAMS STANDOUT** and qualifies for First Touchdown.
 - **Return yards are their own fields** (`int_ret_yds`, `fr_ret_yds`), not added to rush yards. Folding them into rushing would inflate RB/QB rushing lines and the scrimmage-yard totals that players-of-the-game and the box score compare. Players of the game weight them like scrimmage yards (0.1 per yard) under DEFENSIVE STANDOUT. The leaderboard score and team box score leave them out for now, so career tables from before #100 stay comparable.
 - **Kicking in players of the game (#67):** a made field goal weighs 3.0 (its points, on the same scale as a TD at ~6), kick and punt return yards 0.04 per yard (fantasy return-yard scoring, a fraction of scrimmage yards because a kickoff return of 20+ yards is routine), under the SPECIAL TEAMS STANDOUT category (shared with return TDs, #172). Punts and PATs carry no weight: a punter or a PAT shouldn't outrank a scorer. Rejected: folding kicking into the QB's passing category (the card would call a kicker a TOP PASSER). Kicking stays out of the leaderboard score, XP and the team grid (#115 owns that grid).
+- **Blocked-kick and onside pickups have no stat (#603).** Nobody fumbled, so counting them as FR inflated FR, FUM RET YDS, Players of the Game (FR weighs 2.0) and the leaderboard (25 per FR). The NFL doesn't count them as fumble recoveries either. Rejected for now: new fields (blocked-kick return yards, onside recoveries). Both plays are rare, and a new field needs a weight in Players of the Game, the leaderboard and the stat lines. Counting a blocked-punt return as a punt return (the replay calls it one, #578) was rejected too, because it would skew punt-return averages.
+- **The kicking team's run after its own kick isn't a rush (#628).** An onside recovery got `1 car` and the kick's travel as rush yards (an onside kick from the 35 recovered at the 50 read `1 car 15yd`), which fed Players of the Game, the leaderboard and the box score. The NFL does count a punter falling on his own blocked punt as a rush, but the replay calls that play a punt (`punt for a loss of N`, #578), so the stats follow the replay: every kicking-team carry after a kick is part of the kick. Its touchdown goes in `ret_td`, the special-teams TD, so the box score and First Touchdown still count it; `rush_td` without a carry would be missing from the stat line, and `def_td` would earn Pick Six. Rejected: an own-kick recovery stat (rare, and it needs a weight everywhere, as #603 found).
 - Not done: cross-machine ratings and leaderboards. Each machine's tables only contain matches it hosted or played offline.
 
 ## Code and tests
@@ -114,10 +118,8 @@ User data dir `crater-bowl` (see [out-of-game.md](out-of-game.md)). Tests pass t
 - Tests: `tests/test_stats.gd`, `tests/test_leaderboard.gd`, `tests/test_ranked.gd`, `tests/test_cosmetics.gd`, `tests/test_achievements.gd`, `tests/test_potg.gd`, `tests/game_flow.gd` (final records files, HUD rank/rating/XP lines), `tests/net_client.gd` (looks, same-name awards and "Your game"), `tests/visual/same_name_overview_test.gd` (#200), `scripts/mm_test.sh` `MODE=competitive`.
 
 ## Open issues
-- #8 C06 Spotting: forward progress, return yards, fumble variety
 - #28 C22 Trustworthy progression
 - #29 C23 New-player protection
 - #30 C24 Match history and profile
 - #37 B05 Friend-group seasons + persistent stats
 - #41 C26 Archetypes (one passive each)
-- #172 Kick and punt return touchdowns are credited as defensive TDs

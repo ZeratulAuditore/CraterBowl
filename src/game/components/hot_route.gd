@@ -1,6 +1,6 @@
 extends "res://src/game/component.gd"
-## #347: the QB's pre-snap hot route. H cycles which eligible receiver the QB points at
-## (left WR, right WR, RB, none; kept on this client only), and F sends the host a `hot`
+## #347: the QB's pre-snap hot route. H (Y on a pad, #662) cycles which eligible receiver the QB points at
+## (left WR, right WR, RB, none; kept on this client only, for one pre-snap), and F sends the host a `hot`
 ## action moving that receiver to their next route. A pill at the top of the screen tells
 ## the QB the target and route, and tells the hot-routed receiver the QB's call. Route art
 ## draws the hot route in its own color (route_art.gd). Rules live in World.hot_route.
@@ -9,6 +9,7 @@ const World := preload("res://src/sim/world.gd")
 const Routes := preload("res://src/sim/routes.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const Mats := preload("res://src/game/art/materials.gd")
+const Controls := preload("res://src/ui/controls.gd")
 
 const HOT_COLOR := Color(1.0, 0.22, 0.22)
 const TOP := 14.0
@@ -47,6 +48,9 @@ func _ready() -> void:
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.add_child(label)
 
+func on_configure() -> void:
+	target_id = -1   # a new match: the old world's receiver ids mean nothing here (#743)
+
 ## The local QB can hot-route right now.
 func active() -> bool:
 	var w: World = ctx.world
@@ -79,15 +83,17 @@ func slot_name(id: int) -> String:
 
 func pill_text() -> String:
 	var w: World = ctx.world
+	if w != null and w.phase != World.Phase.PRESNAP:
+		target_id = -1   # each down starts with nobody picked (#348: Z sends the pick in motion)
 	if w == null or w.phase != World.Phase.PRESNAP or ctx.in_lobby() or ctx.replay_active:
 		return ""
 	if not w.route_of.has(target_id):
 		target_id = -1   # new play or a run call: drop a stale selection
 	if active():
 		if target_id < 0:
-			return "HOT ROUTE: H picks a receiver"
+			return "HOT ROUTE: %s picks a receiver" % Controls.hint("pitch")
 		var tag := "HOT " if target_id == w.hot_route_id else ""
-		return "%s%s: %s   ·   F route  ·  H next" % [tag, slot_name(target_id), w.route_of[target_id]]
+		return "%s%s: %s   ·   %s route  ·  %s next" % [tag, slot_name(target_id), w.route_of[target_id], Controls.hint("tackle"), Controls.hint("pitch")]
 	var me = w.get_athlete(ctx.my_id)
 	if me != null and me.team == w.offense_team and w.route_of.has(w.hot_route_id):
 		if w.hot_route_id == ctx.my_id:
