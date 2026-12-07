@@ -33,7 +33,7 @@ var _thrown_at := -1.0           # play_time of the throw, -1 before it
 func build(world, _k: String) -> int:
 	kind = "duel"
 	MatchConfig.apply_field(world.field, 3)   # the scaled field
-	# ponytail: the open-catch rule (World._try_catch_chaos: nearest hands in reach, either team,
+	# ponytail: the open-catch rule (ball_flight.gd _try_catch_chaos: nearest hands in reach, either team,
 	# no offense/defense contest) is behind this flag. It also lets a catcher throw, but a catch
 	# whistles the rep dead on the next tick. A rules key of its own when this mode goes online (#698).
 	world.rules["anyone_throws"] = true

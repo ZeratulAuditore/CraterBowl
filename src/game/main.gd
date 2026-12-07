@@ -262,6 +262,7 @@ func _ready() -> void:
 		var why := open_replay(str(args["replay"]))
 		if why != "": _launch_failed.call_deferred(why)   # #501: not a live match instead
 	route_art = add_component(RouteArt.new())
+	add_component(preload("res://src/game/components/field_markers.gd").new())
 	line_hud = add_component(LineHud.new())
 	hot_route = add_component(HotRoute.new())
 	playbooks = add_component(PlaybookCaller.new())
@@ -270,6 +271,7 @@ func _ready() -> void:
 	add_component(StickAim.new())
 	add_component(DuelResult.new())   # 1v1 Catching's result screen (#23)
 	rematch = add_component(Rematch.new())
+	add_component(preload("res://src/game/components/body_spacing.gd").new())   # drawn bodies a body apart (#458)
 	for v in views:
 		v.sync()
 	camera = Camera3D.new()
@@ -1366,7 +1368,6 @@ func taunt(id: String) -> bool:
 		return false
 	return do_action({"a": "emote", "e": id})
 
-
 func _on_world_event(n: String, d: Dictionary) -> void:
 	if pres:
 		pres.on_event(n, d)
@@ -1409,6 +1410,8 @@ func _on_world_event(n: String, d: Dictionary) -> void:
 			_queue_postgame()
 	if n == "snap":
 		last_whistle = ""
+		if not is_client():
+			replay.context = "%s, %s" % [series.clock.label(), series.downs.label()]
 	if n in ["interception", "fumble", "recovery"]:
 		banner = {"interception": "INTERCEPTION!", "fumble": "FUMBLE!", "recovery": "RECOVERED!"}[n]
 		banner_t = 2.0
@@ -1627,11 +1630,11 @@ func _unhandled_key_input(e: InputEvent) -> void:
 			do_action({"a": "kick_call", "k": World.KICK_CALLS[ki]})
 		KEY_E:
 			do_action({"a": "spin", "s": 1})
-		KEY_G:
-			do_action({"a": "handoff"})
+		KEY_G: do_action({"a": "handoff"})
 		KEY_H:   # pre-snap QB on a pass play: pick the hot-route receiver (#347); live: pitch (#556)
 			if not hot_route.cycle_target():
 				do_action({"a": "pitch"})
+		KEY_Z: do_action({"a": "motion", "t": hot_route.target_id})   # #348: the QB's motion (the man H picked, else the left WR)
 		KEY_X:
 			open_taunt_wheel()   # C is Low (#517), read as a held key in _physics_process
 		KEY_T:
@@ -1734,8 +1737,6 @@ func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 				rematch.vote_from(pa[0])
 			else:
 				Protocol.apply_action(series, pa[1], act)
-	if world.phase == World.Phase.PRESNAP:
-		replay.context = "%s, %s" % [series.clock.label(), series.downs.label()]
 	var snap_delay := T.AI_SNAP_DELAY
 	if drill == null and not world.is_chaos() and not humans.is_empty():
 		snap_delay = T.HUDDLE_SECONDS
@@ -1743,6 +1744,7 @@ func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 	ai.snaps_on_clock = drill == null
 	if drill == null and AI.offense_is_bot(world, humans):
 		series.huddle(AI.huddle_seconds(world, snap_delay))
+	if drill == null: AI.Moves.timeout(series, humans)   # #208: a trailing bot team stops a running clock late
 	ai.presnap_tick(world, humans, delta, series.downs.down, series.downs.distance(), snap_delay)
 	var inputs := ai.think(world, humans)
 	if drill != null:
@@ -1922,6 +1924,8 @@ func _render_replay() -> void:
 	var smp := replay.sample()
 	if smp.is_empty():
 		return
+	pres.replay_sides.update(replay)
+	smp["offense"] = pres.replay_sides.offense
 	var pos: Array = smp["pos"]
 	var flags: Array = smp["flags"]
 	for i in mini(pos.size(), views.size()):
@@ -1936,9 +1940,6 @@ func _render() -> void:
 		v.sync()
 	var b = world.ball.position
 	_place_ball(Vector3(b.x, b.z, -b.y))
-	los_marker.position = Vector3(field.width / 2.0, 0.03, -series.downs.los)
-	fd_marker.position = Vector3(field.width / 2.0, 0.03, -series.downs.first_down_y)
-	fd_marker.visible = not series.downs.is_goal_to_go()
 	for c in components:
 		c.on_render()
 

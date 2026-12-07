@@ -60,7 +60,10 @@ player stands on stage while their stat card is up, and the hint is a backed pil
   the turf. Holding with `speed_scale` 0 also froze the cross-fade, so he stayed in the launch pose
   1.5 m up. The lift is on at once (easing it in left the hands under the turf) and, through the
   cross-fade from the launch (which pitches the arms down), rises further so the clip's lowest
-  hand or head stays `PRONE_TURF` 0.05 m up; it eases off for the get-up.
+  hand or head stays `PRONE_TURF` 0.05 m up. When the blended pose or get-up needs less clearance,
+  the body settles gradually (#587). The skeleton update checks clearance again against the final
+  pose so a hand moving down quickly clears the turf in the current frame. Live and replay use the
+  same lift.
 - **Get-up:** once he slides slower than `GETUP_MAX_SPEED` (2 yd/s), or with `GETUP_LATEST` 0.25 s left anyway, and no earlier than `GETUP_AT` 0.5 s of recovery left, `GETUP_CLIP` (`Crouch_Idle`), a push-up to
   hands and knees, then locomotion. Not `LayToIdle`: it starts face-up and flips a prone body.
 - A replay knows the dive and lying bits but no recovery timer, so it times the get-up from when
@@ -73,6 +76,7 @@ player stands on stage while their stat card is up, and the hint is a backed pil
   while prone, hands ahead of the head and not through the turf, and the chest never facing the sky
   (worst chest-front y 0.91 on the old slide chain, -0.22 now). Every grounded frame also keeps the hands and head out of the turf (-0.35 m mid cross-fade before the lift fix) and the push-up starts once he has nearly stopped (integration audit: it started at 6-7 m/s). `tests/game_flow.gd` frame
   12690 checks the launch clip on the carrier dive.
+  `tests/visual/dive_landing_test.gd` measures the landing frame by frame in live play and at 1× replay speed.
 - A carrier's own dive that ends the play goes down through the tackle fall (#362) from the launch
   pose, so he rises through `LayToIdle` like a forward-falling tackled carrier.
 
@@ -154,8 +158,9 @@ score line) (#235). The jumbotron is #135.
   smallest scale) swings its whole arm up about the shoulder just far enough, so the elbow keeps
   its bend and the body and feet don't move. Rejected: lifting the whole body as the prone dive
   hold does (`_prone_lift`), which would float the feet and pelvis mid get-up; two-bone IK, more
-  than a few centimetres of correction needs; shorter blends, which only shrink the dip. Not
-  covered: the ragdoll's lying pose before the get-up (#487).
+  than a few centimetres of correction needs; shorter blends, which only shrink the dip. The same
+  modifier runs after the physical bones while the tackled carrier hugs the ball (#487). The
+  correction turns the shoulder, and the ball follows the chest socket.
 - **A thrower faces the throw (#467).** The `throw` event carries the target; while the release plays (`_release_t`) `sync()` aims the body at it, turning at `TURN_K_THROW` (45, about 0.07 s) instead of `TURN_K`, so a QB rolling out throws upfield instead of facing the way he ran (144° off before). The throw clip blends in over 0.1 s (0.05 s jumped the hands). `tests/visual/throw_facing_test.gd` (capture `throw-facing`).
 - **Bodies turn, they don't snap; a standing body holds still (#423, #422).** The sim turns an athlete at once. Each tick `place()` moves the drawn facing `1 - exp(-TURN_K * DT)` (`TURN_K` 16) of the way to the sim's, so a 180° cut turns over about 0.2 s (an all-AI match had about 450 single-frame turns over 34°, 150 over 90°). A teleport (new play, replay seek) still snaps. Standing, `sync()` keeps aiming at the last wanted facing (`_want_yaw`): it used to read back the drawn rotation, which `interpolate()` had itself blended from the two targets, so a stopped player flipped between two facings every frame for as long as he stood (0.64 rad per frame in `facing_test`). `_process`'s own velocity turn now runs only for replays (no recorded facing, #209) and the jog back after a fall, where `interpolate()` doesn't set the facing. Tests: `tests/test_render_perf.gd` (a stop mid-turn settles and finishes the turn; a reversal turns at most 45° per tick and faces the new way within 20 ticks; a teleport snaps), `tests/visual/facing_test.gd` (captures `facing-mid-turn`, `facing-standing`; red on the old code with 180° in one frame and 0.64 rad per frame standing).
 - **Presentation never owns rules.** Views mirror sim state and are interpolated per render frame, so the sim stays deterministic and testable headless.
@@ -225,10 +230,11 @@ score line) (#235). The jumbotron is #135.
 - `src/game/art/stumble_pose.gd`: the stumble lean and catch-step after it (#389, #390; tests `tests/test_stumble_pose.gd`, `tests/visual/stumble_test.gd`)
 - `src/game/art/stumble_ragdoll.gd`: the loose upper body while stumbling, high quality (#390; `tests/visual/stumble_ragdoll_test.gd`: `stumble-ragdoll-peak`, `stumble-ragdoll-settled`)
 - `src/game/art/ragdoll_rig.gd`: physical bones and joints, shared by `tackle_fall.gd` and `stumble_ragdoll.gd`
-- `src/game/art/hand_floor.gd`: keeps the wrists out of the turf through the `LayToIdle` get-up (#457; `tests/visual/layto_idle_hands_test.gd` reads both wrists every get-up frame of a knockdown, a tackle and a fumble and wants them at least 0.02 m up; main had -0.086 m and -0.05 m. Captures `layto-idle-hands-knockdown`, `-dead`, `-fumble`)
+- `src/game/art/hand_floor.gd`: keeps the wrists out of the turf through the `LayToIdle` get-up (#457; `tests/visual/layto_idle_hands_test.gd` reads both wrists every get-up frame of a knockdown, a tackle and a fumble and wants them at least 0.02 m up; main had -0.086 m and -0.05 m. Captures `layto-idle-hands-knockdown`, `-dead`, `-fumble`). `tests/visual/tackle_hug_floor_test.gd` checks wrist clearance and the ball socket while the carrier is down (#487).
 - `src/game/art/football.gd`, `football.gdshader`: the football mesh and its seams, laces and stripes (#159)
 - `src/game/art/`: stadium, field, materials, shaders, quality presets
 - `src/game/render_cache.gd`: shared low-poly meshes and materials (lint forbids default-tessellation meshes)
+- `src/game/visual_freeze.gd`: `VISUAL_FREEZE=1` (set by `scripts/visual_test.sh`) seeds the RNG behind idle phase, shake and particles, holds shader `TIME` near 0, keeps the menu music silent and the home lobby drift still, so captures repeat run to run (#319; `tests/test_harness.gd`). Without the variable the game is unchanged
 - `src/ui/music_player.gd`: menu soundtrack
 - `src/game/components/sfx.gd`: in-match sound cues (#543); files in `assets/sfx/`, bus in `default_bus_layout.tres`
 - Tests:
@@ -257,15 +263,64 @@ score line) (#235). The jumbotron is #135.
   - `tests/visual/hud_declutter_test.gd` (#131) asserts a live match shows no mode line while the Tab board does, the toss and kickoff show no phase words or toss key hints (the kicker keeps the kick hint), a bot huddle's play clock isn't red, and no `LOFT` text is drawn beside the QB crosshair.
 
 ## Open issues
-- #247 Hold left click to reach: larger catch radius while held
-- #160 Uniform quality pass: jersey/pads materials, numbers, team colors
-- #10 C10 Throw readability: landing marker, aim-zoom
-- #12 C31 Who's who on the field: nameplates, rings, "you" marker (children: #504 name tags; #505's host setting shipped, its tags wait on #504)
-- #22 C16 Audio foundation + live play feed (simple cues split out as #543)
-- #38 B06 Juice: hit-stop, screenshake, crowd stingers (the coin-toss roar's sound)
-- #31 Team voice chat (team-only, host-relayed)
-- #34 C33 Team identity: names, colors, field branding, "ball on <TEAM> 19"
-- #43 C28 Commentary barks
-- #44 C29 Events and variety: weather, time of day, rotating modes
+Open `area:presentation` and `area:audio` issues, checked against GitHub on 2026-12-04 (#343).
+
+**Throw readability, camera and who's who**
+- #11 C10 Throw readability: landing marker, aim-zoom (aim-zoom shipped as #109)
+- #107 C10a Throw readability: landing reticle from the sim's ballistic solver
+- #110 Chaosball: throw reticle/arc ignore arena walls
+- #12 C31 Who's who on the field: nameplates, rings, "you" marker (#505's host setting shipped; its tags wait on #504)
+- #504 C31b Name tags over every athlete: fade with distance, never cover the ball carrier
 - #228 POV passer camera: your own ring sits behind the scorebug
+
+**HUD, banners and polish**
+- #125 UI polish pass: copy, Home consolidation, football typeface (umbrella)
+- #143 Gameplay polish pass: playtest feedback 2026-11-25 (umbrella)
+- #151 Playtest post-whistle credit for clutch blocks and QB pressure
+- #607 Live banner: picking up a blocked kick says RECOVERED / TURNOVER (and a block has no banner)
+- #620 Blocking station: the pancake and contact-read labels can overlap
+
+**Teams, stadium and uniforms**
+- #34 C33 Team identity: names, colors, field branding, "ball on <TEAM> 19"
+- #132 Original team set with logo art on scorebug, Tab board, jumbotron
 - #234 Team picker: host picks teams in the lobby, random for vs-bots, synced over the protocol
+- #135 Jumbotron scoreboard layout broken: logo crowds text, edge-to-edge names, blurry
+- #137 Art quality: helmet doesn't sit on the head; better football + uniforms
+- #160 Uniform quality pass: jersey/pads materials, numbers, team colors
+- #673 Goalpost art stands ~3 m behind the plane the sim judges field goals on
+- #44 C29 Events and variety: weather, time of day, rotating modes
+
+**Athletes and animation**
+- #388 Animation retarget pipeline: Mixamo and other humanoid clips onto the UAL skeleton
+- #537 Purpose-made line-play clips (cut block, rip/swim, lift-and-throw, body slam) via retarget
+- #427 Defenders' pre-snap and block stance holds one arm straight out (needs decision)
+- #470 Snap: the ball jumps from the turf to 1.1 m in one frame; the center has no hike motion
+- #471 Fair-catch arm stays raised through the catch; Flip celebration ends with a pop to Idle
+- #487 Tackled carrier's hugging hand dips ~6 cm into the turf as the ragdoll lands
+- #587 Dive landing: the body pops down when the cross-fade into the prone pose ends
+- #611 Tackle fall: the held football clips into the turf while the carrier is down
+- #687 Retreating carriers turn their back upfield, but the strip rule reads them as backpedaling (needs decision)
+
+**Replays** (also `area:replays`)
+- #561 A clip ends at the tackle or touchdown, so the fall and celebration never show
+- #562 Pausing or slow motion changes the players' poses
+- #563 V before the next snap shows the next play's markers and score over the last play
+- #568 Players' heads don't follow the pass
+- #570 Saved replays: linemen and huddles just stand before the snap
+- #586 The tackler can be lying flat while live he's still mid-dive
+- #608 Draw the center-to-QB snap and the center's hike
+- #624 Replay the recorded line of scrimmage and hide live field art
+- #625 Use replayed roles and end-zone colors after a possession change
+- #626 Show recorded down and score in replays
+
+**Audio**
+- #22 C16 Audio foundation + live play feed (simple cues shipped as #543)
+- #38 B06 Juice: hit-stop, screenshake, crowd stingers (the coin-toss roar's sound)
+- #43 C28 Commentary barks
+- #31 Team voice chat (team-only, host-relayed)
+
+**Tests and code health**
+- #124 Visual test captures aren't reproducible between identical runs (camera easing, animation)
+- #319 Visual captures: VISUAL_FREEZE hook for idle anims, particles, shader TIME and menu/lobby background
+- #405 Bring athlete presentation back within the player.gd size budget
+- #639 presentation.gd and replay.gd sit at the 500-line cap

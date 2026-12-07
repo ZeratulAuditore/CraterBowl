@@ -4,18 +4,20 @@ extends RefCounted
 const Tick := preload("res://src/sim/tick.gd")
 const Passing := preload("res://src/sim/passing.gd")
 const Ball := preload("res://src/sim/ball.gd")
+const ReplayMoves := preload("res://src/sim/replay_moves.gd")
 const FRAME_EVERY := 2           # physics ticks per frame (60 Hz -> 30 Hz)
 const FPS := Tick.HZ / FRAME_EVERY
 const HEADER := 4                # phase + ball bits, ball x, y, z
 ## The header's first float. Bits 0-1: the phase. Since v5 (#557), bits 2-4: the ball's state + 1
 ## (0 = an older file, not recorded), bits 5-10: its holder's id + 1 (0 = nobody), and bit 11: the
-## holder is a passer holding it in both hands.
+## holder is a passer holding it in both hands. Bit 12 marks a kickoff (v8, #559).
 const PHASE_MASK := 3
 const BALL_STATE_SHIFT := 2
 const BALL_STATE_MASK := 7
 const HOLDER_SHIFT := 5
 const HOLDER_MASK := 63
 const TWO_HAND := 1 << 11
+const KICKOFF := 1 << 12
 const PER_ATHLETE := 3           # x, y, flags
 ## Per-athlete flag bits. 1 and 2 since v1; 4, 8 and 16 since v3; 32+ since v4 (older files: off).
 const F_DIVING := 1
@@ -39,7 +41,7 @@ const F_JUMP_MAX := 63
 const DOWN_FRAMES := 3 * FPS      # how far back sample() looks for the start of a dive or a fall
 const LANDED_FRAMES := 6         # how far back sample() looks for a landing (0.2 s: longer than the landing pose)
 const END_EVENTS := ["tackle", "out_of_bounds", "touchdown", "incomplete", "explode"]
-## How a kick that nobody runs back ends its play (world.gd _kick_dead), and what the summary says (#565).
+## How a kick that nobody runs back ends its play (kicking.gd dead), and what the summary says (#565).
 const KICK_ENDS := {"field_goal": "", "touchback": "touchback", "kick_out_of_bounds": "out of bounds",
 	"kick_downed": "downed", "fair_catch": "fair catch"}
 const BIG_PLAY_YARDS := 20.0     # gains (or losses) this long are highlights
@@ -49,9 +51,10 @@ const MAX_SPEED := 30.0           # yd/s: faster than this is a move to a new sp
 const MOVE_WINDOW := 1.0         # s of recorded time a move stays in sample(): longer than any the views play
 ## File format version save() stamps. Bump it when the file layout or a field's meaning changes:
 ## load_file refuses a file stamped higher, which a newer build wrote and this one may misread (#382).
-const VERSION := 7
+const VERSION := 8
 
 var frames: Array = []           # Array[PackedFloat32Array]
+var evasions := {}               # frame -> athlete id -> recorded spin/dash timer (v8)
 ## [{start, end, label, summary, highlight, yards, los, off, kind, tags, context}]. Files from
 ## before B04 only have start/end/label, so readers use .get() with defaults.
 var plays: Array = []
@@ -88,6 +91,10 @@ func record_event(n: String, d: Dictionary) -> void:
 			_record_move(n, d)
 		"kick":
 			p["kick"] = d.get("kind", "")
+			if p["kick"] == "kickoff" and _world != null:
+				var kicker = _world.get_athlete(int(d.get("by", -1)))
+				if kicker != null:
+					p["kickoff_spot"] = kicker.position
 		"kick_catch":   # fielded: the other team having it is the return, not a turnover (#564)
 			_start_return(p, d, "kick" if p.get("kick", "") in ["", "fg"] else p["kick"])
 		"kick_blocked":   # a loose ball the kicking team still owns (#578)
@@ -186,6 +193,8 @@ func capture(world, view_bits := PackedInt32Array()) -> void:
 			bits |= stumble_bits(a.stumble_tier, a.stumble_t)
 		if a.jump_t > 0.0:
 			bits |= clampi(roundi(a.jump_t * Tick.HZ), 1, F_JUMP_MAX) << F_JUMP_SHIFT
+		if a.move_t > 0.0 and int(world.phase) == 1:
+			ReplayMoves.record_evasion(evasions, frames.size(), i, a)
 		f.append_array([a.position.x, a.position.y, float(bits)])
 	frames.append(f)
 	if _open >= 0:
@@ -194,7 +203,7 @@ func capture(world, view_bits := PackedInt32Array()) -> void:
 static func _header_bits(world) -> int:
 	var b = world.ball
 	return int(world.phase) | (int(b.state) + 1) << BALL_STATE_SHIFT | (b.holder_id + 1) << HOLDER_SHIFT \
-		| (TWO_HAND if Passing.two_hand_hold(world) else 0)
+		| (TWO_HAND if Passing.two_hand_hold(world) else 0) | (KICKOFF if world.kick_play == "kickoff" else 0)
 
 ## Replay flag bits for a stumble of `tier` with `t` s left (0 when not stumbling).
 static func stumble_bits(tier: int, t: float) -> int:
@@ -341,7 +350,7 @@ func athlete_count() -> int:
 ## {"ball": Vector3, "pos": Array[Vector2], "flags": Array[int], "phase": int,
 ## "jump": Array[float] (s left in the air, 0 = on the ground), "landed": Array[Vector2] (see
 ## _landed), "down": Array[Vector2] (see _down_since), "vel": Array[Vector2] (recorded yd/s,
-## whatever the playback speed), "moves": active_moves()} at the current time.
+## whatever the playback speed), "moves": active_moves(), "evasions": athlete index -> move timers}.
 func sample() -> Dictionary:
 	if frames.is_empty():
 		return {}
@@ -369,7 +378,8 @@ func sample() -> Dictionary:
 		var v := Vector2(b[o] - before[o], b[o + 1] - before[o + 1]) * FPS
 		vel.append(v if v.length() < MAX_SPEED else Vector2.ZERO)
 	return {"ball": Vector3(lerpf(a[1], b[1], k), lerpf(a[2], b[2], k), lerpf(a[3], b[3], k)), "pos": pos, "flags": flags, "phase": int(a[0]) & PHASE_MASK,
-		"jump": jump, "landed": landed, "down": down, "vel": vel, "moves": active_moves()}
+		"jump": jump, "landed": landed, "down": down, "vel": vel, "moves": active_moves(),
+		"evasions": ReplayMoves.sample_evasions(evasions.get(i, ReplayMoves.EMPTY), k / FPS)}
 
 ## Athlete `n`'s dive or time on the turf as of frame `i`: (s since that state began, 1 when it is
 ## or follows a dive), or zero when he's up. Read from the frames, so a pause or a seek can't change it.
@@ -397,32 +407,31 @@ func _landed(n: int, i: int) -> Vector2:
 				return Vector2((time - f) / FPS, moved.length() * FPS)
 	return Vector2(INF, 0.0)
 
-## athlete id -> {"name", "t": s of recorded time since it started, "dir"}: each athlete's latest
-## move within MOVE_WINDOW. Keyed to the playback time, so pause, slow motion and seeks all work.
 func active_moves() -> Dictionary:
-	var out := {}
-	for m in moves:
-		if m[0] > time:
-			break
-		var t: float = (time - m[0]) / FPS
-		if t < MOVE_WINDOW:
-			out[m[2]] = {"name": m[1], "t": t, "dir": m[3]}
-	return out
+	return ReplayMoves.active_moves(moves, time, FPS, MOVE_WINDOW)
 
 ## The recorded ball at the current time, in the terms presentation.gd draws the live one (#557).
 ## state: a Ball.State, or -1 when the file doesn't say (before v5; then nobody holds it).
 ## velocity: yd/s between frames of the same state, so a flight ending doesn't bend it.
 func ball_state() -> Dictionary:
 	if frames.is_empty():
-		return {"state": -1, "holder_id": -1, "two_hand": false, "velocity": Vector3.ZERO}
+		return {"state": -1, "holder_id": -1, "two_hand": false, "velocity": Vector3.ZERO,
+			"on_tee": false, "kickoff_spot": Vector2.INF}
 	var i := clampi(int(floor(time)), 0, frames.size() - 1)
 	var bits := int(frames[i][0])
 	var st := _ball_state_at(i)
+	var kickoff := bits & KICKOFF != 0
+	var on_tee := kickoff and bits & PHASE_MASK == 0 and st == Ball.State.HELD
+	var spot = Vector2.INF
+	if kickoff and not on_tee and not plays.is_empty():
+		var play: Dictionary = plays[current_play()]
+		if play["start"] <= i:
+			spot = play.get("kickoff_spot", Vector2.INF)
 	var to := i + 1 if i + 1 < frames.size() and _ball_state_at(i + 1) == st else i
 	var a: PackedFloat32Array = frames[maxi(to - 1, 0)]
 	var b: PackedFloat32Array = frames[to]
 	return {"state": st, "holder_id": (bits >> HOLDER_SHIFT & HOLDER_MASK) - 1, "two_hand": bits & TWO_HAND != 0,
-		"velocity": Vector3(b[1] - a[1], b[2] - a[2], b[3] - a[3]) * FPS}
+		"velocity": Vector3(b[1] - a[1], b[2] - a[2], b[3] - a[3]) * FPS, "on_tee": on_tee, "kickoff_spot": spot}
 
 func _ball_state_at(frame: int) -> int:
 	return (int(frames[frame][0]) >> BALL_STATE_SHIFT & BALL_STATE_MASK) - 1
@@ -465,7 +474,7 @@ func save(path: String) -> bool:
 	var f := FileAccess.open_compressed(path, FileAccess.WRITE, FileAccess.COMPRESSION_ZSTD)
 	if f == null:
 		return false
-	f.store_var({"version": VERSION, "meta": meta, "plays": plays, "moves": moves, "frames": frames})
+	f.store_var({"version": VERSION, "meta": meta, "plays": plays, "moves": moves, "frames": frames, "evasions": evasions})
 	return true
 
 ## False (state untouched, load_error says why) for an unreadable file or one from a newer build.
@@ -483,6 +492,7 @@ func load_file(path: String) -> bool:
 	if load_error != "":
 		return false
 	frames = d["frames"]
+	evasions = d.get("evasions", {})
 	plays = d.get("plays", [])
 	moves = d.get("moves", [])
 	meta = d.get("meta", {})

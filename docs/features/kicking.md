@@ -32,6 +32,10 @@ A kickoff or punt return touchdown counts as a special-teams score in the [postg
 - **Onside is a mutator, off by default.** Gridiron removed onside kicks, and backyard rules (#42) own turning it on.
 - **The online path:** `kick`, `kick_call` and `toss` actions are sanitized and routed through the host. Snapshots carry the kick call, the kicked flag and the toss winner. The huddle is skipped on kickoffs.
 - **Fair catch is the Snap key, contextual (#189).** Space already routes by side (offense hikes, defense breaks stance) and did nothing during live play (it now jumps, #379; the fair-catch signal wins while a kick is in the air), so it can't clash with the Gridiron map (#138: R dash, T timeout, C taunt, Q/E spin, F dive, G handoff, K kick call, J throw/kick) or #142's pre-snap double-tap. It needs no new binding, gamepad A works, and rebinding Snap moves it. Rejected: a new key (X/Z: one more thing to learn and rebind) and an automatic fair catch for humans (no decision left for the player).
+- **The catch reach takes over from the wave (#471).** Space raises the arm and the
+  `FAIR CATCH` label. As the player reaches for the incoming kick, the waving clip
+  blends out and the label stays visible through the approach. Replay uses the recorded
+  reach to choose the same transition.
 - **Fair-catch rules are NFL-style with these deviations:** no fair-catch free kick, no invalid-signal penalty, and the kicking team still downs a loose kick on touch (existing simplification), so a muff can't be recovered by the kicking team. The kickoff spot uses the NFL's 2023 rule (fair catch behind the 25 = the 25), which equals our kickoff touchback spot. "No advance after a signal" matters here: without it, signal-then-let-it-bounce would be a free return behind an unblockable returner.
 - **Bot fair catch is a pressure rule, not a roll.** Deterministic and readable: coverage within 5 yd of where the ball comes down, and the ball already descending (so the decision isn't made at the kick). Kicks stay deterministic.
 - **Online:** the signal rides the existing `snap` action (host-authoritative). Snapshots carry `fc` (the signaler) only while a signal is active, because every snapshot byte counts (#193; the limit is in `docs/design/netcode.md` "Snapshot size"). Clients derive "kick in the air" from `kicked` + ball state (`World.kick_in_air()`), so no extra fields.
@@ -49,7 +53,7 @@ A kickoff or punt return touchdown counts as a special-teams score in the [postg
 - **Tests that assumed the old automatic touchback** were changed to expect live kickoffs. `game_flow` resets to a scrimmage for its legacy steps (`opening_kickoff`), and `net_test`'s host runs `--no-kickoff`.
 
 ## Code and tests
-- `src/sim/world.gd`: `call_kick`, `setup_kickoff`, `kick`, `kick_velocity`, block and rest rules, `signal_fair_catch` / `kick_in_air` and the fair-catch branch of `_field_kick`
+- `src/sim/kicking.gd`: `call_kick`, `setup_kickoff`, `kick`, `launch_velocity`, block and rest rules (`step_air`, `step_free`) and the fair-catch branch of `field_kick`; `World` keeps the entry points and `signal_fair_catch` / `kick_in_air`
 - `src/sim/match.gd`: toss, `_kickoff`, kick outcomes and spots; `huddle` applies the bots' 2-point chart (`src/sim/two_point_chart.gd`, #190)
 - `src/sim/tuning.gd`: `KICK_*`, `PUNT_*`, `FG_*`, `ONSIDE_*`, `AI_FG_MAX`
 - `src/sim/ai.gd`: the 4th-down rule; `src/sim/ai_kick.gd`: bot punt/FG protection and kick (`protect`), kick coverage and returns (`coverage`), `wants_fair_catch` (#588)
@@ -74,5 +78,4 @@ A kickoff or punt return touchdown counts as a special-teams score in the [postg
   - The scoring, clock and match-size tests expect live kickoffs
 
 ## Open issues
-- #172 Kick and punt return touchdowns are credited as defensive TDs
 - #42 C27 Backyard rules / trick plays (onside kick mutator)
