@@ -365,6 +365,7 @@ func _chaos_pass(world, c) -> void:
 	var from := Vector3(c.position.x, c.position.y, T.RELEASE_HEIGHT)
 	world.throw(c.id, Passing.lead_target(from, best.position, best.velocity, 0.7, world.gravity()), 0.7)
 
+## The QB uses the same projected route target to read and throw a pass.
 func _qb_decide(world, qb) -> void:
 	PassingAI.decide(world, qb, profiles[qb.team], _route_lead)
 

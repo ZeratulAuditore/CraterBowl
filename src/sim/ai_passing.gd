@@ -1,20 +1,30 @@
 extends RefCounted
-## Host-side QB read. In 3v3 Classic, check whether a defender can get to the
-## ball's lane even when the receiver at the end of it has separation.
+## Host-side QB read (moved out of ai.gd). Situational reads change the read time, pass power or
+## rank receivers by the predicted early throwing lane before the underneath defenders settle:
+## - every 3v3 Classic play (#615)
+## - larger Classic Deep Shots against built-in zones (#613)
 
 const T := preload("res://src/sim/tuning.gd")
 const Passing := preload("res://src/sim/passing.gd")
 const BotDifficulty := preload("res://src/sim/bot_difficulty.gd")
+const DefensivePlaybook := preload("res://src/sim/defensive_playbook.gd")
 
 static func decide(world, qb, profile: Dictionary, lead: Callable) -> void:
 	var pressure := INF
 	for a in world.athletes:
 		if a.team != qb.team:
 			pressure = minf(pressure, a.position.distance_to(qb.position))
+	var built_in_defense: bool = not world.is_chaos() and world.custom_defense.is_empty()
+	var small: bool = world.athletes.size() == 6 and not world.is_chaos()
+	var read_deep: bool = built_in_defense and world.athletes.size() > 6 and world.play_name == "Deep Shot" \
+		and DefensivePlaybook.CALLS.get(world.defensive_call, {}).get("family") == DefensivePlaybook.Family.ZONE
+	var read_lane: bool = small or read_deep
+	var power: float = profile["pass_power"]
 	var read_time: float = T.AI_QB_THROW_TIME + fmod(world.los_y * 0.37 + world.athletes.size(), 1.0) - 0.4 + profile["read_delay"]
+	if read_deep:
+		read_time -= T.AI_QB_DEEP_READ_ADVANCE
 	if world.play_time < read_time and pressure > T.AI_QB_PRESSURE:
 		return
-	var read_lane: bool = world.athletes.size() == 6 and not world.is_chaos()
 	var from := Vector3(qb.position.x, qb.position.y, T.RELEASE_HEIGHT)
 	var best = null
 	var best_sep := -INF
@@ -32,8 +42,8 @@ static func decide(world, qb, profile: Dictionary, lead: Callable) -> void:
 		var target := Vector2.ZERO
 		var clear := true
 		if read_lane:
-			target = _target(world, from, r, profile, lead)
-			clear = lane_clear(world, qb.team, from, target, profile["pass_power"])
+			target = _target(world, from, r, profile, lead, power)
+			clear = lane_clear(world, qb.team, from, target, power)
 		if (clear and not best_clear) or (clear == best_clear and read > best_read):
 			best = r
 			best_sep = sep
@@ -45,11 +55,11 @@ static func decide(world, qb, profile: Dictionary, lead: Callable) -> void:
 	# Wait for separation unless pressured or out of time.
 	if best_sep < T.AI_QB_MIN_SEPARATION and pressure > T.AI_QB_PRESSURE and world.play_time < T.AI_QB_MAX_HOLD + profile["read_delay"]:
 		return
-	var target := best_target if read_lane else _target(world, from, best, profile, lead)
-	world.throw(qb.id, target, profile["pass_power"], false, false)
+	var target := best_target if read_lane else _target(world, from, best, profile, lead, power)
+	world.throw(qb.id, target, power, false, false)
 
-static func _target(world, from: Vector3, receiver, profile: Dictionary, lead: Callable) -> Vector2:
-	var target: Vector2 = lead.call(world, from, receiver, profile["pass_power"])
+static func _target(world, from: Vector3, receiver, profile: Dictionary, lead: Callable, power: float) -> Vector2:
+	var target: Vector2 = lead.call(world, from, receiver, power)
 	target += BotDifficulty.miss(profile, world.los_y, world.play_time)
 	target.x = clampf(target.x, 1.5, world.field.width - 1.5)
 	return target
