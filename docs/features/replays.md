@@ -54,8 +54,9 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - the play summary ("TOUCHDOWN: PASS FOR 31 YD")
   - the play number, game clock, down and distance, and highlight count
   - a progress bar, and the key hints as a backed bar of key + action pairs above the scorebug (#116)
-  The scorebug stays up. Live-only widgets are hidden during the replay and restored afterwards, the event banner
-  among them: an auto highlight starts 1 s after the whistle, while a TURNOVER or BLOCKED PUNT banner is still up (#607).
+  The scorebug stays up. Live-only widgets are hidden during the replay and restored afterwards, including the
+  event banner and the hot-route pill over the next down (#729). An auto highlight starts 1 s after the whistle, while
+  a TURNOVER or BLOCKED PUNT banner can still be up (#607).
 - On the field, the blue line marks the recorded play's line of scrimmage when available (#624).
   The live first-down marker, routes, neutral-zone barrier and chains are hidden until you leave
   replay. A recording without a line of scrimmage leaves the field clear.
