@@ -5,7 +5,7 @@ const Predictor := preload("res://src/net/client_predictor.gd")
 const Interp := preload("res://src/net/interpolator.gd")
 const P := preload("res://src/net/protocol.gd")
 const NetSession := preload("res://src/net/net_session.gd")
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 
 class LocalHost extends NetSession:
 	var sent := []   # [target peer, message copy] per send
@@ -79,7 +79,7 @@ func test_interpolation_midpoint_and_clamps() -> void:
 	var it := Interp.new()
 	it.push(60, PackedFloat32Array([0, 0]), Vector3.ZERO)
 	it.push(66, PackedFloat32Array([10, 20]), Vector3(1, 2, 3))
-	var mid := it.sample(63.0 / 60.0)
+	var mid := it.sample(63.0 / Tick.HZ)
 	assert_near(mid["xy"][0], 5.0, 0.001, "x mid")
 	assert_near(mid["xy"][1], 10.0, 0.001, "y mid")
 	assert_true((mid["ball"] as Vector3).distance_to(Vector3(0.5, 1, 1.5)) < 0.001, "ball mid")
@@ -91,8 +91,8 @@ func test_interpolation_samples_nearest_snapshot() -> void:
 	var it := Interp.new()
 	it.push(60, PackedFloat32Array([0, 0]), Vector3.ZERO, {"t": 60})
 	it.push(66, PackedFloat32Array([10, 0]), Vector3.ZERO, {"t": 66})
-	assert_eq(it.sample(62.0 / 60.0)["snap"]["t"], 60, "nearer the older snapshot")
-	assert_eq(it.sample(64.0 / 60.0)["snap"]["t"], 66, "nearer the newer snapshot")
+	assert_eq(it.sample(62.0 / Tick.HZ)["snap"]["t"], 60, "nearer the older snapshot")
+	assert_eq(it.sample(64.0 / Tick.HZ)["snap"]["t"], 66, "nearer the newer snapshot")
 	assert_eq(it.sample(0.0)["snap"]["t"], 60, "before first -> first")
 	assert_eq(it.sample(99.0)["snap"]["t"], 66, "after last -> last")
 
@@ -149,6 +149,26 @@ func test_host_bounds_each_input_queue_and_clears_it_with_assignment() -> void:
 	assert_eq(host.take_input(4), {}, "the new assignment starts empty")
 	_receive_input(host, 1, Vector2.DOWN)
 	assert_eq(host.take_input(4).get("seq"), 1, "the new assignment starts a new sequence")
+	host.free()
+
+## #695: a Shuffle rematch swaps two peers' athletes with no `welcome`, so each client's seq carries
+## on: its ack moves with it, nobody inherits the other's (higher) seq, and stale backlogs drop.
+func test_move_athletes_carries_each_peer_own_ack() -> void:
+	var host := _input_host()   # peer 2 on athlete 0
+	host.set_assignment(3, 5)
+	_receive_input(host, 40, Vector2.UP)
+	_receive_input(host, 7, Vector2.UP, 3)
+	host.take_input(0)
+	host.take_input(5)
+	_receive_input(host, 41, Vector2.LEFT)   # still queued for athlete 0 at the move
+	host.move_athletes({0: 5, 5: 0, 9: 1})   # the host's own athlete 9 moves too: no peer on it
+	assert_eq(host.peer_athlete, {2: 5, 3: 0}, "the two peers swap athletes")
+	assert_eq(host.acks(), {5: 40, 0: 7}, "each ack follows its peer")
+	assert_eq(host.take_input(5), {}, "the old athlete's backlog doesn't follow")
+	_receive_input(host, 8, Vector2.DOWN, 3)
+	assert_eq(host.take_input(0).get("seq"), 8, "peer 3's next input counts on athlete 0, though peer 2 had acked 40 there")
+	_receive_input(host, 40, Vector2.DOWN)
+	assert_eq(host.take_input(5), {}, "peer 2's stale input stays stale on its new athlete")
 	host.free()
 
 ## #645: each seated peer gets its own input ack and nobody else's, so a snapshot doesn't grow
@@ -219,10 +239,10 @@ func test_watchdog_warns_then_drops_once() -> void:
 	c.host_stalled.connect(func(): seen["stalled"] += 1)
 	c.host_recovered.connect(func(): seen["recovered"] += 1)
 	c.host_lost.connect(func(): seen["lost"] += 1)
-	for i in int(NetSession.STALL_AFTER * 60) - 1:
-		c.watch_host(1.0 / 60.0)
+	for i in int(NetSession.STALL_AFTER * Tick.RATE) - 1:
+		c.watch_host(Tick.DT)
 	assert_eq(seen["stalled"], 0, "no warning before STALL_AFTER of silence")
-	c.watch_host(2.0 / 60.0)
+	c.watch_host(2.0 / Tick.HZ)
 	assert_eq(seen["stalled"], 1, "warning at STALL_AFTER")
 	assert_true(c.stalled, "stalled flag set")
 	c.watch_host(NetSession.DROP_AFTER - NetSession.STALL_AFTER - 0.1)
