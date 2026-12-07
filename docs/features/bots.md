@@ -59,6 +59,8 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   `AI_QB_MIN_SEPARATION` (1.5 yd) unless pressured or past `AI_QB_MAX_HOLD` (3.2 s), and leads him along his route
   at `AI_QB_PASS_POWER` (0.65), never toward the sideline. In 3v3 Classic, the QB reads the early throwing lane
   as well as the receiver's separation (#615).
+  In 7v7 Classic against built-in Cover 1, the Normal QB starts his Deep Shot read 0.75 s earlier
+  and uses the usual receiver ranking and throw power (#756).
   On 5v5 and 7v7 Classic Deep Shot against a built-in zone, he starts looking 0.2 s earlier and ranks
   receivers with a clear early lane first (#613). The read projects the led pass and the defenders' current velocity.
   In 5v5 Classic, Normal and Hard QBs start their Slants read 0.75 s sooner against the built-in
@@ -141,8 +143,8 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   preserving the ordinary depth and separation ranking among clear targets. Extending the read to
   every defender's full sprint reach turned every sampled Deep Shot into a checkdown. The lane check
   alone left the interception counts unchanged. A slightly earlier read gives the QB a chance to
-  throw before the coverage settles. Advancing the read against Cover 1 cost completions in 5v5,
-  so man, blitz and custom defenses keep the normal read. In a headless Normal-bot Classic sample
+  throw before the coverage settles. The lane ranking stays limited to built-in zones. Advancing
+  the read against Cover 1 cost completions in 5v5. In a headless Normal-bot Classic sample
   (Godot 4.3 on Linux, 2026-12-05), 20 Cover 2 third downs per size yielded 4 to 0 interceptions in
   5v5 and 5 to 2 in 7v7. The bots still attempted all 20 passes in each size, with
   17 and 4 targets at least 10 yd past the line, respectively.
@@ -151,6 +153,10 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   completions rose from 0 to 12 and Hard completions from 5 to 20. Interceptions fell from 12
   and 4 to zero. Advancing by a full second helped Normal but sent Hard's faster ball into
   coverage on six throws. Easy keeps its previous release window and accuracy.
+- **7v7 Deep Shot against Cover 1 (#756).** Starting the Normal QB's read 0.75 s earlier raised
+  catches at least 10 yd downfield from 1 to 10 in the 20-spot sample. All 20 targets were at least
+  10 yd past the line, and there were zero interceptions in either sample. More velocity at the
+  old release time found at most one catch. Advancing 0.85 s took three of the 20 throws underneath.
 - Bots obey the same skill rules as humans (no-sprint ball security), so they model good habits.
 - The QB leads receivers along their route. A linear lead threw curls and outs to empty grass.
 - **The 3v3 QB reads underneath coverage (#615).** `ai_passing.gd` predicts the closest point to
@@ -206,4 +212,5 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
 
 ## Open issues
 - #767 5v5 Slants against Cover 3
+- #772 Hard Deep Shot against 7v7 Cover 1
 - #14 C32 Co-op vs bots playlist + bot difficulty
