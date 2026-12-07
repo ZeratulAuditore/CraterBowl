@@ -64,7 +64,7 @@ input can't share a key with a wheel that opens on press and taunts on release, 
 taunt moves to X and Low takes C; if X or C is already one of your keys, taunt stays on C and Low starts unbound.
 
 Gamepad: **LT is Grab** and **LB is Low**. LT used to be a second sprint (sprint stays on L3, #404), and LB was
-the scoreboard, which has no pad button now (every face, shoulder and d-pad button is taken). The design asked
+the scoreboard, which moved to the RB + D-pad left chord (#207). The design asked
 for Low on B, but B is dive / tackle, which a rusher needs at the same moment, so Low went to the free shoulder
 next to Grab. Grab has no keyboard action of its own: the pad layer presses a key no keyboard has
 (`Controls.PAD_ONLY_KEYS`) and `main.gd` reads it next to right mouse.
@@ -111,7 +111,7 @@ that moment. Keyboard rebinds don't move pad buttons, and the pad itself isn't r
 | LT (hold) | right mouse | **Grab** (#517) |
 | RT | J | Throw (QB: hold to charge, release to throw) |
 | RB (hold) | Ctrl | Lob modifier |
-| LB (hold) | C | **Low** (#517). The scoreboard lost its pad button (it was LB) |
+| LB (hold) | C | **Low** (#517). The scoreboard (LB until #517) is now RB + D-pad left (#207) |
 | R3 | G | Handoff |
 | D-pad up | Enter | Next play (dead ball; offline or host). Lobby: ready. Coin toss: skip. Instant replay: exit |
 | D-pad down | R | Dash (live play, needs a charge) |
