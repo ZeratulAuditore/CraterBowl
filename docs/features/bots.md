@@ -61,6 +61,8 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   as well as the receiver's separation (#615).
   On 5v5 and 7v7 Classic Deep Shot against a built-in zone, he starts looking 0.2 s earlier and ranks
   receivers with a clear early lane first (#613). The read projects the led pass and the defenders' current velocity.
+  In 5v5 Classic, Normal and Hard QBs start their Slants read 0.75 s sooner against the built-in
+  Cover 2. The earlier throw reaches the crossing route before the underneath zone closes.
 - **QB (run call):** hands off to the RB within `AI_HANDOFF_WINDOW` (1.5 s); linemen block toward the called lane.
 - **Receivers:** run their route paths, steer around a defender in the lane, settle at the end of comeback routes.
 - **Linemen:** pass-protect against the nearest free rusher within `PROTECTION_RANGE` (8 yd).
@@ -137,6 +139,11 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   (Godot 4.3 on Linux, 2026-12-05), 20 Cover 2 third downs per size yielded 4 to 0 interceptions in
   5v5 and 5 to 2 in 7v7. The bots still attempted all 20 passes in each size, with
   17 and 4 targets at least 10 yd past the line, respectively.
+- **5v5 Slants timing (#754).** Start the existing read earlier against Cover 2, keeping the
+  separation threshold, pressure response, and max hold. Across 20 distinct spots, Normal
+  completions rose from 0 to 12 and Hard completions from 5 to 20. Interceptions fell from 12
+  and 4 to zero. Advancing by a full second helped Normal but sent Hard's faster ball into
+  coverage on six throws. Easy keeps its previous release window and accuracy.
 - Bots obey the same skill rules as humans (no-sprint ball security), so they model good habits.
 - The QB leads receivers along their route. A linear lead threw curls and outs to empty grass.
 - **The 3v3 QB reads underneath coverage (#615).** `ai_passing.gd` predicts the closest point to
@@ -191,4 +198,5 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   timeout), `tests/visual/bot_moves_test.gd` (`bot-carrier-spin`, `bot-late-timeout`).
 
 ## Open issues
+- #767 5v5 Slants against Cover 3
 - #14 C32 Co-op vs bots playlist + bot difficulty

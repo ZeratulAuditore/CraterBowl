@@ -4,6 +4,7 @@ extends RefCounted
 ## - every 3v3 Classic play (#615)
 ## - larger Classic Deep Shots against built-in zones (#613)
 ## - 3v3 Mesh and Slants against Cover 2 (#614)
+## - 5v5 Slants against Cover 2 (#754)
 
 const T := preload("res://src/sim/tuning.gd")
 const Passing := preload("res://src/sim/passing.gd")
@@ -29,6 +30,9 @@ static func decide(world, qb, profile: Dictionary, lead: Callable) -> void:
 	if small and world.play_name in CROSSING_PLAYS and world.defensive_call == "cover_2" \
 			and world.custom_defense.is_empty() and profile["read_delay"] <= 0.0:
 		read_time -= T.AI_QB_COVER_2_CROSSING_ADVANCE
+	if built_in_defense and world.athletes.size() == 10 and world.play_name == "Slants" \
+			and world.defensive_call == "cover_2" and profile["level"] != "easy":
+		read_time -= T.AI_QB_SLANTS_COVER_2_ADVANCE
 	if world.play_time < read_time and pressure > T.AI_QB_PRESSURE:
 		return
 	var from := Vector3(qb.position.x, qb.position.y, T.RELEASE_HEIGHT)
