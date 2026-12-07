@@ -53,6 +53,9 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - a progress bar, and the key hints as a backed bar of key + action pairs above the scorebug (#116)
   The scorebug stays up. Live-only widgets are hidden during the replay and restored afterwards, the event banner
   among them: an auto highlight starts 1 s after the whistle, while a TURNOVER or BLOCKED PUNT banner is still up (#607).
+- On the field, the blue line marks the recorded play's line of scrimmage when available (#624).
+  The live first-down marker, routes, neutral-zone barrier and chains are hidden until you leave
+  replay. A recording without a line of scrimmage leaves the field clear.
 - Offline, the match is paused while you watch. Online, the host's match keeps running underneath, and your own
   input isn't sent while the replay shows.
   Its rulings, score and network messages still happen, but its banners, camera shake, fireworks, crowd roar and
