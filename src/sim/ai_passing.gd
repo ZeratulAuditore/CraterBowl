@@ -3,11 +3,14 @@ extends RefCounted
 ## rank receivers by the predicted early throwing lane before the underneath defenders settle:
 ## - every 3v3 Classic play (#615)
 ## - larger Classic Deep Shots against built-in zones (#613)
+## - 3v3 Mesh and Slants against Cover 2 (#614)
 
 const T := preload("res://src/sim/tuning.gd")
 const Passing := preload("res://src/sim/passing.gd")
 const BotDifficulty := preload("res://src/sim/bot_difficulty.gd")
 const DefensivePlaybook := preload("res://src/sim/defensive_playbook.gd")
+
+const CROSSING_PLAYS := ["Mesh", "Slants"]
 
 static func decide(world, qb, profile: Dictionary, lead: Callable) -> void:
 	var pressure := INF
@@ -23,6 +26,9 @@ static func decide(world, qb, profile: Dictionary, lead: Callable) -> void:
 	var read_time: float = T.AI_QB_THROW_TIME + fmod(world.los_y * 0.37 + world.athletes.size(), 1.0) - 0.4 + profile["read_delay"]
 	if read_deep:
 		read_time -= T.AI_QB_DEEP_READ_ADVANCE
+	if small and world.play_name in CROSSING_PLAYS and world.defensive_call == "cover_2" \
+			and world.custom_defense.is_empty() and profile["read_delay"] <= 0.0:
+		read_time -= T.AI_QB_COVER_2_CROSSING_ADVANCE
 	if world.play_time < read_time and pressure > T.AI_QB_PRESSURE:
 		return
 	var from := Vector3(qb.position.x, qb.position.y, T.RELEASE_HEIGHT)
