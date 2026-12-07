@@ -6,6 +6,7 @@ extends Node
 
 const C := preload("res://src/ui/ui_theme.gd")
 const PLAYLIST := "res://assets/music/tracks.json"
+const VisualFreeze := preload("res://src/game/visual_freeze.gd")
 const BASE_DB := -7.0     # sits under UI sounds; scaled by the music-volume setting
 
 static var resume_index := 0   # carry the playlist position across menu visits
@@ -36,7 +37,9 @@ func _ready() -> void:
 	player = AudioStreamPlayer.new()
 	player.finished.connect(next)
 	add_child(player)
-	if tracks.is_empty():
+	# --headless has no audio device. A track still playing when such a run quits (menu_flow,
+	# coop_queue_flow) leaks its playback in Godot 4.3's audio teardown (#650), so stay silent.
+	if tracks.is_empty() or DisplayServer.get_name() == "headless":
 		if widget:
 			widget.visible = false
 		return
@@ -78,7 +81,7 @@ func _start(i: int) -> void:
 	var t: Dictionary = tracks[i]
 	var st := _load_stream(str(t["file"]))
 	player.stream = st
-	if st:
+	if st and not VisualFreeze.on:   # #319: a wall-clock playback position never reaches a capture
 		player.play()
 	_refresh()
 

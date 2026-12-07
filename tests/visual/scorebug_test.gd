@@ -60,6 +60,30 @@ func _run() -> void:
 	check(overlay.team_score[0].text == "33" and overlay.team_score[1].text == "38", "the bug shows both two-digit scores")
 	check(is_equal_approx(overlay.bug.size.x, overlay.BUG_W), "two-digit scores keep the fixed %d px width (%.1f)" % [overlay.BUG_W, overlay.bug.size.x])
 	await capture("scorebug-two-digit")
+
+	# #600: the widest state (two-digit scores, the widest clock, the play clock up, 4TH & GOAL)
+	# keeps BUG_W with the movement meters still on screen, and the clock cells are sized to
+	# their widest text, so neither clock moves the row while it counts.
+	series.score = [88, 88]
+	series.downs.down = 4
+	series.downs.los = series.downs.goal - 5.0
+	series.downs.first_down_y = series.downs.goal
+	var down_rect := Rect2()
+	for t in [[125.0, 11], [44.0, 25], [11.0, 1], [40.0, 40]]:
+		series.clock.remaining = t[0]
+		series.clock.play_clock = t[1]
+		await _draw_text(overlay)
+		var row := "%s | %s | %s" % [overlay.clock_l.text, overlay.down_l.text, overlay.play_clock_l.text]
+		check(overlay.down_l.text == "4TH & GOAL" and overlay.play_clock_l.visible, "widest down text with the play clock up (%s)" % row)
+		check(is_equal_approx(overlay.bug.size.x, overlay.BUG_W), "%s keeps the fixed %d px width (%.1f)" % [row, overlay.BUG_W, overlay.bug.size.x])
+		check(down_rect == Rect2() or overlay.down_l.get_global_rect() == down_rect, "%s: the down cell doesn't move as the clocks count" % row)
+		down_rect = overlay.down_l.get_global_rect()
+	check(overlay.clock_l.text == "Q4 0:40" and overlay.play_clock_l.text == "PLAY :40", "capture shows the widest clocks")
+	var vp := root.get_visible_rect()
+	var meters: Rect2 = overlay.me_panel.get_global_rect()
+	check(vp.size.x == 1280.0 and vp.encloses(overlay.bug.get_global_rect()) and vp.encloses(meters), "scorebug and movement meters fit a 1280 px screen (meters at x=%.0f)" % meters.position.x)
+	check(meters.end.x <= overlay.bug.get_global_rect().position.x, "movement meters still sit left of the scorebug")
+	await capture("scorebug-widest")
 	series.score = [0, 0]
 
 	series.start_match(0, false)

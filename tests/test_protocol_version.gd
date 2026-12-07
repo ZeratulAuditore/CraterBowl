@@ -8,8 +8,14 @@ const MMServer := preload("res://src/net/mm_server.gd")
 ## A host whose sends are recorded instead of going over ENet.
 class RecordingHost extends NetSession:
 	var sent: Array = []
+	var connected := PackedInt32Array()
 	func _send(target: int, msg: Dictionary, _reliable: bool) -> void:
 		sent.append([target, msg])
+	func _on_peer_connected(id: int) -> void:
+		connected.append(id)
+		super._on_peer_connected(id)
+	func _peers() -> PackedInt32Array:
+		return connected
 
 class RecordingMM extends MMServer:
 	var sent: Array = []
@@ -79,6 +85,30 @@ func test_lobby_host_checks_version_before_seating() -> void:
 	host._on_packet(3, var_to_bytes(P.hello(5)))
 	assert_true(host.lobby.players.has(3), "matching peer joins the lobby")
 	host.free()
+
+## #667: `lobby` state and events go to admitted peers only (seated in the lobby or on an athlete),
+## one send each, never to a peer still awaiting its hello or one being refused.
+func test_lobby_and_events_reach_only_admitted_peers() -> void:
+	var host := _host(5)
+	host.lobby_mode = true
+	host.lobby = preload("res://src/net/lobby.gd").new()
+	host.lobby.add(1)   # the host's own seat (never a connected peer)
+	host._on_peer_connected(2)
+	host._on_packet(2, var_to_bytes(P.hello(5)))   # admitted to the lobby
+	host._on_peer_connected(3)                       # no hello yet
+	host._on_peer_connected(4)
+	host._on_packet(4, var_to_bytes(P.hello(4)))   # refused: wrong version
+	host.broadcast_lobby(host.lobby.to_dict())
+	assert_eq(_sent(host, "lobby").map(func(s): return s[0]), [2], "lobby state reaches only the admitted joiner, not the host itself or peers 3/4")
+	assert_eq(_sent(host, "lobby")[0][1]["v"], 5, "and still carries the host version (#317)")
+	host.free()
+	var game := _host(5)   # a match host: admitted = holds an athlete
+	game._on_peer_connected(2)
+	game._on_packet(2, var_to_bytes(P.hello(5)))
+	game._on_peer_connected(3)
+	game.broadcast_event("snap", {})
+	assert_eq(_sent(game, "ev").map(func(s): return s[0]), [2], "events reach only the seated peer")
+	game.free()
 
 func test_client_flags_version_refusal() -> void:
 	var client := NetSession.new()
@@ -161,3 +191,26 @@ func test_client_refuses_welcome_with_other_version() -> void:
 	older.free()
 	newer.free()
 	odd.free()
+
+## #317: a pre-#165 lobby host seats joiners in its lobby on connect and only sends `welcome` at
+## kickoff, so the client checks the host's version on the first `lobby` state too. That the
+## current host puts `v` on `lobby` is covered end to end by net_test.sh (its joiner would refuse).
+func test_client_refuses_lobby_without_version() -> void:
+	var client := _client(5)
+	var lobbies: Array = []
+	client.lobby_received.connect(func(st): lobbies.append(st))
+	client._on_packet(1, var_to_bytes({"k": "lobby", "s": {"phase": 0}}))
+	assert_eq(lobbies.size(), 0, "pre-#165 host's lobby state is never shown")
+	assert_eq(client.refused_reason, "This server runs an older Crater Bowl (server is an older build, you have v5)")
+	assert_true(client.version_refused, "counts as a version refusal (no capacity hint)")
+	var other := _client(5)
+	other._on_packet(1, var_to_bytes({"k": "lobby", "s": {"phase": 0}, "v": 4}))
+	assert_eq(other.refused_reason, "This server runs an older Crater Bowl (server is v4, you have v5)")
+	var ok := _client(5)
+	ok.lobby_received.connect(func(st): lobbies.append(st))
+	ok._on_packet(1, var_to_bytes({"k": "lobby", "s": {"phase": 0}, "v": 5}))
+	assert_eq(lobbies.size(), 1, "matching lobby state goes through")
+	assert_eq(ok.refused_reason, "", "and doesn't refuse")
+	client.free()
+	other.free()
+	ok.free()
