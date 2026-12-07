@@ -7,6 +7,7 @@ extends RefCounted
 ## - 5v5 Slants against Cover 2 (#754)
 ## - 7v7 Slants against Cover 3 (#755)
 ## - 7v7 Deep Shot against Cover 1 (#756)
+## - 3v3 crossing routes against Cover 1 (#761)
 
 const T := preload("res://src/sim/tuning.gd")
 const Passing := preload("res://src/sim/passing.gd")
@@ -26,10 +27,14 @@ static func decide(world, qb, profile: Dictionary, lead: Callable) -> void:
 		and DefensivePlaybook.CALLS.get(world.defensive_call, {}).get("family") == DefensivePlaybook.Family.ZONE
 	var read_slants: bool = built_in_defense and world.athletes.size() == 14 and world.play_name == "Slants" \
 		and world.defensive_call == "cover_3" and profile["level"] != "easy"
+	var small_cover_one: bool = small and built_in_defense and world.defensive_call == "cover_1" \
+		and profile["level"] == "normal"
 	var read_lane: bool = small or read_deep or read_slants
 	var power: float = profile["pass_power"]
 	if read_slants:
 		power = T.AI_QB_SLANTS_COVER_3_POWER
+	if small_cover_one and world.play_name == "Mesh":
+		power = T.AI_QB_MESH_COVER_1_POWER
 	var read_time: float = T.AI_QB_THROW_TIME + fmod(world.los_y * 0.37 + world.athletes.size(), 1.0) - 0.4 + profile["read_delay"]
 	if read_slants:
 		read_time -= T.AI_QB_SLANTS_COVER_3_ADVANCE
@@ -41,6 +46,8 @@ static func decide(world, qb, profile: Dictionary, lead: Callable) -> void:
 	if small and world.play_name in CROSSING_PLAYS and world.defensive_call == "cover_2" \
 			and world.custom_defense.is_empty() and profile["read_delay"] <= 0.0:
 		read_time -= T.AI_QB_COVER_2_CROSSING_ADVANCE
+	if small_cover_one and world.play_name == "Slants":
+		read_time += T.AI_QB_SLANTS_COVER_1_DELAY
 	if built_in_defense and world.athletes.size() == 10 and world.play_name == "Slants" \
 			and world.defensive_call == "cover_2" and profile["level"] != "easy":
 		read_time -= T.AI_QB_SLANTS_COVER_2_ADVANCE

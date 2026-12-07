@@ -166,6 +166,8 @@ const AI_QB_THROW_TIME := 2.0
 const AI_QB_COVER_2_CROSSING_ADVANCE := 1.15   # 3v3 Mesh and Slants before the crossing window closes
 const AI_QB_SLANTS_COVER_2_ADVANCE := 0.75  # s: 5v5 quick game before the underneath zone closes
 const AI_QB_PASS_POWER := 0.65
+const AI_QB_MESH_COVER_1_POWER := 0.95   # 3v3 Normal: quick ball to a Mesh receiver before the man closes
+const AI_QB_SLANTS_COVER_1_DELAY := 1.0  # s: 3v3 Normal: let the slant clear man coverage if the pocket holds
 const AI_QB_DEPTH_WEIGHT := 0.2
 const AI_QB_PRESSURE := 3.0
 

@@ -67,6 +67,8 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   Cover 2. The earlier throw reaches the crossing route before the underneath zone closes.
   In 7v7 Classic against built-in Cover 3, Normal and Hard QBs use that lane read on Slants, start it
   0.75 s earlier and throw at 0.95 power (#755).
+  Against built-in Cover 1 in 3v3 Classic, Normal QBs throw Mesh at 0.95 power. On Slants they wait up
+  to one more second to start the read, with the existing early release under pressure (#761).
 - **QB (run call):** hands off to the RB within `AI_HANDOFF_WINDOW` (1.5 s); linemen block toward the called lane.
 - **Receivers:** run their route paths, steer around a defender in the lane, settle at the end of comeback routes.
 - **Linemen:** pass-protect against the nearest free rusher within `PROTECTION_RANGE` (8 yd).
@@ -157,6 +159,11 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   catches at least 10 yd downfield from 1 to 10 in the 20-spot sample. All 20 targets were at least
   10 yd past the line, and there were zero interceptions in either sample. More velocity at the
   old release time found at most one catch. Advancing 0.85 s took three of the 20 throws underneath.
+- **3v3 crossings against Cover 1 (#761).** Mesh needs a faster pass while the shallow receiver
+  has room. Higher power raised Normal Mesh from 0 to 9 completions and cut picks from 20 to 0.
+  Slants needs longer to clear the man defender. The later read raised Normal Slants from 0 to 11
+  completions, with picks down from 14 to 0. Each sample used 20 distinct starting spots. Advancing
+  Slants by 0.35 s instead made all 20 throws interceptions.
 - Bots obey the same skill rules as humans (no-sprint ball security), so they model good habits.
 - The QB leads receivers along their route. A linear lead threw curls and outs to empty grass.
 - **The 3v3 QB reads underneath coverage (#615).** `ai_passing.gd` predicts the closest point to
