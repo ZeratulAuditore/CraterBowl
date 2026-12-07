@@ -226,16 +226,27 @@ new actions rejected as unknown, a different lobby shape).
   Unlike #224 this did bump `VERSION` (24 → 25): a v24 host built before #317 sends `lobby` with no
   `v`, which a new client would take for a pre-#165 host. With the bump that host refuses the new
   client's hello first.
-- **Matchmaker.** `mm_client` puts `v` on `enq`. `mm_server` answers a mismatch (or a missing `v`)
-  with `{"k":"refused","why":…,"v":…}` and doesn't queue the player. `mm_client` emits `refused` and
-  hangs up, and `main.gd:_queue_up` sends the player back to the menu with the reason as the status.
+- **Matchmaker.** `mm_client` puts `v` on `enq`. `mm_server` answers a version it doesn't accept (or a
+  missing `v`) with `{"k":"refused","why":…,"v":…}` and doesn't queue the player. `mm_client` emits
+  `refused` and hangs up, and `main.gd:_queue_up` sends the player back to the menu with the reason as
+  the status.
+- **Rollouts: several versions on one matchmaker (#222).** `mm_server` always accepts its own
+  `protocol_version` and also every version in `--accept-versions=31,32` (`accept_flag`, ints only;
+  the startup log prints `MM accepts protocol vN [..]`). So a hosted matchmaker can be deployed on
+  the new build with the old version still accepted, and keep it there until players have updated.
+  Each queue entry carries its `v` and `matchmaker.gd` groups by it like it groups by game, mode
+  and size: a match, and so its elected host, only ever holds one version (`match.v`, logged on
+  `MM formed … v32`). Refusals still name the matchmaker's own version. A party whose members run
+  different versions never completes, so it waits. The server browser is version-aware too:
+  `mm_client` puts `v` on `list` and `register`, the registry stores the host's `v`, and
+  `listing(now, v)` hides lobbies of another version. A `list` or lobby with no `v` (a build from
+  before #222) hides nothing, as before, so no `VERSION` bump was needed: older matchmakers ignore
+  the extra keys. Test: `tests/test_mm_versions.gd`.
 - **Reasons** (`Protocol.version_refusal`, ≤ 120 chars): older client → `Update Crater Bowl to play
   online (server is vX, you have vY)`; newer client → `This server runs an older Crater Bowl (server
   is vX, you have vY)`; no version → `…(server is vX, you have an older build)`. The client-side
   `Protocol.host_version_refusal` says the same from the client's side (`server is an older build`
   when the welcome has no `v`).
-- **Not covered yet.** The server browser (`list`, `register`) is not version-aware, and
-  the matchmaker refuses rather than queueing each version separately during a rollout (#222).
 
 ### When to bump `Protocol.VERSION`
 
@@ -378,16 +389,16 @@ a mistyped `enq.mode` or lobby `code`/`size` is refused. Test: `tests/test_mm_wi
 
 | `k` | Direction | Payload / effect |
 |---|---|---|
-| `enq` | C→MM | `mode` (casual/competitive/coop, #263), `size`, `rating`, `name`, `party`, `party_size`, `game`, `seat`, `v` (protocol version, #165) → `mm.enqueue`, or `refused` on a version mismatch |
-| `refused` | MM→C | `why`, `v`: the client's version doesn't match (#165); the client hangs up and shows `why` on the menu |
+| `enq` | C→MM | `mode` (casual/competitive/coop, #263), `size`, `rating`, `name`, `party`, `party_size`, `game`, `seat`, `v` (protocol version, #165) → `mm.enqueue` (queued with same-`v` players only, #222), or `refused` on a version the matchmaker doesn't accept |
+| `refused` | MM→C | `why`, `v`: the client's version isn't accepted (#165, #222); the client hangs up and shows `why` on the menu |
 | `queued` | MM→C | `ok`, `n` (queue length) |
 | `match` | MM→C | `role:"host"` + `mode`, `size`, `expected`, `seats` (seat token → team), `teams` (name → team, legacy), `game`; `role:"join"` + `code`; or `role:"cancel"` to an elected host whose order expired (#308) |
 | `hosting` | C→MM | `code` from the elected host → MM sends `match/join` to the others when the code arrives before the order deadline; an empty or malformed `code` (not exactly `InviteCode.encode`'s `XXXXX-XXXXX`, #55) means the host failed |
-| `list` / `lobbies` | C↔MM | server browser: `registry.listing()` + `queued` count |
-| `register` / `registered`, `unregister` | C↔MM | public lobby advertising |
+| `list` / `lobbies` | C↔MM | server browser: `list` carries `v` (#222) → `registry.listing(now, v)` (same-version and unversioned lobbies) + `queued` count |
+| `register` / `registered`, `unregister` | C↔MM | public lobby advertising; `register` carries the host's `v` (#222) |
 
-- `matchmaker.gd:tick` (called from `mm_server._process` every frame) forms matches per (game, mode,
-  size). Parties are one unit once all `party_size` members queued and must fit one team. Competitive
+- `matchmaker.gd:tick` (called from `mm_server._process` every frame) forms matches per (protocol
+  version, game, mode, size). Parties are one unit once all `party_size` members queued and must fit one team. Competitive
   filters by rating window `min(100 + 25·waited, 600)`. A match forms when full, or after `CASUAL_WAIT`
   8 s / `COMP_WAIT` 15 s with ≥ 2 players. Host = oldest unit's first member. Teams: `unit_teams`.
 - **Seat tokens (#59).** Display names aren't unique, so queue seating is keyed by a per-queue token:
@@ -402,7 +413,7 @@ a mistyped `enq.mode` or lobby `code`/`size` is refused. Test: `tests/test_mm_wi
 - **Install ids (#102).** Ranked records are keyed by a per-install id (`Cosmetics.install_id`, 8 random
   bytes hex, minted by `main.gd:install_id()`). A joiner sends it as the `id` lobby action next to `name`.
   The host validates it (`Cosmetics.valid_install_id`), keeps it in `peer_installs` (not in the broadcast
-  lobby state), and `_record_ranked` keys each human by `ranked_key(owner, aid)`. The broadcast `ranked`
+  lobby state), and `components/match_awards.gd` `_record_ranked` keys each human by `ranked_key(owner, aid)`. The broadcast `ranked`
   event is keyed by athlete id, so ids never leave the host. An older client sends no id and is keyed by
   name. Test: `net_test.sh` checks that the id the client minted is the one the host received.
 - Disconnect from the MM dequeues the peer and drops its registry entry. An elected host that fails
@@ -458,5 +469,4 @@ a mistyped `enq.mode` or lobby `code`/`size` is refused. Test: `tests/test_mm_wi
 - #20 C14 Spectators
 - #26 C20 Rematch and keep-the-lobby
 - #55 No rate limits on client actions or matchmaker messages
-- #222 Matchmaker serves more than one protocol version during a rollout
 - #223 CI enforces the `Protocol.VERSION` bump

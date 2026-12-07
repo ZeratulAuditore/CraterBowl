@@ -14,6 +14,7 @@ Feature-level doc: how this works **today** on `main`. The in-match game is in t
 
 ## Architecture (how the menu drives the game)
 - `scenes/menu.tscn` is the main scene. It forwards straight to `main.tscn` when headless or when any user arg (after `--`) is given, so tests, dedicated hosts and the matchmaker behave exactly as before. Three flags are the exception and keep a windowed launch on the menu: `--menu`, `--no-migrate` (skip the legacy-dir copy) and `--settings-file=<path>`. Any other flag alongside them still skips it. Headless boots always skip the menu. Rule: `Launch.should_skip_menu()`, tested in `tests/test_out_of_game.gd`.
+  The scene stores its Godot UID so an editor save keeps the same scene identifier (#532).
 - **Autoload `Launch`** (`src/ui/launch.gd`):
   - `start_game(opts)` stores options that `main._cli_args()` merges in. **A menu choice is the same thing as a CLI launch** (`{"host": true}` == `--host`), so every menu path runs code the test suite already covers.
   - Owns the in-match **Esc overlay** (resume / controls / leave match / quit). Offline play pauses; online play keeps running.
@@ -52,7 +53,7 @@ Feature-level doc: how this works **today** on `main`. The in-match game is in t
   - Needs Godot 4.3 export templates in `~/.local/share/godot/export_templates/4.3.stable/`, from the official `Godot_v4.3-stable_export_templates.tpz` release asset.
 - Version: bump `VERSION` (semver). The menu shows it, and the game prints `Crater Bowl vX (OS)` at startup for bug reports.
 - `deploy/README-player.txt` ships inside each zip (how to host/join, ports, controls, data location).
-- **Matchmaker hosting:** `deploy/Dockerfile.matchmaker` (Docker) or `deploy/crater-bowl-mm.service` (systemd). Either runs the exported Linux binary with `--headless -- --matchmaker --port=24600` on UDP 24600.
+- **Matchmaker hosting:** `deploy/Dockerfile.matchmaker` (Docker) or `deploy/crater-bowl-mm.service` (systemd). Either runs the exported Linux binary with `--headless -- --matchmaker --port=24600` on UDP 24600. During a rollout append `--accept-versions=<old>` so players who haven't updated still queue, each version only with itself (#222).
 - **itch.io:** `ITCH_TARGET=<user>/crater-bowl ./scripts/publish_itch.sh` pushes all three zips with butler (channels windows/linux/macos). It never runs implicitly.
 
 ### Store copy (draft)

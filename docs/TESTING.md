@@ -164,6 +164,13 @@ your change**, and stage only your own paths (`AGENTS.md` "Shipping").
    Set `GODOT` to the Windows `*_console.exe` so stdout reaches the log. Display scaling enlarges
    PNGs (1280x720 comes out about 2558x1438 at 200%).
 
+   Use **100% display scaling** for manual native-Windows runs of visual cases that send mouse
+   clicks through `Viewport.push_input()` (#591). At higher scaling, the UI can render correctly
+   while a click lands away from its target. In `play_call_menu_test.gd`, this can show up as a
+   click on the RUN tab leaving the play list unfiltered. To keep your desktop scale, run the
+   case with `./scripts/visual_test.sh play_call_menu` under WSL or use the CI capture and log
+   in the `visual-test-evidence` artifact.
+
 ## Automated screenshots for pull requests
 
 Run `./scripts/visual_test.sh` to execute rendered integration tests on a private Xvfb display.
@@ -314,7 +321,7 @@ Flags (all optional; implemented in `tools/capture.gd`):
 Env: `RES=1920x1080` (default 1280x720), `TIMEOUT=240`, `GODOT=/path/to/godot`.
 
 Notes:
-- Frames run at `--fixed-fps 60`, so frame N is the same game moment as frame N in
+- Frames run at `--fixed-fps` the sim tick rate (`scripts/tick_rate.sh`, 60), so frame N is the same game moment as frame N in
   `tests/game_flow.gd`. Shots are deterministic up to AI randomness.
 - shot.sh passes `test_shot_*` profile/leaderboard/ranked/replay paths unless you override them,
   so screenshots never touch the player's real save data.

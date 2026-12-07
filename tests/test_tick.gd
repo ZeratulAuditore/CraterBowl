@@ -3,25 +3,35 @@ extends "res://tests/test_case.gd"
 ## tick <-> seconds conversion must agree with it. Changing the physics rate in one place only
 ## used to silently break interpolation and replay timing.
 
-const Tick := preload("res://src/sim/tick.gd")
 const Interp := preload("res://src/net/interpolator.gd")
 const Replay := preload("res://src/sim/replay.gd")
+const PHYSICS_RATE := "physics/common/physics_ticks_per_second"
 
 ## Files that convert ticks to seconds. They must read Tick, not spell the rate out.
 const DERIVED := ["res://src/net/interpolator.gd", "res://src/sim/replay.gd",
 	"res://src/sim/world.gd", "res://src/sim/ball_flight.gd", "res://src/sim/tackling.gd", "res://src/game/player.gd"]
 
 func test_project_sets_physics_rate_explicitly() -> void:
+	assert_configured_rates("res://project.godot")
+
+func test_project_save_preserves_physics_rates() -> void:
+	var path := "user://test_tick_project.godot"
+	var result := ProjectSettings.save_custom(path)
+	assert_eq(result, OK, "Godot saves a copy of the project settings")
+	if result == OK:
+		assert_configured_rates(path)
+		DirAccess.remove_absolute(path)
+
+func assert_configured_rates(path: String) -> void:
 	var cf := ConfigFile.new()
-	assert_eq(cf.load("res://project.godot"), OK, "project.godot loads")
-	assert_true(cf.has_section_key("physics", "common/physics_ticks_per_second"),
-		"project.godot sets physics/common/physics_ticks_per_second explicitly (not the engine default)")
-	assert_eq(int(cf.get_value("physics", "common/physics_ticks_per_second", -1)), Tick.RATE,
-		"project.godot physics_ticks_per_second == Tick.RATE")
+	assert_eq(cf.load(path), OK, "%s loads" % path)
+	for feature: String in ["editor", "template"]:
+		var key := "common/physics_ticks_per_second." + feature
+		assert_eq(cf.get_value("physics", key, -1), Tick.RATE, "%s sets %s explicitly" % [path, key])
 
 func test_engine_runs_at_tick_rate() -> void:
-	assert_eq(int(ProjectSettings.get_setting("physics/common/physics_ticks_per_second")), Tick.RATE,
-		"ProjectSettings physics rate == Tick.RATE")
+	assert_eq(ProjectSettings.get_setting_with_override(PHYSICS_RATE), Tick.RATE,
+		"effective ProjectSettings physics rate == Tick.RATE")
 	assert_eq(Engine.physics_ticks_per_second, Tick.RATE, "Engine.physics_ticks_per_second == Tick.RATE")
 
 func test_derived_rates_follow_tick() -> void:
@@ -44,3 +54,23 @@ func test_no_hardcoded_rate_in_derived_sites() -> void:
 			var code: String = line.split("#")[0]
 			if re.search(code):
 				errors.append("%s:%d spells the tick rate out (%s); use Tick.RATE/HZ/DT" % [path, n, line.strip_edges()])
+
+## #301: test harnesses, tools and scripts read the rate too (Tick in GDScript, scripts/tick_rate.sh
+## in shell), so a rate change can't leave them stepping or forcing 60 Hz. Comments may say 60.
+func test_harnesses_read_the_rate() -> void:
+	var re := RegEx.create_from_string("\\b1\\.0 ?/ ?60\\b|[*/] ?60\\.0\\b|fixed-fps\"?,? \"?60\\b")
+	for path in _files("res://tests") + _files("res://tools") + _files("res://scripts"):
+		var n := 0
+		for line in FileAccess.get_file_as_string(path).split("\n"):
+			n += 1
+			if re.search(line.split("#")[0]):
+				errors.append("%s:%d spells the tick rate out (%s); use Tick.DT/HZ/RATE or $TICK_RATE" % [path, n, line.strip_edges()])
+
+func _files(dir: String) -> Array[String]:
+	var out: Array[String] = []
+	for f in DirAccess.get_files_at(dir):
+		if f.ends_with(".gd") or f.ends_with(".sh"):
+			out.append(dir.path_join(f))
+	for d in DirAccess.get_directories_at(dir):
+		out.append_array(_files(dir.path_join(d)))
+	return out
