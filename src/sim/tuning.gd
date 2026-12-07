@@ -47,6 +47,8 @@ const OPTION_WIDTH := 4.0       # a bot QB on an option runs the pitch man's pat
 const AI_OPTION_READ := 3.5     # a bot QB on an option pitches when a free defender gets this close (#555)
 const MESH_SIDE := 0.9          # a handoff called to a side: the carrier meets the QB this far to it (#555)
 const MOTION_SPEED := 6.0       # yd/s a player in pre-snap motion jogs his drawn path (#555)
+const MOTION_DEPTH := 2.5       # yd off the ball the QB's man in motion jogs (#348): behind the line (1), in front of the QB (5)
+const MOTION_OUT := 6.0         # yd a man the QB motions from near the ball goes to the outside (#348)
 const HUDDLE_DEPTH := 7.0       # the offense huddles this far behind the ball (src/sim/huddle.gd)
 const HUDDLE_JOG_SPEED := 8.0   # yd/s breaking the huddle to the line (a 7v7 wideout: ~2.4 s)
 const HUDDLE_BREAK_MAX := 5.0   # s: anyone not set by then (bodies in the way) is placed on his spot
@@ -127,9 +129,9 @@ const ENGAGE_FACING_DOT := 0.3
 const ENGAGE_FOE_MOVING := 1.0
 const ENGAGE_FOE_HEADING_DOT := 0.2
 const BLOCK_DRIVE := 0.7       # fraction of defender displacement taken from blocker
-const BLOCK_HOLD := 1.5
 const BLOCK_IMMUNITY := 0.75
 const BLOCKER_BEATEN := 1.5   # after a shed, the blocker cannot re-engage for this long
+const BLOCKING_POCKET_TIME := [3.0, 2.5, 2.5]   # clean-pocket seconds per training level (#534)
 # Line Play 2.0 contact read (#518, docs/design/line-play-v2.md): src/sim/line_play.gd
 const READ_SIDE_DEADZONE := 0.35   # move dir across the blocker->rusher axis below this reads MIDDLE
 const READ_WIN_LEVERAGE := 0.4     # a blocker who wins the read grabs with the leverage bar this far his way
@@ -192,6 +194,7 @@ const AI_SPY_DEPTH := 6.0
 const AI_DEEP_ZONE := 14.0
 const AI_PROTECT_BALL_RANGE := 4.0 # don't sprint with a defender this close
 const AI_SPY_BLITZ_TIME := 3.5     # QB still holding it: the spy attacks
+const AI_QB_LANE_FRACTION := 0.67   # early-flight obstruction before the receiver contest
 const AI_QB_MIN_SEPARATION := 1.5
 const AI_QB_MAX_HOLD := 3.2
 

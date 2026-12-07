@@ -12,7 +12,7 @@ signal lobby_changed()
 signal refused(reason: String)
 signal connection_failed()     # client: the initial connection never reached the host
 signal host_lost()             # client: the host went away (quit, crashed, timed out) mid-session
-signal host_stalled()          # client: in the match, nothing from the host for STALL_AFTER s (#86)
+signal host_stalled()          # client: in the match or lobby, nothing from the host for STALL_AFTER s (#86, #175)
 signal host_recovered()        # client: the host was heard from again before DROP_AFTER
 
 const P := preload("res://src/net/protocol.gd")
@@ -28,7 +28,11 @@ const FULL_MATCH_REASON := "Match full: every seat is taken"
 const STALL_AFTER := 2.0       # s of silence: warn ("Connection to host lost...")
 const DROP_AFTER := 4.0        # s of silence: give up -> host_lost (the #17 reconnect grace would go here)
 const SILENCE_STEP_MAX := 0.25 # s: one frame counts at most this much, so our own hitch isn't the host's silence
+const LOBBY_BEAT := 1.0        # s: host -> lobby heartbeat, so a quiet lobby isn't silence (#175)
 const HELLO_TIMEOUT := 5.0      # s: server refuses a peer that never says hello (a pre-#165 build)
+# #55: `act` + `lact` a peer may queue per second. A real client sends one per non-echo key press or
+# menu click, plus 4 `lact` in one frame on joining; why 30: docs/design/netcode.md "Rate limits".
+const ACTION_RATE_MAX := 30
 
 enum Mode { OFFLINE, SERVER, CLIENT }
 
@@ -55,9 +59,12 @@ var host_silence := 0.0        # client: seconds since the last packet from the 
 var stalled := false           # client: the watchdog is warning (host_stalled sent, not yet recovered)
 var _host_gone := false        # client: host_lost already sent (once per session)
 var _watch_us := 0             # client: wall clock of the previous watchdog step
+var _host_beats := false       # client: heard a lobby heartbeat, so silence counts in the lobby too (#175)
+var _beat_t := 0.0             # server: s since the last lobby heartbeat
 var version_refused := false   # client: the refusal was a protocol version mismatch (#165)
 var protocol_version := P.local_version()   # both: announced (client) / required (server) wire version
 var _awaiting_hello := {}      # server: peer_id -> true until its hello arrives (#165)
+var _action_rate := preload("res://src/net/rate_limit.gd").new(ACTION_RATE_MAX, "NET action cap")   # server (#55)
 
 func _ready() -> void:
 	api = SceneMultiplayer.new()
@@ -86,6 +93,7 @@ func join(address: String, port: int) -> Error:
 	host_silence = 0.0
 	stalled = false
 	_host_gone = false
+	_host_beats = false
 	if not api.server_disconnected.is_connected(_on_server_disconnected):
 		api.server_disconnected.connect(_on_server_disconnected)
 	if not api.connection_failed.is_connected(_on_connection_failed):
@@ -114,10 +122,13 @@ func _lose_host(why: String) -> void:
 	host_lost.emit()
 
 ## Client watchdog (#86): armed once we're seated in the match (the host then sends snapshots
-## every other tick). Wall clock, so time scale doesn't matter; each frame counts at most
+## every other tick) or have heard a lobby heartbeat (#175: the host beats every LOBBY_BEAT s
+## until the match starts). Wall clock, so time scale doesn't matter; each frame counts at most
 ## SILENCE_STEP_MAX so a hitch on our side (loading, a debugger) isn't blamed on the host.
-func _process(_delta: float) -> void:
-	if mode != Mode.CLIENT or my_athlete < 0 or refused_reason != "" or _host_gone:
+func _process(delta: float) -> void:
+	if mode == Mode.SERVER:
+		_beat_lobby(delta)
+	if mode != Mode.CLIENT or (my_athlete < 0 and not _host_beats) or refused_reason != "" or _host_gone:
 		_watch_us = 0
 		return
 	var now := Time.get_ticks_usec()
@@ -139,6 +150,16 @@ func watch_host(step: float) -> void:
 		if peer != null:
 			peer.close.call_deferred()   # stop sending into the void; the menu frees us anyway
 
+## Server (#175): a lobby where nothing changes sends nothing, so the host says "hb" to its
+## lobby players every LOBBY_BEAT s; from the start on, snapshots keep the watchdog fed.
+func _beat_lobby(delta: float) -> void:
+	if not (lobby_mode and lobby != null and lobby.phase == lobby.Phase.LOBBY):
+		return
+	_beat_t += delta
+	if _beat_t >= LOBBY_BEAT:
+		_beat_t = 0.0
+		_send_admitted({"k": "hb"})
+
 func _heard_host() -> void:
 	host_silence = 0.0
 	if stalled and not _host_gone:
@@ -150,6 +171,10 @@ func human_athletes() -> Array:
 	return peer_athlete.values()
 
 func _send(target: int, msg: Dictionary, reliable: bool) -> void:
+	# A peer only our bookkeeping knows (gone this frame, or a test's stand-in seat) gets nothing:
+	# SceneMultiplayer would drop it anyway and log ERR_BUG, which the test runners fail on (#280).
+	if target > 1 and not _peers().has(target):
+		return
 	var m := MultiplayerPeer.TRANSFER_MODE_RELIABLE if reliable else MultiplayerPeer.TRANSFER_MODE_UNRELIABLE_ORDERED
 	api.send_bytes(var_to_bytes(msg), target, m, 0 if reliable else 1)
 
@@ -215,6 +240,11 @@ func set_assignment(id: int, aid: int) -> void:
 	peer_athlete[id] = aid
 	_send(id, {"k": "welcome", "aid": aid, "size": match_size, "mode": match_mode, "v": protocol_version}, true)
 
+## Server: one reliable event for one peer (#513: catching up a peer seated mid-match).
+func send_event(id: int, n: String, d: Dictionary) -> void:
+	if mode == Mode.SERVER:
+		_send(id, {"k": "ev", "n": n, "d": d}, true)
+
 func _on_peer_disconnected(id: int) -> void:
 	_awaiting_hello.erase(id)
 	if lobby != null and lobby.players.has(id):
@@ -259,17 +289,36 @@ func take_input(aid: int) -> Dictionary:
 func acks() -> Dictionary:
 	return _input_acks.duplicate()
 
+## Each seated peer gets the snapshot with only its own input ack: an ack for every client grew
+## the shared packet 16 bytes per client, past ENet's MTU in a full 7v7 (#645).
 func broadcast_snapshot(snap: Dictionary) -> void:
-	if mode == Mode.SERVER and not peer_athlete.is_empty():
-		_send(0, snap, false)
+	if mode != Mode.SERVER:
+		return
+	for id in peer_athlete:
+		var aid: int = peer_athlete[id]
+		snap["ack"] = {aid: _input_acks[aid]} if _input_acks.has(aid) else {}
+		_send(id, snap, false)
 
 func broadcast_event(n: String, d: Dictionary) -> void:
 	if mode == Mode.SERVER and not peer_athlete.is_empty():
-		_send(0, {"k": "ev", "n": n, "d": d}, true)
+		_send_admitted({"k": "ev", "n": n, "d": d})
 
 func broadcast_lobby(state: Dictionary) -> void:
-	if mode == Mode.SERVER and not api.get_peers().is_empty():
-		_send(0, {"k": "lobby", "s": state}, true)
+	if mode == Mode.SERVER:
+		_send_admitted({"k": "lobby", "s": state, "v": protocol_version})
+
+## Server, reliable: one send per connected peer seated in the lobby or on an athlete (#667, #675).
+## A peer still awaiting its hello or being refused is in neither, so it hears nothing before it is let in.
+func _send_admitted(msg: Dictionary) -> void:
+	for id in _peers():
+		if peer_athlete.has(id) or (lobby != null and lobby.players.has(id)):
+			_send(id, msg, true)
+
+func _peers() -> PackedInt32Array:   # connected peer ids (tests fake this, as they fake _send)
+	return api.get_peers()
+
+func _now() -> float:   # s, for the action cap (tests fake it)
+	return Time.get_ticks_msec() / 1000.0
 
 func take_lobby_actions() -> Array:
 	var out := lobby_actions
@@ -302,6 +351,14 @@ func _refused_by_host(reason: String, version_mismatch: bool) -> void:
 	refused.emit(refused_reason)
 	peer.close.call_deferred()
 
+## Client (#224, #317): a pre-#165 host never checked our hello, so check the `v` on its first
+## `lobby` or `welcome`. A missing or different version hangs up like a version refusal.
+func _host_version_ok(msg: Dictionary) -> bool:
+	var why := P.host_version_refusal(msg.get("v"), protocol_version)
+	if why != "":
+		_refused_by_host(why, true)
+	return why == ""
+
 # ---- both ----
 func _on_packet(from: int, bytes: PackedByteArray) -> void:
 	var msg = bytes_to_var(bytes)   # never decodes objects
@@ -323,21 +380,22 @@ func _on_packet(from: int, bytes: PackedByteArray) -> void:
 			if mode == Mode.SERVER and peer_athlete.has(from):
 				_queue_input(peer_athlete[from], P.sanitize_input(msg))
 		"act":
-			if mode == Mode.SERVER and peer_athlete.has(from) and P.is_action(msg.get("act")):
+			if (mode == Mode.SERVER and peer_athlete.has(from) and P.is_action(msg.get("act"))
+					and _action_rate.allow(from, _now())):
 				actions.append([from, peer_athlete[from], msg["act"]])
 		"lact":
-			if mode == Mode.SERVER and lobby != null and lobby.players.has(from) and msg.get("act") is Dictionary:
+			# Drained only while the lobby is open (main._step_lobby), so later ones would pile up (#55).
+			if (mode == Mode.SERVER and lobby != null and lobby.phase == lobby.Phase.LOBBY and lobby.players.has(from)
+					and msg.get("act") is Dictionary and _action_rate.allow(from, _now())):
 				lobby_actions.append([from, msg["act"]])
+		"hb":
+			if mode == Mode.CLIENT and from == 1:
+				_host_beats = true
 		"lobby":
-			if mode == Mode.CLIENT and from == 1 and msg.get("s") is Dictionary:
+			if mode == Mode.CLIENT and from == 1 and msg.get("s") is Dictionary and _host_version_ok(msg):
 				lobby_received.emit(msg["s"])
 		"welcome":
-			if mode == Mode.CLIENT and from == 1:
-				# #224: a pre-#165 host never checked our hello, so check its version here.
-				var host_refusal := P.host_version_refusal(msg.get("v"), protocol_version)
-				if host_refusal != "":
-					_refused_by_host(host_refusal, true)
-					return
+			if mode == Mode.CLIENT and from == 1 and _host_version_ok(msg):
 				var size = msg.get("size", 7)
 				var rules = msg.get("mode", "classic")
 				var aid = msg.get("aid")

@@ -83,6 +83,8 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
   - **Offense:** the formation picker and **ALL / PASS / RUN** tabs.
   - **Defense:** **ALL / MAN / ZONE / BLITZ** tabs (a custom call with a rusher off the line counts as blitz,
     any man job as man, else zone), and the formation picker when your playbook has its own formations.
+  - A tab with no plays behind it is hidden, so a list without runs (Chaosball, a 3v3 without a back, a
+    pass-only playbook) shows ALL / PASS only (#643). In Chaosball the defense gets no menu: it has no calls.
   - The tab and page stay put between downs; switching sides or starting a new match goes back to ALL, page 1 (#551).
 - Cards, five across and two rows a page (◀ ▶ when there are more): each shows a diagram of the play drawn
   from the alignment (routes, run path, block and pull lines; zones, man lines, rush arrows) and its name. Click
@@ -145,6 +147,8 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
   carrier comes into the handoff at full speed. Space again while he moves snaps at once. No play call, audible or
   Flip play once he moves. Kickoffs, kick plays and Chaosball have no motion. Online the host moves him; a
   snapshot bit (`MOTION_FLAG`) tells clients he's moving, for route art and the call lock.
+  A play with no drawn motion lets the QB send a man himself (Z, #348, [offense.md](offense.md)); a drawn one
+  keeps the QB's key locked out.
 - **Defense:** rush and QB spy (shadow the QB 6 yd off, attack when he runs or holds it 3.5 s) work for any
   player, DL included; zone players drop to the spot (deep from 14 yd past the line); man defenders trail the
   receiver drawn for them. A defender with no job in the call gets a default (CB: man on his side's WR; S: deep
@@ -160,11 +164,11 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
   are untouched. Custom plays go over the wire whole (`cplay` / `cdefense`), validated field by field
   (`Playbook.sanitize_play`); the host never needs anyone's playbook file.
 - **Custom calls don't ride snapshots.** The first version put the call in every pre-snap snapshot; a 7v7 pre-snap
-  snapshot is already 1392 of its 1400-byte budget and the calls added up to 940 bytes. Now the host sends a call
+  snapshot was already 1392 of its then 1400-byte budget (the real limit is 1364, #645) and the calls added up to 940 bytes. Now the host sends a call
   once, as a reliable `custom_call` event, and the snapshot's `pl`/`dc` say `"*"` (smaller than any built-in
-  name). A client that joined after the call shows the play's name as "Custom play" and no drawn-route art until
-  the next call.
-- **The pitch reuses the snap's flight** (`World._step_snap`) instead of a lateral pass: a thrown ball would be
+  name). A peer seated mid-match missed those events, so the host sends it the calls in effect (`World.custom_calls`)
+  right after its welcome (#513); before that it showed "Custom play" and no drawn-route art until the next call.
+- **The pitch reuses the snap's flight** (`ball_flight.gd` `step_snap`) instead of a lateral pass: a thrown ball would be
   catchable by defenders, droppable, and counted as a pass. A pitch can't be intercepted or fumbled in the air.
 - **The menu stays top right and two rows tall** so it never covers the line (the HUD test pins it to the top 45%
   of the screen); tabs and pages handle long playbooks. Diagrams draw from alignments, not live positions, so
@@ -232,7 +236,8 @@ default playbook is the built-in plays ([offense](offense.md#play-calling-pre-sn
   `tests/flow/segments/playbook_call.gd` (real keys: the first-play call, RUN tab, a card, Space, G pitches),
   `tests/flow/segments/huddle_play_call.gd` (the huddle, the mouse on the menu, a card breaks it, Q, Space),
   `tests/flow/segments/practice_plays.gd` (PLAYBOOKS → PRACTICE, the line bar, a rep and its reset, edit, save, re-run),
-  `tests/visual/play_call_menu_test.gd` (`play-menu-*`), `tests/visual/playbook_editor_test.gd` (`playbook-editor-*`,
+  `tests/visual/play_call_menu_test.gd` (`play-menu-*`), `tests/visual/chaos_play_call_test.gd`
+  (`chaos-play-menu-offense`, `chaos-presnap-defense`), `tests/visual/playbook_editor_test.gd` (`playbook-editor-*`,
   `bots-playbook-pickers`), `tests/visual/practice_plays_test.gd` (`playbooks-practice-button`, `practice-plays-hud`, `practice-plays-editor`),
   `tests/visual/huddle_test.gd` (`huddle-play-call`, `huddle-break`, `huddle-lined-up`,
   `huddle-defense-picking`).

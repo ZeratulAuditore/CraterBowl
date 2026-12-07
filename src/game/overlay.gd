@@ -15,6 +15,8 @@ const PlayCallMenu := preload("res://src/game/play_call_menu.gd")
 const Teams := preload("res://src/sim/teams.gd")
 const TeamLogos := preload("res://src/game/art/team_logos.gd")
 const TimeoutMeter := preload("res://src/game/timeout_meter.gd")
+const Controls := preload("res://src/ui/controls.gd")
+const ClockPlays := preload("res://src/sim/clock_plays.gd")
 ## The two teams on the bug (#233): team 0 = HELIOS, team 1 = NEBULA until the team picker
 ## (#234) calls set_teams(). Names/codes come from src/sim/teams.gd, not literals.
 var team_ids: Array = Teams.DEFAULT_IDS.duplicate()
@@ -31,7 +33,7 @@ const ACCENT := Color(0.36, 0.88, 1.0)
 const ALERT := Color(1.0, 0.42, 0.12)
 ## Fixed scorebug width (#116): reserving the play-clock cell keeps the bug from jumping
 ## and re-centering at the snap and the whistle. Content wider than this still grows it.
-const BUG_W := 744.0   # fits every state in Teko (#125 Slice A; was 600 with Rajdhani), +2 × (34 px logo + 8 px gap) for the team logos (#233)
+const BUG_W := 748.0   # #600: the widest state (88-88, Q4 0:00, 4TH & GOAL, PLAY :00) is 747; wider pushes the meters off a 1280 screen
 ## Bottom HUD stack (#116): scorebug flush to the bottom, the movement meters beside it and
 ## the status pill on its top-left edge, so nothing floats over the controlled player.
 const BUG_BOTTOM := 14.0
@@ -138,7 +140,7 @@ func _build_scorebug() -> void:
 	rows.add_theme_constant_override("separation", 4)
 	bug.add_child(rows)
 	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 13)   # 13, not 14: pays for the wider score cells (#413)
+	row.add_theme_constant_override("separation", 10)   # 10: the widest state fits BUG_W (#413, #600)
 	rows.add_child(row)
 	for t in 2:
 		var cell := HBoxContainer.new()
@@ -178,7 +180,7 @@ func _build_scorebug() -> void:
 			row.add_child(_divider())
 	row.add_child(_divider())
 	clock_l = _label(22, Color.WHITE, 700)
-	clock_l.custom_minimum_size.x = 70
+	clock_l.custom_minimum_size.x = Mats.ui_font(700).get_string_size("Q4 0:00", 0, -1, 22).x   # widest live clock (quarters <= 3:00): counting doesn't move the row (#600)
 	clock_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	row.add_child(clock_l)
 	row.add_child(_divider())
@@ -191,7 +193,7 @@ func _build_scorebug() -> void:
 	play_clock_div = _divider()
 	row.add_child(play_clock_div)
 	play_clock_l = _label(22, ACCENT, 800)
-	play_clock_l.custom_minimum_size.x = 84
+	play_clock_l.custom_minimum_size.x = Mats.ui_font(800).get_string_size("PLAY :00", 0, -1, 22).x   # its widest text (#600)
 	play_clock_l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	row.add_child(play_clock_l)
 	var details := HBoxContainer.new()
@@ -384,7 +386,10 @@ func on_event(n: String, d: Dictionary) -> void:
 			var credit := float(d.get("progress", 0.0))
 			if credit >= T.FORWARD_PROGRESS_BANNER:
 				show_banner("FORWARD PROGRESS", "+%d YD" % maxi(1, roundi(credit)), ACCENT, 1.6)
-		"recovery": show_banner("RECOVERED", "TURNOVER" if d.get("turnover", false) else "", ACCENT)
+		"kick_blocked": show_banner(_blocked_kick(), "", ALERT)
+		"recovery":   # the first pickup of a blocked kick is a return or the kicker's ball, not a TURNOVER (#607)
+			var blk: bool = d.get("blocked_kick", false)
+			show_banner(_blocked_kick() if blk else "RECOVERED", "RECOVERED" if blk else ("TURNOVER" if d.get("turnover", false) else ""), ACCENT)
 		"explode": show_banner("BALL EXPLODED", "", ALERT, 1.6)
 		"clock_warning": show_banner("ONE-MINUTE WARNING", "", ACCENT)
 		"timeout":
@@ -405,6 +410,10 @@ func _show_flag(text: String) -> void:
 	flag_l.text = text
 	flag_pill.visible = text != ""
 
+## The replay's words for a block (#578): BLOCKED PUNT, or BLOCKED KICK for a field goal or PAT.
+func _blocked_kick() -> String:
+	return "BLOCKED PUNT" if _play.get("kick", "") == "punt" else "BLOCKED KICK"
+
 ## Remember what the current play did, for the dead-ball summary.
 func _track_play(n: String, d: Dictionary) -> void:
 	var w = _last_world
@@ -416,14 +425,18 @@ func _track_play(n: String, d: Dictionary) -> void:
 			_play["pass"] = true
 		"interception":
 			_play["tags"] = ["INTERCEPTION"]
+		"kick_blocked":
+			_play["tags"] = [_blocked_kick()]
 		"recovery":
-			if d.get("turnover", false):
+			if d.get("turnover", false) and not d.get("blocked_kick", false):
 				_play["tags"] = ["FUMBLE LOST"]
 		"tackle", "out_of_bounds":
 			_play["end"] = n
 			_play["carrier"] = int(d.get("carrier", -1))
 			_play["team"] = int(d.get("team", -1))
 			_play["spot"] = d.get("spot", null)
+	if d.has("clock_play"):   # #91: the dead-ball line says SPIKE / KNEEL, not INCOMPLETE / SACK
+		_play["tags"] = [str(d["clock_play"]).to_upper()]
 
 # --- per frame --------------------------------------------------------------
 
@@ -453,17 +466,19 @@ func refresh(main, delta: float) -> void:
 		return
 	_refresh_picker(main, final)
 	scoreboard.visible = main.scoreboard_held
+	if main.replay_active: banner_t = 0.0   # #567: no live banner over a replay (online the match runs on under it)
 	_animate_banner(delta)
 	_text_t -= delta
 	if _text_t > 0.0 and not _was_pre_game:
 		return
 	_text_t = 1.0 / TEXT_HZ
 	_was_pre_game = false
+	for c in down_l.get_parent().get_children().slice(0, down_l.get_index()) + board_logo:   # #147: a drill hides the team cells + game clock (#630: + Tab board logos)
+		c.visible = main.drill == null
 	for t in 2:
 		(team_tab[t] as ColorRect).color = main.TEAM_COLORS[t]
 		(team_score[t] as Label).text = str(s.score[t])
 		(poss[t] as Label).modulate.a = 1.0 if w.possession_team() == t and not final else 0.0
-		timeout_meters[t].visible = main.drill == null
 		timeout_meters[t].set_state(s.clock.timeouts[t], s.clock.timeout_limit, main.TEAM_COLORS[t])
 	clock_l.text = s.clock.label() if final else ("" if main.drill != null else s.clock.label())
 	down_l.text = _down_text(main)
@@ -483,9 +498,9 @@ func refresh(main, delta: float) -> void:
 	bug.visible = true
 	_layout_stack()
 	if scoreboard.visible:
-		# #131: mode/size lives here, on the hold-to-view board, not on the live HUD.
-		scoreboard_label.text = "%s\n%s     %d – %d     %s\n%s     ·     %s\n%s possession" % [
-			_mode_text(main) if main.drill == null else _hud_title(main),
+		# #131: mode/size on the hold-to-view board, not the live HUD. #630: a drill has no score or possession.
+		scoreboard_label.text = "%s\n%s" % [_hud_title(main), _down_text(main)] if main.drill != null else \
+			"%s\n%s     %d – %d     %s\n%s     ·     %s\n%s possession" % [_mode_text(main),
 			TEAM_NAMES[0], s.score[0], s.score[1], TEAM_NAMES[1], clock_l.text,
 			_down_text(main, true), TEAM_NAMES[w.possession_team()]]
 	# First down detection (same offense, down reset, chains moved).
@@ -525,8 +540,8 @@ func _down_text(main, board := false) -> String:
 		return "KICKOFF" if board else ""
 	if int(s.state) == 3:
 		return "COIN TOSS" if board else ""
-	if main.world.is_chaos():
-		return "STREAK %d  ·  TD %d" % [main.world.streak, main.world.streak_points()]
+	if main.world.is_chaos():   # #604: the TD value is on the board only; on the bug it grew the cell past BUG_W presnap
+		return "STREAK %d" % main.world.streak + ("  ·  TD %d" % main.world.streak_points() if board else "")
 	var lab: String = s.downs.label()
 	var at := lab.find(" at ")
 	return (lab.substr(0, at) if at > 0 else lab).to_upper()
@@ -599,7 +614,7 @@ func _status_text(main) -> String:
 	if s.is_final():
 		return ""
 	if _training(main):
-		return main.drill.status(w)
+		return Controls.fill(main.drill.status(w))   # sim text: {snap} -> bound key (#215)
 	match int(w.phase):
 		0:
 			var mine: bool = w.offense_team == w.get_athlete(main.my_id).team
@@ -610,13 +625,18 @@ func _status_text(main) -> String:
 				return "YOU WON THE TOSS" if won else "%s IS CHOOSING" % TEAM_NAMES[clampi(s.toss_winner, 0, 1)]
 			# #131: the kicker keeps the J / click hint (the only place a new player learns to
 			# kick; #68's meter shows power, not the key); the return team gets no narration.
+			# On a pad it's RT alone: the pad has no click (#662).
 			if w.kick_play == "kickoff":
-				return "PRESS J OR CLICK TO KICK" if mine else ""
+				return ("PRESS %s%s TO KICK" % [Controls.hint("throw").to_upper(), "" if Controls.using_pad() else " OR CLICK"]) if mine else ""
 			if w.kick_play != "" and mine:
-				return ("PUNT" if w.kick_play == "punt" else "FIELD GOAL") + "  ·  PRESS K TO CHANGE"
-			# #183: a set defender is told how to roam until they've done it once this session.
-			var roam_key: String = main.roam_hint_key()
-			return "" if roam_key == "" else main.presnap_defense_prompt(w.get_athlete(main.my_id), roam_key)
+				return ("PUNT" if w.kick_play == "punt" else "FIELD GOAL") + "  ·  PRESS %s TO CHANGE" % Controls.hint("kick_call").to_upper()
+			if mine:   # #91: the QB's spike / kneel keys, in the last minute of a half; else #348's motion
+				return Controls.fill(w.Motion.prompt(w, w.get_athlete(main.my_id), ClockPlays.prompt(s, w.get_athlete(main.my_id))))
+			# #307: a defender's stance (SET / ROAMING / DL hold) once his huddle has broken; a set
+			# one is told how to roam until they've done it once this session (#183).
+			if w.def_huddle == w.Huddle.IN:
+				return ""
+			return main.presnap_defense_prompt(w.get_athlete(main.my_id), main.roam_hint_key())
 		1:
 			if main.world.is_chaos():
 				return "PASS CLOCK %.1f" % maxf(0.0, main.T.PASS_CLOCK - w.hold_t)
@@ -632,7 +652,7 @@ static func fair_catch_prompt(w, my_id: int) -> String:
 		return "FAIR CATCH SIGNALED  ·  CATCH IT TO END THE PLAY"
 	if w.fair_catch_id >= 0:
 		return "FAIR CATCH SIGNALED"
-	return "PRESS SPACE FOR A FAIR CATCH" if w.can_signal_fair_catch(my_id) else ""
+	return ("PRESS %s FOR A FAIR CATCH" % Controls.hint("snap").to_upper()) if w.can_signal_fair_catch(my_id) else ""
 
 func _refresh_picker(main, final: bool) -> void:
 	picker.refresh(main, final)
