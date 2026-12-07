@@ -1,6 +1,7 @@
 extends "res://tests/visual/harness.gd"
 ## #487: measure both drawn wrists as the real tackle ragdoll settles. The ball
 ## stays on the chest hug socket while the arm that touches turf is corrected.
+const Tick := preload("res://src/sim/tick.gd")
 
 const MIN_WRIST := 0.02  # the planted hand's 0.025 m floor, with 5 mm tolerance
 const MAX_HUG_GAP := 0.02
@@ -39,7 +40,7 @@ func _run() -> void:
 		return
 	var lb = w.find_role(1, game.Athlete.Role.LB)
 	for i in 5:
-		c.position = Vector2(w.field.width * 0.5, 44.0 + (i + 1) * game.T.RUN_SPEED / 60.0)
+		c.position = Vector2(w.field.width * 0.5, 44.0 + (i + 1) * game.T.RUN_SPEED * Tick.DT)
 		c.velocity = Vector2(0.0, game.T.RUN_SPEED)
 		c.facing = Vector2(0.0, 1.0)
 		c.last_sprinting = false

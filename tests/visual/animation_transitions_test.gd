@@ -1,8 +1,9 @@
 extends "res://tests/visual/harness.gd"
 ## #471: the wave yields as a fair catch approaches, and Flip reaches standing
 ## before its body motion ends. Drive the real scene at fixed sim ticks.
+const Tick := preload("res://src/sim/tick.gd")
 
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 
 var game
 var cam: Camera3D

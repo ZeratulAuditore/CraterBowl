@@ -1,5 +1,6 @@
 extends "res://tests/visual/harness.gd"
 ## #559: a saved replay stands the ball on the kickoff tee, and the kickoff clip keeps the empty tee.
+const Kicking := preload("res://src/sim/kicking.gd")
 
 const Tick := preload("res://src/sim/tick.gd")
 const KickArt := preload("res://src/game/kick_art.gd")
@@ -27,7 +28,7 @@ func _run() -> void:
 	for i in 20:
 		world.step({}, Tick.DT)
 		game.replay.capture(world)
-	world._kick_dead("touchback", Vector2(world.field.width * 0.5, world.field.length), {})
+	Kicking.dead(world, "touchback", Vector2(world.field.width * 0.5, world.field.length), {})
 	world.setup_formation(45.0)
 	for i in 4:
 		game.replay.capture(world)

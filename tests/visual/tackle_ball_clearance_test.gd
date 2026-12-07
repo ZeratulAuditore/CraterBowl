@@ -1,5 +1,6 @@
 extends "res://tests/visual/harness.gd"
 ## #611: measure the visible football mesh while the QB takes a tackle and gets up.
+const Tick := preload("res://src/sim/tick.gd")
 
 const Football := preload("res://src/game/art/football.gd")
 const Pose := preload("res://src/game/art/athlete_pose.gd")
@@ -38,7 +39,7 @@ func _run() -> void:
 	var defender = w.find_role(1, game.Athlete.Role.LB)
 	game.set_controlled(defender.id)
 	for i in 5:
-		carrier.position = Vector2(w.field.width * 0.5, 44.0 + (i + 1) * game.T.RUN_SPEED / 60.0)
+		carrier.position = Vector2(w.field.width * 0.5, 44.0 + (i + 1) * game.T.RUN_SPEED * Tick.DT)
 		carrier.velocity = Vector2(0.0, game.T.RUN_SPEED)
 		carrier.facing = Vector2(0.0, 1.0)
 		carrier.last_sprinting = false

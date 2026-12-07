@@ -88,7 +88,7 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   x/y plus a flags value. Facing, score and HUD state are not recorded.
 - The phase value also holds the ball (#557), in higher bits: its state, its holder, and whether a passer has it in
   both hands (`Replay.ball_state`). A replayed carrier holds the ball in the same pose as live. A replayed pass points
-  along its flight and spirals at the replay's speed. `Replay.flight_trail` reads its trail from the frames, so the
+  along its flight and spirals at the replay's speed. `Replay.flight_trail` (`replay_trail.gd`) reads its trail from the frames, so the
   trail is right after a pause, a seek or a step back. The landing marker is for live play only.
 - Kickoff frames record a kickoff flag, and the kick records the kicker's spot (#559). Saved playback
   shows the ball on its tee before the kick. The empty tee stays where the ball left it, including
@@ -173,7 +173,7 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   fall in a replayed view. Playback uses the recorded animation flags (#376).
 - Plays are classified by the recorder from sim events, so the sim needs no replay-specific code and saved files carry their highlights.
   Joining clients use the host's snap and ruling events to bracket their locally interpolated frames.
-- The push, catch and line-clip bits are view rules evaluated on the sim (`player.gd` `replay_bits`, `line_pose.gd` `kind_of`). Push: engaged and slower than
+- The push, catch and line-clip bits are view rules evaluated on the sim (`replay_bits.gd` `of`, with `player.gd` constants, `line_pose.gd` `kind_of`). Push: engaged and slower than
   `PUSH_MAX_SPEED`, by the athlete's sim speed, so the replay's playback rate (half speed, slow-mo) can't turn it on or off.
   Catch: the live view's catch window (`watches_ball`, near where the ball comes down, the last `CATCH_LEAD` s of flight)
   without its camera gate. `main.gd` computes them on frame ticks only (`replay.frame_due()`) and passes them to

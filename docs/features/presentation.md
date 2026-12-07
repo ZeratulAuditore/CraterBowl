@@ -12,7 +12,7 @@ match starts, the screens show the score and the configured game clock.
 | Piece | What the player sees | Owner |
 |---|---|---|
 | Stadium | Bowl seating with an instanced crowd, LED ribbon boards, light towers, dome arches, jumbotrons, crater rim and regolith | `src/game/art/stadium.gd` |
-| Field | Turf, lines, end zones, line-of-scrimmage barrier (see `defense.md`), sideline chains | `src/game/art/field_art.gd`, `los_barrier.gd`, `presentation.gd` |
+| Field | Turf, lines, end zones, line-of-scrimmage barrier (see `defense.md`), sideline chains | `src/game/art/field_art.gd`, `los_barrier.gd`, `chains.gd`, `presentation.gd` |
 | Athletes | Quaternius rig. Your team wears the CC0 mannequin and helmet, and opponents wear a custom uniform. The open helmet hangs on the `Head` bone and wraps the skull down to its base in every clip, with the face in the opening. Jersey numbers are `Label3D` on chest and back. Cosmetics are view-only. | `src/game/player.gd`, `art/character_art.gd`, `art/football_uniforms.gd` |
 | Ball | Pointed leather football (0.44 x 0.26 m, about 1.6x real so it reads from the broadcast camera) with four panel seams, white laces and end stripes (#159). In flight its long axis follows the velocity and it spirals about that axis; loose it rolls on its side on the turf, and an unheld dead ball drops to the turf at the contact spot, where it lies pointing downfield (#341). Flight trail and a landing marker. A carrier holds it in a tucked right arm, high on the chest; a QB holding before the throw holds it centered in front of the chest, one hand on each side (#244). | `src/game/presentation.gd`, `src/game/art/football.gd`, `src/game/art/athlete_pose.gd` |
 | Tackles | A tackled or stripped carrier goes down as a ragdoll hugging the ball, reacting to where and how hard he was hit, then gets up where he fell (#362). See "Tackle fall and get-up" below. | `src/game/art/tackle_fall.gd`, `player.gd`, `presentation.gd` `_tackle_fall` |
@@ -63,7 +63,8 @@ player stands on stage while their stat card is up, and the hint is a backed pil
   hand or head stays `PRONE_TURF` 0.05 m up. When the blended pose or get-up needs less clearance,
   the body settles gradually (#587). The skeleton update checks clearance again against the final
   pose so a hand moving down quickly clears the turf in the current frame. Live and replay use the
-  same lift.
+  same lift, except that a paused or stepped replay frame takes its lift at once, so stepping back
+  restores the paused pose (#586).
 - **Get-up:** once he slides slower than `GETUP_MAX_SPEED` (2 yd/s), or with `GETUP_LATEST` 0.25 s left anyway, and no earlier than `GETUP_AT` 0.5 s of recovery left, `GETUP_CLIP` (`Crouch_Idle`), a push-up to
   hands and knees, then locomotion. Not `LayToIdle`: it starts face-up and flips a prone body.
 - A replay knows the dive and lying bits but no recovery timer, so it times the get-up from when

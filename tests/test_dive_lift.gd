@@ -2,7 +2,6 @@ extends "res://tests/test_case.gd"
 ## #587: preserve the clearance floor and ease downward with the display delta.
 
 const PlayerNode := preload("res://src/game/player.gd")
-const Tick := preload("res://src/sim/tick.gd")
 
 func test_prone_lift_rises_immediately_and_settles_smoothly() -> void:
 	assert_near(PlayerNode.settle_prone_lift(0.27, 0.56, Tick.DT), 0.56, 0.001, "hands and head clear the turf")
