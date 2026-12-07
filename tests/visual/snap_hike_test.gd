@@ -1,8 +1,9 @@
 extends "res://tests/visual/harness.gd"
 ## #470: a 7v7 center hikes from the drawn palm, follows through, and the QB takes
 ## the ball at the unchanged sim tick. Manually advance the sim to fix capture times.
+const Tick := preload("res://src/sim/tick.gd")
 
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 
 func _initialize() -> void:
 	_run.call_deferred()

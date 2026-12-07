@@ -55,6 +55,7 @@ const MOVE_WINDOW := 1.0         # s of recorded time a move stays in sample(): 
 const VERSION := 9
 const Scoreboard := preload("res://src/sim/replay_scoreboard.gd")
 const ReplayFile := preload("res://src/sim/replay_file.gd")
+const ReplayTrail := preload("res://src/sim/replay_trail.gd")
 
 var frames: Array = []           # Array[PackedFloat32Array]
 var evasions := {}               # frame -> athlete id -> recorded spin/dash timer (v8)
@@ -441,22 +442,9 @@ func ball_state() -> Dictionary:
 func _ball_state_at(frame: int) -> int:
 	return (int(frames[frame][0]) >> BALL_STATE_SHIFT & BALL_STATE_MASK) - 1
 
-## Where the ball flew over the last `n` ticks, newest first (sim space). Read from the frames, so
-## a pause, a seek or a step back shows the right trail. Runs out n ticks after the flight ends.
+## Where the ball flew over the last `n` ticks, newest first (sim space): replay_trail.gd.
 func flight_trail(n: int) -> Array:
-	var out := []
-	for k in n:
-		var t := time - float(k) / FRAME_EVERY
-		if t < 0.0 or frames.is_empty():
-			break
-		var i := mini(int(t), frames.size() - 1)
-		if _ball_state_at(i) == Ball.State.IN_FLIGHT:
-			var a: PackedFloat32Array = frames[i]
-			var b: PackedFloat32Array = frames[mini(i + 1, frames.size() - 1)]
-			out.append(Vector3(a[1], a[2], a[3]).lerp(Vector3(b[1], b[2], b[3]), clampf(t - i, 0.0, 1.0)))
-		elif not out.is_empty():
-			break   # the launch
-	return out
+	return ReplayTrail.of(self, n)
 
 ## `delta` s on screen as seconds of recorded time (0 while paused).
 func play_delta(delta: float) -> float:

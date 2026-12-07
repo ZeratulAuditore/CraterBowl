@@ -5,6 +5,7 @@ extends Node3D
 const World := preload("res://src/sim/world.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const PlayerNode := preload("res://src/game/player.gd")
+const ReplayBits := preload("res://src/game/replay_bits.gd")
 const Passing := preload("res://src/sim/passing.gd")
 const AI := preload("res://src/sim/ai.gd")
 const Match := preload("res://src/sim/match.gd")
@@ -1586,7 +1587,7 @@ func _physics_process(delta: float) -> void:
 
 ## One replay tick, with the view's push / catch bits on frame ticks (#374).
 func _record_replay() -> void:
-	replay.capture(world, PlayerNode.replay_bits(world) if replay.frame_due() else PackedInt32Array(), series if drill == null else null)
+	replay.capture(world, ReplayBits.of(world) if replay.frame_due() else PackedInt32Array(), series if drill == null else null)
 
 func _step_authoritative(delta: float, my_input: Dictionary) -> void:
 	whistle_t = whistle_t + delta if world.phase == World.Phase.DEAD else 0.0

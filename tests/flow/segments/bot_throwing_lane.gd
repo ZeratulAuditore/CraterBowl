@@ -1,5 +1,6 @@
 extends "res://tests/flow/segment.gd"
 ## #615: on a real 3v3 snap, the bot reads away from the underneath linebacker.
+const Tick := preload("res://src/sim/tick.gd")
 
 func setup() -> void:
 	main.configure(3)
@@ -21,7 +22,7 @@ func _pass() -> void:
 	flow._key(KEY_SPACE)
 	check(w.phase == main.World.Phase.LIVE, "Space starts 3v3 Deep Shot")
 	for i in 360:
-		w.step(main.ai.think(w, []), 1.0 / 60.0)
+		w.step(main.ai.think(w, []), Tick.DT)
 		if not received.is_empty() or w.phase == main.World.Phase.DEAD:
 			break
 	w.event.disconnect(read)

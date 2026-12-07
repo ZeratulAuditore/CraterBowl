@@ -1,5 +1,6 @@
 extends "res://tests/flow/segment.gd"
 ## #559: V opens a kickoff at the kick and shows the empty tee from the recorded field spot.
+const Kicking := preload("res://src/sim/kicking.gd")
 
 var tee_spot: Vector3
 
@@ -26,7 +27,7 @@ func _kick() -> void:
 
 func _open_clip() -> void:
 	var world = main.world
-	world._kick_dead("touchback", Vector2(world.field.width * 0.5, world.field.length), {})
+	Kicking.dead(world, "touchback", Vector2(world.field.width * 0.5, world.field.length), {})
 	flow._key(KEY_V)
 	check(main.replay_active, "V opens the finished kickoff")
 	main.replay.paused = true

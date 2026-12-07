@@ -1,7 +1,8 @@
 extends "res://tests/visual/harness.gd"
 ## #615: run the same 3v3 Deep Shot from a real snap to the first possession.
+const Tick := preload("res://src/sim/tick.gd")
 
-const DT := 1.0 / 60.0
+const DT := Tick.DT
 
 func _initialize() -> void:
 	_run.call_deferred()

@@ -747,7 +747,7 @@ func _process(delta: float) -> void:
 	# Raise the body as soon as the pose needs clearance. Ease it down when the cross-fade ends.
 	var prone := _cur == PRONE_CLIP and not is_falling()
 	var required_lift := maxf(PRONE_LIFT, _clip_under_turf()) if prone else 0.0
-	_prone_lift = settle_prone_lift(_prone_lift, required_lift, delta)
+	_prone_lift = required_lift if replay_flags >= 0 and replay_held else settle_prone_lift(_prone_lift, required_lift, delta)   # a held frame snaps
 	body.position = Vector3(0.0, jump_pose.lift() + _prone_lift, 0.0)
 	if live and athlete.is_spinning():
 		body.rotation.y = TAU * (1.0 - athlete.move_t / T.SPIN_TIME)
@@ -883,34 +883,6 @@ func _choose_replay_anim(spd: float) -> void:
 		_push = (replay_flags & Replay.F_PUSH) != 0   # recorded with the sim speed: replay rate can't change it
 		# Driven back while pushing: backpedal, as live (facing isn't recorded; the view keeps its own).
 		_locomotion(spd, false, _push and _vel.dot(Vector3(-sin(rotation.y), 0.0, -cos(rotation.y))) < 0.0)
-
-## Replay view bits per athlete (#374), from the sim as the live view decides them:
-## F_PUSH, an engaged block below PUSH_MAX_SPEED (_choose_anim, sim speed, no hysteresis);
-## F_CATCH, the catch window of a pass in the air (watches_ball + _near_catch_point +
-## CATCH_LEAD, without the camera gate); F_LINE, the line_pose.gd kind. Empty when nobody has any.
-static func replay_bits(world) -> PackedInt32Array:
-	var out := PackedInt32Array()
-	var b = world.ball
-	var flying: bool = int(b.state) == Ball.State.IN_FLIGHT and not world.snap_in_flight()
-	var cp := catch_point(b.position, b.velocity, world.gravity(), CATCH_HEIGHT) if flying else Vector2.ZERO
-	for i in world.athletes.size():
-		var a = world.athletes[i]
-		var bits := 0
-		if a.engaged_with >= 0 and a.velocity.length() < PUSH_MAX_SPEED:
-			bits = Replay.F_PUSH
-		elif flying and not a.is_grounded() and not (a.is_diving() and (world.is_chaos() or world.kicked)):   # as live (_update_look)
-			var r := int(a.role)
-			var chest := Vector3(a.position.x, a.position.y, CATCH_HEIGHT + a.jump_height())   # as live (#361)
-			if a.position.distance_to(cp) < CATCH_RANGE and chest.distance_to(b.position) < CATCH_LEAD * b.velocity.length() \
-					and watches_ball(a.team == world.offense_team, r >= 0 and r < ROLE_NAMES.size() and ROLE_NAMES[r] in LINEMEN,
-						a.engaged_with >= 0 or a.blocking, false, Ball.State.IN_FLIGHT, chest.distance_to(b.position)):
-				bits = Replay.F_CATCH
-		bits |= LinePose.kind_of(a, world.athletes) << Replay.F_LINE_SHIFT
-		if bits != 0:
-			if out.is_empty():
-				out.resize(world.athletes.size())   # zero-filled
-			out[i] = bits
-	return out
 
 ## The sim direction (unit) to the athlete this one is engaged with, or zero.
 func _to_foe() -> Vector2:
