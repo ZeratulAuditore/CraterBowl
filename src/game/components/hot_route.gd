@@ -1,6 +1,6 @@
 extends "res://src/game/component.gd"
 ## #347: the QB's pre-snap hot route. H (Y on a pad, #662) cycles which eligible receiver the QB points at
-## (left WR, right WR, RB, none; kept on this client only), and F sends the host a `hot`
+## (left WR, right WR, RB, none; kept on this client only, for one pre-snap), and F sends the host a `hot`
 ## action moving that receiver to their next route. A pill at the top of the screen tells
 ## the QB the target and route, and tells the hot-routed receiver the QB's call. Route art
 ## draws the hot route in its own color (route_art.gd). Rules live in World.hot_route.
@@ -17,6 +17,7 @@ var target_id := -1     # the QB's selected receiver, -1 = none
 var pill: PanelContainer
 var label: Label
 var _text := ""
+var _was_replaying := false
 
 func _ready() -> void:
 	var layer := CanvasLayer.new()
@@ -47,6 +48,9 @@ func _ready() -> void:
 	label.label_settings = ls
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	pill.add_child(label)
+
+func on_configure() -> void:
+	target_id = -1   # a new match: the old world's receiver ids mean nothing here (#743)
 
 ## The local QB can hot-route right now.
 func active() -> bool:
@@ -97,6 +101,12 @@ func pill_text() -> String:
 			return "QB HOT ROUTE: %s" % w.route_of[ctx.my_id]
 		return "QB HOT ROUTE: %s %s" % [slot_name(w.hot_route_id), w.route_of[w.hot_route_id]]
 	return ""
+
+func on_frame(_delta: float) -> void:
+	if _was_replaying == ctx.replay_active:
+		return
+	_was_replaying = ctx.replay_active
+	on_render()  # Offline replay pauses the normal live-world render hook.
 
 func on_render() -> void:
 	var t := pill_text()

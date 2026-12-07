@@ -17,13 +17,17 @@ const HOST_REPLY_TIMEOUT := 10.0
 ## #55: packets a peer may send per second. A real client sends about one every 3 s (browser `list`
 ## every 3 s, lobby `register` every 5 s, one `enq`, one `hosting`); why 20: docs/design/matchmaking.md.
 const RATE_MAX := 20
+const ACCEPT_FLAG := "--accept-versions="   # #222, see accept_versions
 
 var api: SceneMultiplayer
 var peer: ENetMultiplayerPeer
 var mm := MM.new()
 var registry := Registry.new()   # public lobbies for the server browser
 var pending := {}   # host peer id -> {"others": [queue entries], "match": Dictionary, "deadline": float}
-var protocol_version := P.local_version()   # queuers must match it (#165)
+var protocol_version := P.local_version()   # this build's version: always queued, names refusals (#165)
+## #222: older/newer versions also queued during a rollout (`--accept-versions=31,32`). Each version
+## is matched only with itself (`matchmaker.gd` groups by `v`), so no match mixes builds.
+var accept_versions := accept_flag(OS.get_cmdline_user_args())
 var rate := preload("res://src/net/rate_limit.gd").new(RATE_MAX, "MM rate cap")
 
 func start(port: int) -> Error:
@@ -36,7 +40,18 @@ func start(port: int) -> Error:
 		return err
 	api.multiplayer_peer = peer
 	api.peer_disconnected.connect(_on_peer_left)
+	print("MM accepts protocol v%d %s" % [protocol_version, str(accept_versions)])
 	return OK
+
+## The `--accept-versions=a,b` list (ints only); [] = just this build's version.
+static func accept_flag(args: PackedStringArray) -> Array:
+	for a in args:
+		if a.begins_with(ACCEPT_FLAG):
+			return Array(a.trim_prefix(ACCEPT_FLAG).split(",")).filter(func(x): return x.is_valid_int()).map(func(x): return int(x))
+	return []
+
+func accepts(v) -> bool:
+	return v is int and (v == protocol_version or accept_versions.has(v))
 
 func _on_peer_left(id: int) -> void:
 	mm.dequeue(id)
@@ -73,15 +88,16 @@ func _on_packet(from: int, bytes: PackedByteArray) -> void:
 		return
 	match msg.get("k", ""):
 		"list":
-			_send(from, {"k": "lobbies", "list": registry.listing(_now()), "queued": mm.queue.size()})
+			_send(from, {"k": "lobbies", "list": registry.listing(_now(), Wire.get_int(msg, "v", -1)), "queued": mm.queue.size()})
 		"register":
 			var info = msg.get("info", {})
-			_send(from, {"k": "registered", "ok": info is Dictionary and registry.register(from, info, _now())})
+			_send(from, {"k": "registered", "ok": info is Dictionary and registry.register(from, info, _now(), Wire.get_int(msg, "v", -1))})
 		"unregister":
 			registry.remove(from)
 		"enq":
-			var why := P.version_refusal(msg.get("v"), protocol_version)
-			if why != "":   # #165: never match players whose builds can't play together
+			var v = msg.get("v")
+			if not accepts(v):   # #165, #222: never match players whose builds can't play together
+				var why := P.version_refusal(v, protocol_version)
 				_send(from, {"k": "refused", "why": why, "v": protocol_version})
 				print("MM refused %d: %s" % [from, why])
 				return
@@ -89,7 +105,7 @@ func _on_packet(from: int, bytes: PackedByteArray) -> void:
 			var ok := mm.enqueue(from, Wire.get_str(msg, "mode"), Wire.get_int(msg, "size", 7),
 				Wire.get_num(msg, "rating", 1000.0), _now(), Wire.get_str(msg, "name").left(16),
 				Wire.get_str(msg, "party").left(12), Wire.get_int(msg, "party_size", 1),
-				"chaosball" if Wire.get_str(msg, "game") == "chaosball" else "classic", Wire.get_str(msg, "seat").left(32))
+				"chaosball" if Wire.get_str(msg, "game") == "chaosball" else "classic", Wire.get_str(msg, "seat").left(32), v)
 			_send(from, {"k": "queued", "ok": ok, "n": mm.queue.size()})
 			print("MM enqueue %d -> %s (queue %d)" % [from, ok, mm.queue.size()])
 		"hosting":
@@ -120,4 +136,4 @@ func _process(_dt: float) -> void:
 		pending[m["host"]] = {"others": others, "match": m, "deadline": now + HOST_REPLY_TIMEOUT}
 		_send(m["host"], {"k": "match", "role": "host", "mode": m["mode"], "size": m["size"],
 			"expected": m["players"].size(), "teams": m["team_names"], "seats": m["team_seats"], "game": m["game"]})
-		print("MM formed %s %dv%d: %s (host %d)" % [m["mode"], m["size"], m["size"], str(m["players"]), m["host"]])
+		print("MM formed %s %dv%d: %s (host %d, v%d)" % [m["mode"], m["size"], m["size"], str(m["players"]), m["host"], m["v"]])

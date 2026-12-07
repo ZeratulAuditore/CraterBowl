@@ -65,8 +65,12 @@ or `MMClient` child. Key functions:
 ## Tick model
 
 - **Sim: fixed 60 Hz.** The rate has one source: `src/sim/tick.gd` (`Tick.RATE`, `Tick.HZ`, `Tick.DT`).
-  `project.godot` sets `physics/common/physics_ticks_per_second` to the same value explicitly; sim runs only
-  in `_physics_process(delta)`. Tests force it with `--fixed-fps 60`, and `test_determinism.gd` steps `dt = 1/60`.
+  `project.godot` sets `physics/common/physics_ticks_per_second` to the same value through the
+  `editor` and `template` feature overrides. These cover local runs and exports and survive a Godot
+  4.3 settings save, which drops the unqualified key when it equals the engine default (#532).
+  Sim runs only in `_physics_process(delta)`. Tests force it with `--fixed-fps` at that rate (the scripts
+  source `scripts/tick_rate.sh`, which reads the `template` override from `project.godot`), and
+  `test_determinism.gd` steps `Tick.DT`.
 - **Render: display rate.** `_render()` (per tick) calls `views.sync()` and `_place_ball` to record
   targets; `_render_frame()` (per frame, from `_process`) interpolates by
   `Engine.get_physics_interpolation_fraction()`. Big jumps snap (`PlayerNode.TELEPORT_DIST`).
@@ -74,8 +78,10 @@ or `MMClient` child. Key functions:
 - Tick <-> seconds conversions derive from `Tick`: `interpolator.gd` `TICK_RATE`, `replay.gd` `FPS`
   (`Tick.HZ / FRAME_EVERY`) and `SLOWMO_TAIL`, `ball_flight.gd` ball look-ahead, `tackling.gd` impact-roll tick, `player.gd` timers.
   `tests/test_tick.gd` fails if `project.godot`, the engine or those sites diverge from `Tick.RATE` (#61).
-  Changing the rate means editing `tick.gd` and `project.godot` together (the test enforces it); test
-  harnesses still hard-code `1/60` and `--fixed-fps 60` (#301).
+  Changing the rate means editing `tick.gd` and `project.godot` together (the test enforces it). Test
+  harnesses, tools and scripts follow (#301): tests read `Tick` (`tests/test_case.gd` exports it), scripts
+  read `TICK_RATE` from `scripts/tick_rate.sh`, and `test_tick.gd` fails on a literal `1.0 / 60`, `* 60.0` or
+  `--fixed-fps 60` in `tests/`, `tools/` or `scripts/`.
 
 ## Determinism
 
@@ -105,9 +111,9 @@ All feel numbers (speeds, stamina, field size, ball, run game, AI timers, Chaosb
 | File | Format | Owner (class) | Written by |
 |---|---|---|---|
 | `settings.cfg` | ConfigFile | `ui/settings_store.gd` | `Launch.save_settings()` (menu). Headless runs ignore it unless `--settings-file` is passed. |
-| `profile.json` | JSON | `sim/cosmetics.gd` | `main.gd:_apply_award` (XP/achievements at final), `--equip`, menu `_equip` |
-| `leaderboard.json` | JSON | `sim/leaderboard.gd` | `main.gd:_record_leaderboard` — host/offline only, at final |
-| `ranked.json` | JSON | `sim/ranked.gd` | `main.gd:_record_ranked` — host only, ranked matches |
+| `profile.json` | JSON | `sim/cosmetics.gd` | `components/match_awards.gd:_apply_award` (XP/achievements at final), `--equip`, menu `_equip` |
+| `leaderboard.json` | JSON | `sim/leaderboard.gd` | `components/match_awards.gd:_record_leaderboard` — host/offline only, at final |
+| `ranked.json` | JSON | `sim/ranked.gd` | `components/match_awards.gd:_record_ranked` — host only, ranked matches |
 | `training.json` | JSON | `sim/drills.gd:save_bests` | practice drills (personal bests) |
 | `replays/*.replay` | zstd-compressed | `sim/replay.gd:save` | `main.gd:_save_replay` at final (non-drill) |
 | `.migrated` | text | `Launch.migrate` | first non-headless run (copies the legacy "Fourth & Long" dir) |
