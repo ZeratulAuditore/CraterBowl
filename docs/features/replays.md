@@ -53,6 +53,9 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   - a progress bar, and the key hints as a backed bar of key + action pairs above the scorebug (#116)
   The scorebug stays up. Live-only widgets are hidden during the replay and restored afterwards, the event banner
   among them: an auto highlight starts 1 s after the whistle, while a TURNOVER or BLOCKED PUNT banner is still up (#607).
+- On the field, the blue line marks the recorded play's line of scrimmage when available (#624).
+  The live first-down marker, routes, neutral-zone barrier and chains are hidden until you leave
+  replay. A recording without a line of scrimmage leaves the field clear.
 - Offline, the match is paused while you watch. Online, the host's match keeps running underneath, and your own
   input isn't sent while the replay shows.
   Its rulings, score and network messages still happen, but its banners, camera shake, fireworks, crowd roar and
@@ -77,6 +80,9 @@ post-game overview or the command line. Online skip votes, a free camera and cli
   both hands (`Replay.ball_state`). A replayed carrier holds the ball in the same pose as live. A replayed pass points
   along its flight and spirals at the replay's speed. `Replay.flight_trail` reads its trail from the frames, so the
   trail is right after a pause, a seek or a step back. The landing marker is for live play only.
+- Kickoff frames record a kickoff flag, and the kick records the kicker's spot (#559). Saved playback
+  shows the ball on its tee before the kick. The empty tee stays where the ball left it, including
+  in instant replays that start at the kick. Both states follow the playback position after a seek.
 - Moves that no frame shows are stored beside the frames as `moves` (#558): the frame each starts on, the event name,
   the athlete and the direction. Only throws are recorded so far. `Replay.active_moves` gives the time since the move
   started, on the replay's clock. The passer plays the live release animation from that point and turns to face the
@@ -123,9 +129,10 @@ post-game overview or the command line. Online skip votes, a free camera and cli
 - File: zstd-compressed Godot `store_var` of `{version: Replay.VERSION (8), meta: {size, mode}, plays, moves, frames, evasions}`. Loading never decodes objects.
   Version 3 only adds flag bits 4, 8 and 16 in the same float, version 4 the stumble bits, version 5 the ball bits
   in the phase value, version 6 the Line Play clip bits, version 7 `moves` and the jump bits, and version 8 the
-  evasion timers. The frame layout stays the same. Older files default missing flags and timers to zero. Before v5
-  the ball is drawn at its recorded spot, before v7 throws and jumps have no pose, and before v8 spin and dash poses
-  are absent. Version-1 files still load. Their plays have no tags, so they have no highlights.
+  kickoff flag, the play's kick spot and the evasion timers. The frame layout stays the same. Older files default
+  missing flags and timers to zero. Before v5 the ball is drawn at its recorded spot, before v7 throws and jumps have
+  no pose, and before v8 kickoffs play without tee metadata and spin and dash poses are absent. Version-1 files still
+  load. Their plays have no tags, so they have no highlights.
   A file with no `version` key counts as version 1 and loads.
 - A file stamped above `Replay.VERSION` came from a newer build and is refused (#382): `load_file` returns false, keeps
   what was loaded, and sets `load_error` ("This replay is from a newer version of Crater Bowl (replay v9, this build reads

@@ -41,6 +41,7 @@ var _carrier = null   # view carrying the ball (player.gd), for the carry pose
 var barrier: LosBarrier
 var _pass_thrower := -1
 var exchange := BallExchange.new()   # #556: handoff / pitch on screen
+var snap_art := preload("res://src/game/art/snap_art.gd").new()
 var kick_art: KickArt    # #68: kick power meter + kickoff tee
 var _ends_behind := 0    # #89: end painted behind the offense (FieldArt.orient_ends)
 var _period := 0         # #89: SWITCH ENDS banner on period change
@@ -194,7 +195,6 @@ func _crew_part(parent: Node3D, at: Vector3, dimensions: Vector3, material: Mate
 	return part
 
 # --- events -----------------------------------------------------------------
-
 func on_event(n: String, d: Dictionary) -> void:
 	if not is_inside_tree():
 		return
@@ -226,7 +226,9 @@ func on_event(n: String, d: Dictionary) -> void:
 				_tackle_fall(c, int(d.get("by", -1)), true)   # stripped: down hard, then scrambles up
 		"catch":
 			excite = maxf(excite, 0.35)
-		"snap": _pass_thrower = -1
+		"snap":
+			_pass_thrower = -1
+			snap_art.start(main.world, main.views, int(d.get("qb", -1)), main.is_client())
 		"throw":
 			_pass_thrower = int(d.get("by", -1))
 			if _pass_thrower >= 0 and _pass_thrower < main.views.size():
@@ -236,6 +238,7 @@ func on_event(n: String, d: Dictionary) -> void:
 		"breakup":
 			impact_dust.spawn(_athlete_pos(int(d.get("by", -1))), 8, main.replay_active)
 		"handoff", "pitch":
+			snap_art.stop()
 			exchange.on_event(n, d, main.views)
 	overlay.on_event(n, d)
 
@@ -247,7 +250,7 @@ const CONTACT_HEIGHT := 0.55   # yd
 
 func _tackle_fall(carrier: int, by: int, fumble := false) -> void:
 	var run := _sim_velocity(carrier)
-	if fumble:   # the sim already slowed him (world.gd _fumble): use how he was moving into the hit
+	if fumble:   # the sim already slowed him (tackling.gd fumble): use how he was moving into the hit
 		run = main.views[carrier]._vel
 		run.y = 0.0
 	var at: Vector3 = main.views[carrier].global_position
@@ -317,15 +320,13 @@ func _process(delta: float) -> void:
 		return
 	var w = main.world
 	impact_dust.follow_replay(main.replay_active)
-	kick_art.update(main, w)   # before the ball: a kickoff ball stands on the tee
-	if not main.replay_active:
-		_update_ball(delta, w)
-	else:
-		_update_ball(main.replay.play_delta(delta), w, main.replay.ball_state())
+	var rec: Dictionary = main.replay.ball_state() if main.replay_active else {}
+	kick_art.update(main, w, rec)   # before the ball: a kickoff ball stands on the tee
+	_update_ball(main.replay.play_delta(delta) if main.replay_active else delta, w, rec)
 	_update_rings(w)
 	_update_chains()
 	if barrier:
-		barrier.update(w, delta, main.my_id)
+		barrier.update(w, delta, main.my_id, main.replay_active)
 	excite = maxf(0.0, excite - delta * 0.18)
 	if stadium:
 		stadium.set_excitement(excite)
@@ -381,14 +382,14 @@ func _update_ball(delta: float, w, rec := {}) -> void:
 		_set_carrier(null, false)
 		return
 	var b = w.ball if live else rec
-	var st := int(b.state)
+	var st := 1 if snap_art.update(delta, w, bv, main.replay_active) else int(b.state)
 	var unheld_dead_ball: bool = live and st == 3 and b.holder_id < 0
 	if live and not unheld_dead_ball:
 		_dead_ball_start_y = -1.0
 	var held_view = main.views[b.holder_id] if st in [0, 3] and b.holder_id >= 0 and b.holder_id < main.views.size() else null
 	if live and held_view != null and held_view.is_celebrating():
 		held_view = null
-	if live and held_view != null and KickArt.ball_on_tee(w):   # #68: on the tee, not in his hand
+	if held_view != null and (KickArt.ball_on_tee(w) if live else rec.on_tee):
 		held_view = null   # so the kicker's arm lets go of it below
 		bv.global_transform = kick_art.ball_transform()
 		spin = 0.0
@@ -488,6 +489,9 @@ func _update_rings(w) -> void:
 func _update_chains() -> void:
 	var s = main.series
 	if chains == null or s == null or not is_instance_valid(chains):
+		return
+	chains.visible = not main.replay_active
+	if not chains.visible:
 		return
 	var x: float = main.field.width + 4.5
 	stick_a.position = Vector3(x, 0, -s.downs.los)

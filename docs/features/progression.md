@@ -62,7 +62,7 @@ Progress is stored in JSON files on each player's own machine. Ratings use a ran
 |---|---|
 | Trim | Chalk 0, Ink 0, Ember 1, Tide 2, Volt 4, Aurora 8 |
 | Helmet | Plain 0, Gold Stripe 2, Crimson Stripe 3, Chrome 6 |
-| Celebration (plays on your TD; Moon Hop bounces three times with a fist pump and lands as it ends, #455, #468; a scorer who is down gets up before celebrating, #426) | None 0, Spin 1, Moon Hop 3, Flip 5 |
+| Celebration (plays on your TD; Moon Hop bounces three times with a fist pump and lands as it ends, #455, #468; Flip tucks in the air and blends to standing on landing, #471; a scorer who is down gets up before celebrating, #426) | None 0, Spin 1, Moon Hop 3, Flip 5 |
 | Number | 0–99 |
 | Badge | season rewards from ranked |
 - Locked items are listed as `Name (level N)`, disabled. The host sanitizes each look and echoes it to everyone. Looks never enter the sim.
@@ -118,10 +118,8 @@ User data dir `crater-bowl` (see [out-of-game.md](out-of-game.md)). Tests pass t
 - Tests: `tests/test_stats.gd`, `tests/test_leaderboard.gd`, `tests/test_ranked.gd`, `tests/test_cosmetics.gd`, `tests/test_achievements.gd`, `tests/test_potg.gd`, `tests/game_flow.gd` (final records files, HUD rank/rating/XP lines), `tests/net_client.gd` (looks, same-name awards and "Your game"), `tests/visual/same_name_overview_test.gd` (#200), `scripts/mm_test.sh` `MODE=competitive`.
 
 ## Open issues
-- #8 C06 Spotting: forward progress, return yards, fumble variety
 - #28 C22 Trustworthy progression
 - #29 C23 New-player protection
 - #30 C24 Match history and profile
 - #37 B05 Friend-group seasons + persistent stats
 - #41 C26 Archetypes (one passive each)
-- #172 Kick and punt return touchdowns are credited as defensive TDs

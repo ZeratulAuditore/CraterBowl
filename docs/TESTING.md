@@ -246,6 +246,9 @@ page and check that every image displays.
   produced. A failed branch run exits nonzero even if it saved PNGs. Its raw captures stay in
   `OUT/after` for inspection. A screen that exists on only one side shows as `_(new screen)_` /
   `_(removed)_` in the table. `bash tests/before_after_test.sh` exercises both exit paths (#324).
+  A new case that preloads a new shared fixture (a driver in `tests/flow/`, say) names it with
+  `--carry=<path>` (repeatable, files under `tests/` only, so the base's game files stay at the base
+  ref): `./scripts/before_after.sh --carry=tests/flow/x_driver.gd visual x` (#619).
 - **Read `changed=` as a hint.** A pair reports `0.0%` and `UNCHANGED` when no sampled pixel
   differs beyond the comparison tolerance. A positive difference that rounds to zero displays
   as `<0.1%` (#357). Menu animation can move a few percent of pixels. Look at the paired images
@@ -269,6 +272,14 @@ from main (`docs/design/regression-baselines.md`, #121), so:
   depend on wall-clock time or on how many frames have run. On 2026-11-25 (WSL, llvmpipe), 20 of 23
   captures differed on more than 0.1 % of pixels between two identical runs, mostly from the camera
   still easing (#124).
+- `visual_test.sh` exports `VISUAL_FREEZE=1` (set `VISUAL_FREEZE=0` to render live), and
+  `harness.gd` applies `src/game/visual_freeze.gd` before the case builds anything (#319). It seeds
+  `randf()`/`randi()` and the engine's particle seeds (idle-animation phase, camera shake, tackle dust,
+  fireworks, confetti, coin toss, lobby codes) and keeps shader `TIME` under 0.1 ms (crowd, ribbon
+  boards, rings). The menu music stays silent (its clock is wall time) and the home lobby's camera
+  drift holds still. It doesn't stop easing that depends on frame count: wait a fixed number of
+  frames, not until a condition. Net cases take ports from the harness's own unseeded `port_rng`
+  so parallel runs don't collide.
 - Capture names are the comparison keys. Don't rename or delete one to hide a diff.
 - Every player-visible state a PR adds or changes gets a capture. A bug fix for something visible
   adds the capture that would have shown it.
@@ -303,7 +314,7 @@ Flags (all optional; implemented in `tools/capture.gd`):
 Env: `RES=1920x1080` (default 1280x720), `TIMEOUT=240`, `GODOT=/path/to/godot`.
 
 Notes:
-- Frames run at `--fixed-fps 60`, so frame N is the same game moment as frame N in
+- Frames run at `--fixed-fps` the sim tick rate (`scripts/tick_rate.sh`, 60), so frame N is the same game moment as frame N in
   `tests/game_flow.gd`. Shots are deterministic up to AI randomness.
 - shot.sh passes `test_shot_*` profile/leaderboard/ranked/replay paths unless you override them,
   so screenshots never touch the player's real save data.
