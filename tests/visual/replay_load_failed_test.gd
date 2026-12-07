@@ -1,7 +1,8 @@
 extends "res://tests/visual/harness.gd"
 ## #501: a menu launch of a replay that won't load (the post-game "Watch replay" button skips the
 ## Replays screen's pre-check) goes back to the menu with the reason in the status tab, instead of
-## starting a normal match. Covers a newer build's file and a file that's gone. (The CLI's
+## starting a normal match. Covers a newer build's file and a file that's gone. Both keep the game
+## overview: the menu reopens on it and the footer still offers Last game (#594). (The CLI's
 ## non-zero exit: tests/test_replay_launch.gd.)
 
 const Replay := preload("res://src/sim/replay.gd")
@@ -51,6 +52,7 @@ func _run() -> void:
 		finish()
 		return
 	_check_status(menu, Replay.version_problem(Replay.VERSION + 1))
+	_check_overview_kept(menu)
 	_settle(menu)
 	await _frames(3)
 	await capture("replay-load-failed-menu-status")
@@ -63,6 +65,7 @@ func _run() -> void:
 	menu = await _menu()
 	if menu != null:
 		_check_status(menu, "Couldn't open the replay gone.replay.")
+		_check_overview_kept(menu)
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(newer))
 	DirAccess.remove_absolute(ProjectSettings.globalize_path(DIR))
 	finish()
@@ -88,6 +91,11 @@ func _menu():
 func _check_status(menu, want: String) -> void:
 	check(menu.status_label.text == want and menu.status_label.is_visible_in_tree(),
 		"status tab says why: '%s' (got '%s')" % [want, menu.status_label.text])
+
+func _check_overview_kept(menu) -> void:
+	check(menu.current == "overview" and not root.get_node("Launch").last_match.is_empty(), "back on the game overview")
+	var last_game: Array = menu.find_children("*", "Button", true, false).filter(func(b): return b.text == "LAST GAME")
+	check(last_game.size() == 1, "footer still offers Last game")
 
 ## Same freeze as team_stats_scrollbar_test.gd: lobby camera, idle animations and the music clock (#124).
 func _settle(menu) -> void:
