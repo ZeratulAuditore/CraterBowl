@@ -1,10 +1,10 @@
 extends "res://tests/flow/segment.gd"
 ## #613: snap a 5v5 Deep Shot with Space and let the bot run its read.
 
-const Fixture := preload("res://tests/flow/large_deep_shot_fixture.gd")
+const Fixture := preload("res://tests/flow/bot_pass_fixture.gd")
 
 func setup() -> void:
-	Fixture.lineup(main)
+	Fixture.deep_shot_lineup(main)
 
 func steps() -> Array:
 	return [[4, _pass]]

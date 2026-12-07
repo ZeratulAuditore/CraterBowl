@@ -1,18 +1,18 @@
 extends RefCounted
-## #613: one of the larger Classic Deep Shots that went to an underneath defender.
+## #614: two crossing throws that Cover 2 picked off at the old read time.
 
 const Tick := preload("res://src/sim/tick.gd")
-const SPOT := 12.0 + 2.0 * 36.0 / 59.0
+const PLAYS := ["Mesh", "Slants"]
 
-static func lineup(game) -> void:
-	game.configure(5)
+static func lineup(game, play: String) -> void:
+	game.configure(3)
 	game.series.huddles = false
-	game.series.start(0, SPOT)
-	game.series.downs.down = 3
+	var down := 1 if play == "Mesh" else 2
+	game.series.start(0, 12.0 + (down + 2) * 36.0 / 59.0)
+	game.series.downs.down = down
 	game.set_controlled(game.my_id)
-	game.world.call_play("Deep Shot")
+	game.world.call_play(play)
 
-## Run the real bot decision after the caller has snapped with Space.
 static func first_possession(game) -> Dictionary:
 	var w = game.world
 	var result := {}
