@@ -5,6 +5,7 @@ extends RefCounted
 const T := preload("res://src/sim/tuning.gd")
 const Athlete := preload("res://src/sim/athlete.gd")
 const Passing := preload("res://src/sim/passing.gd")
+const PassingAI := preload("res://src/sim/ai_passing.gd")
 const Routes := preload("res://src/sim/routes.gd")
 const World := preload("res://src/sim/world.gd")
 const BotDifficulty := preload("res://src/sim/bot_difficulty.gd")
@@ -13,7 +14,6 @@ const RunAI := preload("res://src/sim/ai_run.gd")
 const Kick := preload("res://src/sim/ai_kick.gd")
 const HotRoute := preload("res://src/sim/ai_hot_route.gd")
 const Moves := preload("res://src/sim/ai_moves.gd")
-const PassingAI := preload("res://src/sim/ai_passing.gd")
 
 ## Test switches, on in every real game. Off, that side's bots get no input for their off-ball
 ## jobs (routes, blocks, coverage, kick lanes, breaking on a pass in the air #353), so a fixture
