@@ -33,6 +33,7 @@ func _init() -> void:
 		series.start_match(1234)
 		var dt := Tick.DT
 		var dead := 0.0
+		var rate := SnapshotRate.new()
 		var dict_bytes := 0
 		var snaps := 0
 		var bin_bytes := 0
@@ -60,7 +61,7 @@ func _init() -> void:
 				if world.phase == World.Phase.LIVE:
 					live_bytes += n
 					live_snaps += 1
-			if SnapshotRate.due(i, world.phase):
+			if rate.due(i, world.phase):
 				sent_bytes += SnapshotCodec.encode(Protocol.encode_snapshot(series, i, {0: i})).size() + 1
 		var secs := ticks / Tick.HZ
 		print("SNAPBENCH %dv%d dict=%d B bin=%d B live=%d B egress=%.1f->%.1f KB/s phase=%d/%d/%d%%" % [size, size,

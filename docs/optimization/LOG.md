@@ -15,11 +15,11 @@ Machine: Windows 11 desktop, Godot 4.3 headless (not the WSL box above). Bench: 
 | 7v7 | before (protocol 34) | after (protocol 35) |
 |---|---|---|
 | avg snapshot | 1202 B | 395 B (397 B LIVE only) |
-| egress per client | 36.1 KB/s | 8.7 KB/s |
+| egress per client | 36.1 KB/s | 8.8 KB/s |
 | worst case (`test_protocol.gd`) | 1249 B | 457 B |
 
 5v5 1043 → 307 B, 3v3 881 → 212 B. How: `src/net/snapshot_codec.gd` (int16 cm positions, heading byte,
-varint bit-field ints) and `src/net/snapshot_rate.gd` (15 Hz outside LIVE). Layout and error bounds:
+varint bit-field ints) and `src/net/snapshot_rate.gd` (15 Hz outside LIVE, every phase change sent at once). Layout and error bounds:
 `docs/design/netcode.md` "Snapshot wire format". Guarded by `tests/test_snapshot_codec.gd` byte budgets
 (planted int32 positions: live 506 B > 420, red). Next: delta snapshots (follow-up issue).
 

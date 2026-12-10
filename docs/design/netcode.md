@@ -15,7 +15,7 @@ see when hosting, joining, queueing) lives in `docs/features/` (online play). La
 - Game port `NetSession.DEFAULT_PORT = 24565`, `MAX_PEERS = 13` (7v7 minus the host). Queue hosts use
   `main_menu.gd:QUEUE_HOST_PORT = 24566` from the menu, or a random 25000–29999 if `--host-port` isn't given.
 - **Rates:** sim 60 Hz (physics tick); client input sent every tick (60 Hz); snapshots at 30 Hz in LIVE and
-  15 Hz in PRESNAP and DEAD (`src/net/snapshot_rate.gd`, #164); clients render others `INTERP_DELAY = 0.1` s
+  15 Hz in PRESNAP and DEAD, plus always on the tick the phase changes (`src/net/snapshot_rate.gd`, #164); clients render others `INTERP_DELAY = 0.1` s
   in the past, so even the 15 Hz stream (67 ms apart) has a snapshot on each side of the drawn time.
 - Encoding: every message is a `Dictionary` → `var_to_bytes`; receivers use `bytes_to_var` (never
   decodes objects) and drop anything that isn't a Dictionary. Routing key is `msg.k`. The exception is
@@ -384,9 +384,9 @@ one ack, + 1 raw byte; Windows 11, Godot 4.3 headless, 2026-12-10):
 
 | Size | protocol 34 (`var_to_bytes`) | protocol 35 (binary), all phases | protocol 35, LIVE only | egress per client: 34 (30 Hz) → 35 (phase rate) |
 |---|---|---|---|---|
-| 7v7 | 1202 B | 395 B | 397 B | 36.1 → 8.7 KB/s |
-| 5v5 | 1043 B | 307 B | 311 B | 31.3 → 6.7 KB/s |
-| 3v3 | 881 B | 212 B | 212 B | 26.4 → 4.3 KB/s |
+| 7v7 | 1202 B | 395 B | 397 B | 36.1 → 8.8 KB/s |
+| 5v5 | 1043 B | 307 B | 311 B | 31.3 → 6.8 KB/s |
+| 3v3 | 881 B | 212 B | 212 B | 26.4 → 4.4 KB/s |
 
 That bench's phase split is PRESNAP 31% / LIVE 46% / DEAD 21% for 7v7 (it runs without huddles; a real
 match with huddles spends longer pre-snap, so the 15 Hz rate saves more there). A 7v7 listen host with
