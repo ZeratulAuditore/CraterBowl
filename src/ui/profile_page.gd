@@ -44,6 +44,9 @@ static func rows(lb: Leaderboard, player: String) -> Array:
 	out.sort_custom(func(a, b): return a["games"] > b["games"] or (a["games"] == b["games"] and a["pos"] < b["pos"]))
 	return out
 
+static func header(r: Dictionary) -> String:
+	return "%s  ·  %d %s  ·  #%d" % [r["pos"], r["games"], "game" if r["games"] == 1 else "games", r["rank"]]
+
 static func build(menu) -> void:
 	var player: String = menu.settings().player_name
 	menu.content.add_child(UITheme.heading("Profile"))
@@ -56,6 +59,6 @@ static func build(menu) -> void:
 		return
 	menu._text("Career stats by position, casual and ranked matches together.")
 	for r in rs:
-		menu.content.add_child(UITheme.heading("%s  ·  %d games  ·  #%d" % [r["pos"], r["games"], r["rank"]], 22, UITheme.CYAN))
+		menu.content.add_child(UITheme.heading(header(r), 22, UITheme.CYAN))
 		var t: Label = menu._text(r["text"])
 		t.name = "Career_" + r["pos"]

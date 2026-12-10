@@ -23,3 +23,7 @@ func test_rows_per_position() -> void:
 	assert_true(rows[0]["text"].begins_with("5 rec  50 yd"), "WR sums across matches: " + rows[0]["text"])
 	assert_true(rows[1]["text"].contains("QBR"), "QB row shows QBR")
 	assert_eq(Page.rows(lb, "Nobody").size(), 0)
+
+func test_header_pluralizes_games() -> void:
+	assert_true(Page.header({"pos": "WR", "games": 1, "rank": 1}).contains("1 game  "), "singular")
+	assert_true(Page.header({"pos": "QB", "games": 2, "rank": 1}).contains("2 games"), "plural")
