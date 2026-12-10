@@ -168,7 +168,8 @@ catch rules). The host picks Easy, Normal or Hard bots (#264, below). A player w
   receiver at the landing spot. On 7v7 Deep Shot against Cover 1, Hard v Hard and Normal v Hard
   each threw 20 interceptions in 20 third-down spots. Checking the whole arc on forced throws
   sends the ball to the clear curl instead: Hard v Hard went to 20 short completions and no picks,
-  and Normal v Hard to 20 incompletions and no picks. Open-receiver reads are unchanged, so
+  and Normal v Hard to 20 incompletions and no picks. 5v5 Cover 1 had the same bug: Hard v Hard and
+  Normal v Hard each went from 20 picks to 20 catches. 3v3 kept every result. Open-receiver reads are unchanged, so
   Normal v Normal (10 deep catches), Hard v Normal and every Cover 2 and Cover 3 pairing kept
   their results (2026-12-09, Godot 4.3 headless on Windows). What didn't work: leading a trailed
   receiver 1.5 to 4.5 yd further downfield fixed Hard at 3 yd or more but gave Normal v Normal
